@@ -37,7 +37,9 @@ path = "/health"
 timeout = "5s"
 ```
 
-A check that does not finish within `timeout` reports `DOWN`. Checks run concurrently. If a fixed GET route already matches any of the three paths, startup fails. Remove that route, set `vaxcer.health.path` to a different base path, or set `enabled = false` to turn off the built-in endpoint.
+A check that does not finish within `timeout` reports `DOWN`. Checks run concurrently. If the database check is cancelled, it finishes without waiting for the borrowed connection to return to the pool.
+
+If a fixed GET route already matches any of the three paths, startup fails. Remove that route, set `vaxcer.health.path` to a different base path, or set `enabled = false` to turn off the built-in endpoint.
 
 ## Custom checks
 
