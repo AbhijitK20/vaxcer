@@ -1,6 +1,10 @@
+## Motivation
+
+<!-- Describe the problem or use case that prompted this change. -->
+
 ## Summary
 
-<!-- Describe what changed and why. Link the related issue, if any. -->
+<!-- Describe what changed. -->
 
 ## Verification
 

@@ -60,7 +60,9 @@ Review the changes to `api/*.api`, run `./gradlew build` again, and commit the u
 
 ## Update documentation
 
-Write the README, guides, and API reference for `main`. Update the Korean and English examples together when an API changes. Use the target release version for vaxcer dependencies in the README and `docs`. To test an example against `main`, [include the local checkout](docs/en/guide/getting-started.md#build-from-source). Release notes describe the version named on each page.
+Follow the [Toss Technical Writing Guide](https://technical-writing.dev/) for both Korean and English documentation. Write the README, guides, and API reference for `main`. When you change an API, check both languages against your working tree.
+
+Describe how each feature works. Use the release notes to explain when a feature was added or how to upgrade. Use the target release version in dependency examples. To run an example against the current source, [include the local checkout](docs/en/guide/getting-started.md#build-from-source).
 
 A stable release tag triggers the documentation deployment. To deploy the guides from `main` manually, run the CD workflow with the `docs` target.
 
@@ -82,8 +84,13 @@ git commit -s
 
 ## Open a pull request
 
-CI runs the Gradle build, the documentation build, and the native image check on each pull request.
+Select your branches on GitHub. To open the pull request form with a template, add its filename to the compare URL, as in `/compare/main...my-branch?quick_pull=1&template=with_issue.md`.
 
-Describe what changed and how you checked it. Use the [security policy](SECURITY.md) to report a vulnerability privately.
+- **With a related issue**, use [with_issue.md](.github/PULL_REQUEST_TEMPLATE/with_issue.md). Under **Related issue**, enter the issue number or URL.
+- **Without a related issue**, use [without_issue.md](.github/PULL_REQUEST_TEMPLATE/without_issue.md). Under **Motivation**, explain what prompted the change.
+
+In both templates, summarize the change and list the checks you ran and their results. CI runs the Gradle build, the documentation build, and the native image check on each pull request.
+
+Use the [security policy](SECURITY.md) to report a vulnerability privately.
 
 The [Contributor Code of Conduct](CODE_OF_CONDUCT.md) describes the community standards and how to report a concern.
