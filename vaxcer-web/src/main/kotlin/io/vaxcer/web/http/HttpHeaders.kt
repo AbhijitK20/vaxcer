@@ -2,59 +2,82 @@ package io.vaxcer.web.http
 
 /** Case-insensitive HTTP headers. A name can have multiple values. */
 public class HttpHeaders private constructor(
-    private val entries: MutableMap<String, MutableList<String>>,
-    private val originalNames: MutableMap<String, String>,
+    /** Names at even positions, each followed by its value. Messages have few headers, so a scan costs less than hashing lowercase names. */
+    private val lines: ArrayList<String>,
 ) {
-    public constructor() : this(LinkedHashMap(), HashMap())
+    public constructor() : this(ArrayList())
 
-    public operator fun get(name: String): String? = entries[key(name)]?.firstOrNull()
+    public operator fun get(name: String): String? {
+        val index = indexOf(name)
+        return if (index < 0) null else lines[index + 1]
+    }
     public operator fun get(header: HttpHeader): String? = get(header.fieldName)
 
-    public fun getAll(name: String): List<String> = entries[key(name)]?.toList() ?: emptyList()
+    public fun getAll(name: String): List<String> {
+        var index = indexOf(name)
+        if (index < 0) return emptyList()
+        val values = ArrayList<String>()
+        while (index >= 0) {
+            values += lines[index + 1]
+            index = indexOf(name, index + 2)
+        }
+        return values
+    }
     public fun getAll(header: HttpHeader): List<String> = getAll(header.fieldName)
 
-    public operator fun contains(name: String): Boolean = key(name) in entries
+    public operator fun contains(name: String): Boolean = indexOf(name) >= 0
     public operator fun contains(header: HttpHeader): Boolean = contains(header.fieldName)
 
     /** Replaces all existing values with [value]. */
     public operator fun set(name: String, value: String) {
-        entries[key(name)] = mutableListOf(value)
-        originalNames[key(name)] = name
+        val index = indexOf(name)
+        if (index < 0) return add(name, value)
+        lines[index] = name
+        lines[index + 1] = value
+        removeFrom(index + 2, name)
     }
 
     public operator fun set(header: HttpHeader, value: String): Unit = set(header.fieldName, value)
 
     public fun add(name: String, value: String) {
-        entries.getOrPut(key(name)) { mutableListOf() }.add(value)
-        originalNames.putIfAbsent(key(name), name)
+        lines += name
+        lines += value
     }
 
     public fun add(header: HttpHeader, value: String): Unit = add(header.fieldName, value)
 
-    public fun remove(name: String) {
-        entries.remove(key(name))
-        originalNames.remove(key(name))
-    }
+    public fun remove(name: String): Unit = removeFrom(0, name)
 
     public fun remove(header: HttpHeader): Unit = remove(header.fieldName)
 
-    public val names: Set<String> get() = entries.keys.mapTo(LinkedHashSet()) { originalNames[it] ?: it }
-
-    public fun forEach(action: (name: String, value: String) -> Unit) {
-        for ((k, values) in entries) {
-            val name = originalNames[k] ?: k
-            values.forEach { action(name, it) }
-        }
+    /** Each name once, spelled as in its first line. */
+    public val names: Set<String> get() {
+        val names = LinkedHashMap<String, String>()
+        for (index in lines.indices step 2) names.putIfAbsent(lines[index].lowercase(), lines[index])
+        return names.values.toCollection(LinkedHashSet())
     }
 
-    public fun copy(): HttpHeaders = HttpHeaders(
-        entries.mapValuesTo(LinkedHashMap()) { it.value.toMutableList() },
-        HashMap(originalNames),
-    )
+    /** Visits the lines in the order they were added. */
+    public fun forEach(action: (name: String, value: String) -> Unit) {
+        for (index in lines.indices step 2) action(lines[index], lines[index + 1])
+    }
 
-    override fun toString(): String = entries.toString()
+    public fun copy(): HttpHeaders = HttpHeaders(ArrayList(lines))
 
-    private fun key(name: String) = name.lowercase()
+    override fun toString(): String = names.associateWith(::getAll).toString()
+
+    private fun indexOf(name: String, from: Int = 0): Int {
+        for (index in from until lines.size step 2) if (lines[index].equals(name, ignoreCase = true)) return index
+        return -1
+    }
+
+    private fun removeFrom(start: Int, name: String) {
+        var index = indexOf(name, start)
+        while (index >= 0) {
+            lines.subList(index, index + 2).clear()
+            index = indexOf(name, index)
+        }
+    }
 
     public companion object {
         public const val CONTENT_TYPE: String = "Content-Type"
