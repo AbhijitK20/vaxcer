@@ -5,6 +5,7 @@ import io.vaxcer.data.Dialect
 import org.jetbrains.exposed.v1.core.vendors.H2Dialect
 import org.jetbrains.exposed.v1.core.vendors.MariaDBDialect
 import org.jetbrains.exposed.v1.core.vendors.MysqlDialect
+import org.jetbrains.exposed.v1.core.vendors.OracleDialect
 import org.jetbrains.exposed.v1.core.vendors.PostgreSQLDialect
 import org.jetbrains.exposed.v1.core.vendors.SQLServerDialect
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
@@ -29,6 +30,7 @@ public class ExposedAdapter(
                 Dialect.MARIADB -> MariaDBDialect()
                 Dialect.H2 -> H2Dialect()
                 Dialect.SQLSERVER -> SQLServerDialect()
+                Dialect.ORACLE -> OracleDialect()
             }
             defaultMaxAttempts = 1
             configure()

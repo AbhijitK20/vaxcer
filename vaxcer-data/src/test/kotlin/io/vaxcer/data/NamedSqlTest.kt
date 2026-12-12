@@ -115,6 +115,13 @@ class NamedSqlTest {
     }
 
     @Test
+    fun `when Oracle SQL uses alternative quotes then the matching delimiter ends the string`() {
+        val sql = "select q'[it's :no]', Nq'!it's :no!', q'{a}b :no}', 'it\\', \"c:no\" /* a /* b */, :yes -- :no\r:no\n from dual"
+        assertEquals(sql.replace(":yes", "?"), render(sql, Dialect.ORACLE, "yes" to 1).sql)
+        assertFailsWith<IllegalArgumentException> { NamedSql("SELECT :1 FROM dual", Dialect.ORACLE, "Roles.find") }
+    }
+
+    @Test
     fun `when enum values are bound then scalar and collection arguments use enum names`() {
         val query = render(
             "select :db where :db in (:allowed)",

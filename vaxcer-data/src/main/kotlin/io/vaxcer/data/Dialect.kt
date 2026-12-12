@@ -6,7 +6,8 @@ public enum class Dialect(public val driver: String) {
     MYSQL("mysql"),
     MARIADB("mariadb"),
     H2("h2"),
-    SQLSERVER("sqlserver");
+    SQLSERVER("sqlserver"),
+    ORACLE("oracle");
 
     /** [index] starts at zero. PostgreSQL uses `$1` for the first parameter and SQL Server uses `@p0`. Other dialects use `?`. */
     internal fun placeholder(index: Int): String = when (this) {

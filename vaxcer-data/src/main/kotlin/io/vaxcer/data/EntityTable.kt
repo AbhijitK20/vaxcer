@@ -163,6 +163,7 @@ internal class TableMapping<T : Any>(
     fun insertSql(fields: Collection<Column<T>>): String {
         if (fields.isEmpty()) return when (dialect) {
             Dialect.MYSQL, Dialect.MARIADB -> "INSERT INTO $tableSql () VALUES ()"
+            Dialect.ORACLE -> "INSERT INTO $tableSql (${keys.first().sql}) VALUES (DEFAULT)"
             else -> "INSERT INTO $tableSql DEFAULT VALUES"
         }
         val names = fields.joinToString { it.sql }
@@ -214,6 +215,8 @@ internal class TableMapping<T : Any>(
                 // H2 folds the case of backtick identifiers, so they match tables created with unquoted names.
                 Dialect.MYSQL, Dialect.MARIADB, Dialect.H2 -> "`${name.replace("`", "``")}`"
                 Dialect.SQLSERVER -> "[${name.replace("]", "]]")}]"
+                // Oracle stores unquoted names in uppercase.
+                Dialect.ORACLE -> "\"${name.uppercase().replace("\"", "\"\"")}\""
             }
         }
     }

@@ -82,6 +82,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
         val mysql = dialect.usesMySqlSyntax
         val h2 = dialect == Dialect.H2
         val sqlServer = dialect == Dialect.SQLSERVER
+        val oracle = dialect == Dialect.ORACLE
         var started = false
         var ended = false
         var i = 0
@@ -93,7 +94,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
                 (c == '-' && next == '-' && (!mysql || isCommentSpace(sql.getOrNull(i + 2)))) ||
                     (c == '#' && mysql) || (c == '/' && next == '/' && h2) -> {
                     i += if (c == '#') 1 else 2
-                    while (i < sql.length && sql[i] != '\n' && (mysql || sql[i] != '\r')) i++
+                    while (i < sql.length && sql[i] != '\n' && (mysql || oracle || sql[i] != '\r')) i++
                     continue
                 }
                 c == '/' && next == '*' -> {
@@ -102,7 +103,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
                             "$selectMethod: executable SQL comments are unsupported in @Select"
                         }
                     }
-                    i = blockCommentEnd(i, nested = !mysql)
+                    i = blockCommentEnd(i, nested = !mysql && !oracle)
                     continue
                 }
             }
@@ -124,6 +125,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
                 c == '\'' || c == '"' -> quotedEnd(i, backslashEscapes = mysql)
                 c == '`' && (mysql || h2) -> quotedEnd(i, backslashEscapes = false)
                 c == '[' && sqlServer -> quotedEnd(i, backslashEscapes = false, quote = ']')
+                oracle && ORACLE_QUOTE.matchesAt(sql, i) -> oracleQuotedEnd(sql.indexOf('\'', i) + 1)
                 postgres && (c == 'E' || c == 'e') && next == '\'' -> quotedEnd(i + 1, backslashEscapes = true)
                 (postgres || h2) && c == '$' -> dollarQuotedEnd(i)
                 !mysql && isIdentifierStart(c) -> {
@@ -155,6 +157,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
             Dialect.H2 -> c == '?' || (c == '$' && next in '0'..'9')
             // @@ starts the name of a system function such as @@VERSION.
             Dialect.SQLSERVER -> c == '@' && isIdentifierPart(next) && sql.getOrNull(i - 1) != '@'
+            Dialect.ORACLE -> c == '?' || (c == ':' && next in '0'..'9')
         }
     }
 
@@ -167,6 +170,15 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
             }
         }
         return i
+    }
+
+    /** Finds the end of an Oracle q'[text]' literal. Its opening delimiter is at [start]. */
+    private fun oracleQuotedEnd(start: Int): Int {
+        val open = sql.getOrNull(start) ?: return sql.length
+        val pair = "[]{}()<>".indexOf(open)
+        val close = if (pair >= 0 && pair % 2 == 0) "[]{}()<>"[pair + 1] else open
+        val end = sql.indexOf("$close'", start + 1)
+        return if (end < 0) sql.length else end + 2
     }
 
     private fun dollarQuotedEnd(start: Int): Int {
@@ -203,4 +215,8 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
     private fun isIdentifierStart(c: Char): Boolean = c in 'A'..'Z' || c in 'a'..'z' || c == '_' || c.code >= 128
     private fun isIdentifierPart(c: Char): Boolean = isIdentifierStart(c) || c in '0'..'9'
     private fun isCommentSpace(c: Char?): Boolean = c == null || c <= ' ' || c == '\u007f'
+
+    private companion object {
+        val ORACLE_QUOTE = Regex("[nN]?[qQ]'")
+    }
 }

@@ -127,7 +127,9 @@ public class DatabaseClient(public val database: Database) {
         // Finish an in-flight operation before handing a borrowed session back to its caller.
         val driverContext = if (callerOwnsConnection) NonCancellable else EmptyCoroutineContext
         val outcome = runCatching {
-            withContext(driverContext) { connection.beginTransaction(definition(isolation, readOnly)).awaitFirstOrNull() }
+            // The Oracle driver rejects a definition without attributes.
+            val level = isolation ?: if (!readOnly && dialect == Dialect.ORACLE) connection.transactionIsolationLevel else null
+            withContext(driverContext) { connection.beginTransaction(definition(level, readOnly)).awaitFirstOrNull() }
             val result = withTransactionConnection(connection, block)
             currentCoroutineContext().ensureActive()
             withContext(driverContext) { connection.commitTransaction().awaitFirstOrNull() }

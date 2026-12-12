@@ -51,6 +51,11 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
             .maxIdleTime(pool.maxIdleTime.toJavaDuration())
             .maxAcquireTime(pool.maxAcquireTime.toJavaDuration())
             .apply { pool.validationQuery?.let { validationQuery(it) } }
+            .apply {
+                // The Oracle driver leaves auto-commit off after a transaction ends. A later single write would stay uncommitted.
+                // Restore it on allocation because preRelease runs before the pool rolls back an open transaction.
+                if (dialect == Dialect.ORACLE) postAllocate { it.setAutoCommit(true) }
+            }
             .build()
         this.pool = ConnectionPool(configuration)
         connectionFactory = this.pool
@@ -71,6 +76,7 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
             Dialect.MARIADB to "org.mariadb:r2dbc-mariadb",
             Dialect.H2 to "io.r2dbc:r2dbc-h2",
             Dialect.SQLSERVER to "io.r2dbc:r2dbc-mssql",
+            Dialect.ORACLE to "com.oracle.database.r2dbc:oracle-r2dbc",
         )
     }
 }

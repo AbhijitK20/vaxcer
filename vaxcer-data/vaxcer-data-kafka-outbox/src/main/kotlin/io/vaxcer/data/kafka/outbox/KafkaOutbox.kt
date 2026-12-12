@@ -11,7 +11,7 @@ import java.util.UUID
 /** Stores Kafka events in the caller's SQL transaction and relays committed rows to a publisher. */
 public class KafkaOutbox(private val database: DatabaseClient) {
     init {
-        require(database.dialect != Dialect.SQLSERVER) { "KafkaOutbox does not support ${database.dialect}" }
+        require(database.dialect != Dialect.SQLSERVER && database.dialect != Dialect.ORACLE) { "KafkaOutbox does not support ${database.dialect}" }
     }
 
     /**

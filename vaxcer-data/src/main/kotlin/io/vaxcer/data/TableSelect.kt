@@ -12,18 +12,18 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
     private var lockClause = ""
     internal val locked: Boolean get() = lockClause.isNotEmpty()
 
-    /** Holds a shared row lock until the collecting transaction ends. H2 has no shared row locks. */
+    /** Holds a shared row lock until the collecting transaction ends. H2 and Oracle have no shared row locks. */
     public fun forShare() {
         lock(when (mapping.dialect) {
             Dialect.POSTGRESQL -> " FOR SHARE"
             Dialect.MYSQL, Dialect.MARIADB -> " LOCK IN SHARE MODE"
             Dialect.SQLSERVER -> " WITH (REPEATABLEREAD, ROWLOCK)"
-            Dialect.H2 ->
+            Dialect.H2, Dialect.ORACLE ->
                 throw IllegalArgumentException("forShare is unsupported on ${mapping.dialect}. Use forUpdate")
         })
     }
 
-    /** Holds an exclusive row lock until the collecting transaction ends. */
+    /** Holds an exclusive row lock until the collecting transaction ends. Oracle cannot combine it with [limit]. */
     public fun forUpdate() { lock(if (mapping.dialect == Dialect.SQLSERVER) " WITH (UPDLOCK, ROWLOCK)" else " FOR UPDATE") }
 
     private fun lock(clause: String) {
@@ -44,6 +44,7 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
     internal fun sql(): String {
         // SQL Server takes the lock as a hint on the table.
         if (mapping.dialect == Dialect.SQLSERVER) return mapping.selectAll + lockClause + whereSql() + page.sql()
+        require(mapping.dialect != Dialect.ORACLE || !locked || !page.limited) { "Oracle does not support forUpdate with limit" }
         return mapping.selectAll + whereSql() + page.sql() + lockClause
     }
 
@@ -57,6 +58,7 @@ internal class SelectPage(private val dialect: Dialect, private vararg val tieBr
     private val ordering = linkedMapOf<String, SortOrder>()
     private var limit: Int? = null
     private var offset: Long = 0
+    val limited: Boolean get() = limit != null
 
     fun orderBy(column: String, order: SortOrder) {
         ordering[column] = order
@@ -76,7 +78,7 @@ internal class SelectPage(private val dialect: Dialect, private vararg val tieBr
             append(order.entries.joinToString(prefix = " ORDER BY ") { (column, direction) -> "$column $direction" })
         }
         if (limit != null) append(
-            if (dialect == Dialect.SQLSERVER) " OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY"
+            if (dialect == Dialect.SQLSERVER || dialect == Dialect.ORACLE) " OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY"
             else " LIMIT :limit OFFSET :offset",
         )
     }

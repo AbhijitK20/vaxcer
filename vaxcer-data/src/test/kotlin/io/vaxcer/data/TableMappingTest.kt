@@ -22,14 +22,15 @@ class TableMappingTest {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, mapOf(Book::ISBNCode to "isbn"))
             val values = InsertValues(mapping)
-            assertEquals(defaultRow(dialect, "books"), values.sql())
+            assertEquals(defaultRow(dialect, "books", "book_id"), values.sql())
             values.set(Book::ISBNCode, null)
             assertEquals(dialect.quoted("INSERT INTO |books| (|isbn|) VALUES (:p2)"), values.sql())
         }
     }
 
-    private fun defaultRow(dialect: Dialect, table: String) = dialect.quoted(when (dialect) {
+    private fun defaultRow(dialect: Dialect, table: String, key: String) = dialect.quoted(when (dialect) {
         Dialect.MYSQL, Dialect.MARIADB -> "INSERT INTO |$table| () VALUES ()"
+        Dialect.ORACLE -> "INSERT INTO |$table| (|$key|) VALUES (DEFAULT)"
         else -> "INSERT INTO |$table| DEFAULT VALUES"
     })
 
@@ -102,7 +103,7 @@ class TableMappingTest {
                 Dialect.POSTGRESQL -> "FOR SHARE"
                 Dialect.MYSQL, Dialect.MARIADB -> "LOCK IN SHARE MODE"
                 Dialect.SQLSERVER -> "WITH (REPEATABLEREAD, ROWLOCK)"
-                Dialect.H2 -> null
+                Dialect.H2, Dialect.ORACLE -> null
             }
             if (share == null) {
                 assertFailsWith<IllegalArgumentException> { selection.forShare() }
@@ -194,11 +195,11 @@ class TableMappingTest {
             TableSelect(mapping).apply { limit(0, 3) }.bind { name, value, _ -> put(name, value) }
         }
         assertEquals(mapOf<String, Any?>("limit" to 1, "offset" to Long.MAX_VALUE), bindings(Dialect.SQLSERVER))
-        assertEquals(mapOf<String, Any?>("limit" to 0, "offset" to 3L), bindings(Dialect.H2))
+        assertEquals(mapOf<String, Any?>("limit" to 0, "offset" to 3L), bindings(Dialect.ORACLE))
     }
 
     @Test
-    fun `when a page is locked then SQL Server hints the table`() {
+    fun `when a page is locked then SQL Server hints the table and Oracle rejects the query`() {
         fun page(dialect: Dialect) = TableSelect(TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())).apply {
             where(Ticket::id, 1L)
             limit(1)
@@ -209,6 +210,7 @@ class TableMappingTest {
                 " ORDER BY [id] ASC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY",
             page(Dialect.SQLSERVER).sql(),
         )
+        assertFailsWith<IllegalArgumentException> { page(Dialect.ORACLE).sql() }
     }
 
     @Test
@@ -240,7 +242,7 @@ class TableMappingTest {
     fun `when only the generated key is mapped then insertion uses the dialect default row syntax`() {
         for (dialect in Dialect.entries) {
             val table = TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())
-            assertEquals(defaultRow(dialect, "tickets"), table.insertGenerated)
+            assertEquals(defaultRow(dialect, "tickets", "id"), table.insertGenerated)
             assertEquals(if (dialect == Dialect.H2) "id" else table.idColumn, table.generatedKey)
             assertNull(table.updateById)
         }

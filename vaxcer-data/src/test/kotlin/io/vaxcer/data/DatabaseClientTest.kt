@@ -7,6 +7,7 @@ import io.mockk.verify
 import io.mockk.verifySequence
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
+import io.r2dbc.spi.IsolationLevel
 import io.r2dbc.spi.TransactionDefinition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -82,6 +83,20 @@ class DatabaseClientTest {
             every { connection.commitTransaction() } returns completed
             every { connection.rollbackTransaction() } returns completed
             every { connection.close() } returns completed
+        }
+
+        @Test
+        fun `it names an Oracle isolation level because the driver rejects an empty definition`() = runBlocking {
+            val definitions = mutableListOf<TransactionDefinition>()
+            every { connection.transactionIsolationLevel } returns IsolationLevel.READ_COMMITTED
+            every { connection.beginTransaction(capture(definitions)) } returns completed
+            client.transactional { }
+            every { database.dialect } returns Dialect.ORACLE
+            client.transactional { }
+            client.transactional(readOnly = true) { }
+
+            val expected = listOf(null, IsolationLevel.READ_COMMITTED, null)
+            assertEquals(expected, definitions.map { it.getAttribute(TransactionDefinition.ISOLATION_LEVEL) })
         }
 
         @Test
