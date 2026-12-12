@@ -48,6 +48,8 @@ For a file with one main type, use the type name as the file name, as in `Router
 
 ## Change a public API
 
+Library modules use Kotlin's explicit API mode. Declare the visibility and return type of each public API.
+
 If the ABI check reports a difference, review the affected declaration. If the change is intentional, regenerate the ABI files.
 
 ```sh
