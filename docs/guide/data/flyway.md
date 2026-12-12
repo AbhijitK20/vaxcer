@@ -18,7 +18,7 @@ dependencies {
 }
 ```
 
-[MySQL 또는 MariaDB](./mysql-mariadb/)를 사용하면 `org.flywaydb:flyway-mysql:13.14.0`과 해당 JDBC 드라이버를 추가하세요. MySQL은 `com.mysql:mysql-connector-j:26.10.0`, MariaDB는 `org.mariadb.jdbc:mariadb-java-client:4.0.0`을 사용합니다. [H2](./h2#flyway), [SQL Server](./sqlserver#flyway), [Oracle](./oracle#flyway)에서는 JDBC URL도 지정해야 합니다.
+[MySQL 또는 MariaDB](./mysql-mariadb/)를 사용하면 `org.flywaydb:flyway-mysql:13.14.0`과 해당 JDBC 드라이버를 추가하세요. MySQL은 `com.mysql:mysql-connector-j:26.10.0`, MariaDB는 `org.mariadb.jdbc:mariadb-java-client:4.0.0`을 사용합니다. [H2](./h2#flyway), [SQL Server](./sqlserver#flyway), [Oracle](./oracle#flyway)의 의존성은 각 가이드에서 확인하세요.
 
 ## 마이그레이션 스크립트 작성 {#migration-script}
 

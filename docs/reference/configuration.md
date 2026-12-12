@@ -132,7 +132,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `vaxcer.data.flyway.enabled` | `false` | `runVaxcer` 기동 시 새 마이그레이션을 적용 |
-| `vaxcer.data.flyway.jdbc-url` | 옵션이 없는 PostgreSQL, MySQL, MariaDB 데이터소스 URL에서 생성 | H2, SQL Server, Oracle에서는 JDBC URL을 직접 지정하세요. TLS, 장애 조치, 쿼리 옵션이 있는 URL도 직접 지정하세요. JDBC와 R2DBC 드라이버의 옵션 이름이 다를 수 있습니다. |
+| `vaxcer.data.flyway.jdbc-url` | 옵션이 없는 데이터소스 URL에서 생성. H2에서는 `options`도 함께 사용 | 마이그레이션용 JDBC URL. 데이터소스 URL에 TLS, 장애 조치, 쿼리 옵션이 있으면 직접 지정하세요. JDBC와 R2DBC 드라이버의 옵션 이름이 다를 수 있습니다. |
 | `vaxcer.data.flyway.username`, `vaxcer.data.flyway.password` | 해석된 데이터소스 인증 정보 | 마이그레이션 계정을 사용하려면 필요한 값만 재지정하세요. JDBC URL을 지정할 때도 인증 정보는 이 설정에 넣으세요. |
 | `vaxcer.data.flyway.default-schema` | 드라이버 기본값 | 마이그레이션과 Flyway 이력 테이블의 기본 스키마 |
 | `vaxcer.data.flyway.locations` | `["classpath:db/migration"]` | 마이그레이션 파일을 찾을 경로 목록 |

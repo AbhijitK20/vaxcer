@@ -61,7 +61,7 @@ dependencies {
 
 ## Flyway 마이그레이션 {#flyway}
 
-vaxcer의 Flyway 모듈과 `flyway-database-oracle`, Oracle JDBC 드라이버를 추가하세요. `jdbc-url`에는 앱과 같은 서비스 이름을 지정하세요.
+vaxcer의 Flyway 모듈과 `flyway-database-oracle`, Oracle JDBC 드라이버를 추가하세요. Flyway는 데이터소스 URL의 서버와 서비스에 연결합니다.
 
 ```kotlin
 dependencies {
@@ -74,7 +74,6 @@ dependencies {
 ```toml
 [vaxcer.data.flyway]
 enabled = true
-jdbc-url = "jdbc:oracle:thin:@//localhost:1521/FREEPDB1"
 ```
 
 [`project_roles`를 만드는 Oracle 마이그레이션](./flyway#oracle)에서 `project_id` 열은 `NUMBER(19,0) NOT NULL`입니다.

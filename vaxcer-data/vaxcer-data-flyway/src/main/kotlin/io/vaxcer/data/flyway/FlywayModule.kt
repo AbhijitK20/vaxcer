@@ -1,6 +1,7 @@
 package io.vaxcer.data.flyway
 
 import io.r2dbc.spi.ConnectionFactoryOptions
+import io.r2dbc.spi.Option
 import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
@@ -52,6 +53,7 @@ internal class FlywayProperties(
             return jdbcUrl
         }
         require(datasourceUrl != null && options != null) { "Set vaxcer.data.datasource.url or vaxcer.data.flyway.jdbc-url to run Flyway" }
+        if (H2_URL.matches(datasourceUrl)) return h2JdbcUrl(options)
         // JDBC drivers have their own TLS, failover, and query options. Translate only a plain network URL.
         val target = try {
             URI(datasourceUrl.substringAfter(':'))
@@ -59,20 +61,39 @@ internal class FlywayProperties(
             null
         }
         require((datasourceUrl.startsWith("r2dbc:") || datasourceUrl.startsWith("jdbc:")) && target != null &&
-            target.scheme in setOf("postgresql", "mysql", "mariadb") && target.host != null &&
+            target.scheme in setOf("postgresql", "mysql", "mariadb", "sqlserver", "mssql", "oracle") && target.host != null &&
             target.rawQuery == null && target.rawFragment == null) {
             "Set vaxcer.data.flyway.jdbc-url explicitly for datasource URLs with driver-specific syntax or options"
         }
         val database = options.getValue(ConnectionFactoryOptions.DATABASE)?.toString()
             ?: if (target.scheme == "postgresql") options.getValue(ConnectionFactoryOptions.USER)?.toString().orEmpty() else ""
-        val path = if (target.scheme == "mariadb") {
-            // MariaDB Connector/J reads the database name verbatim, up to the first '?'.
-            require('?' !in database) { "Set vaxcer.data.flyway.jdbc-url explicitly for a MariaDB database name containing '?'" }
-            database
-        } else {
+        val server = target.rawAuthority.substringAfterLast('@')
+        return when (target.scheme) {
+            "sqlserver", "mssql" ->
+                "jdbc:sqlserver://$server" + if (database.isEmpty()) "" else ";databaseName={${database.replace("}", "}}")}}"
+            "oracle" -> "jdbc:oracle:thin:@//$server/$database"
+            "mariadb" -> {
+                // MariaDB Connector/J reads the database name verbatim, up to the first '?'.
+                require('?' !in database) { "Set vaxcer.data.flyway.jdbc-url explicitly for a MariaDB database name containing '?'" }
+                "jdbc:mariadb://$server/$database"
+            }
             // PostgreSQL and MySQL JDBC drivers decode the path with form URL encoding.
-            URLEncoder.encode(database, Charsets.UTF_8).replace("+", "%20")
+            else -> "jdbc:${target.scheme}://$server/${URLEncoder.encode(database, Charsets.UTF_8).replace("+", "%20")}"
         }
-        return "jdbc:${target.scheme}://${target.rawAuthority.substringAfterLast('@')}/$path"
+    }
+
+    /** The H2 JDBC and R2DBC drivers run the same engine, so its settings apply to both. */
+    private fun h2JdbcUrl(options: ConnectionFactoryOptions): String {
+        val protocol = options.getRequiredValue(ConnectionFactoryOptions.PROTOCOL)
+        val settings = options.getValue(Option.valueOf<String>("options"))?.let { ";$it" }.orEmpty()
+        val url = "jdbc:h2:$protocol:${options.getRequiredValue(ConnectionFactoryOptions.DATABASE)}$settings"
+        require(protocol != "mem" || url.contains(";DB_CLOSE_DELAY=", ignoreCase = true)) {
+            "Add options=DB_CLOSE_DELAY=-1 to the H2 datasource URL. Without it, H2 deletes the in-memory database when the migration connection closes"
+        }
+        return url
+    }
+
+    private companion object {
+        val H2_URL = Regex("r2dbc:h2:(mem|file):///[^?#]+(\\?options=[^&#]*)?")
     }
 }

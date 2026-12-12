@@ -61,7 +61,7 @@ dependencies {
 
 ## Run Flyway migrations {#flyway}
 
-Add the vaxcer Flyway module, `flyway-database-oracle`, and the Oracle JDBC driver. Use the same service name in `jdbc-url` as in the application URL.
+Add the vaxcer Flyway module, `flyway-database-oracle`, and the Oracle JDBC driver. Flyway connects to the server and service in the datasource URL.
 
 ```kotlin
 dependencies {
@@ -74,7 +74,6 @@ dependencies {
 ```toml
 [vaxcer.data.flyway]
 enabled = true
-jdbc-url = "jdbc:oracle:thin:@//localhost:1521/FREEPDB1"
 ```
 
 The [Oracle migration for `project_roles`](./flyway#oracle) declares `project_id` as `NUMBER(19,0) NOT NULL`.

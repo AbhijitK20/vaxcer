@@ -61,7 +61,7 @@ dependencies {
 
 ## Run Flyway migrations {#flyway}
 
-Add the vaxcer Flyway module, `flyway-sqlserver`, and the SQL Server JDBC driver. Set `databaseName` in `jdbc-url` to the database your application uses.
+Add the vaxcer Flyway module, `flyway-sqlserver`, and the SQL Server JDBC driver. Flyway connects to the server and database in the datasource URL.
 
 ```kotlin
 dependencies {
@@ -74,8 +74,9 @@ dependencies {
 ```toml
 [vaxcer.data.flyway]
 enabled = true
-jdbc-url = "jdbc:sqlserver://localhost:1433;databaseName=app;encrypt=true"
 ```
+
+The JDBC driver validates the server certificate. If your local server uses a self-signed certificate, add `jdbc-url = "jdbc:sqlserver://localhost:1433;databaseName=app;trustServerCertificate=true"` under `[vaxcer.data.flyway]`. Do not use this option in production.
 
 [Write a migration script](./flyway#migration-script)
 

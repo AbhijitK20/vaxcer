@@ -61,7 +61,7 @@ dependencies {
 
 ## Flyway 마이그레이션 {#flyway}
 
-vaxcer의 Flyway 모듈과 `flyway-sqlserver`, SQL Server JDBC 드라이버를 추가하세요. `jdbc-url`의 `databaseName`에는 앱이 사용하는 데이터베이스 이름을 지정하세요.
+vaxcer의 Flyway 모듈과 `flyway-sqlserver`, SQL Server JDBC 드라이버를 추가하세요. Flyway는 데이터소스 URL의 서버와 데이터베이스에 연결합니다.
 
 ```kotlin
 dependencies {
@@ -74,8 +74,9 @@ dependencies {
 ```toml
 [vaxcer.data.flyway]
 enabled = true
-jdbc-url = "jdbc:sqlserver://localhost:1433;databaseName=app;encrypt=true"
 ```
+
+JDBC 드라이버는 서버 인증서를 검증합니다. 로컬 서버가 자체 서명 인증서를 사용하면 `[vaxcer.data.flyway]`에 `jdbc-url = "jdbc:sqlserver://localhost:1433;databaseName=app;trustServerCertificate=true"`를 추가하세요. 운영 환경에서는 이 옵션을 사용하지 마세요.
 
 [마이그레이션 스크립트 작성](./flyway#migration-script)
 
