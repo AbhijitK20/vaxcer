@@ -2,6 +2,7 @@ package io.vaxcer.web.http
 
 import io.vaxcer.runtime.BlockingDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.ByteArrayOutputStream
@@ -20,15 +21,11 @@ public class ZipWriter internal constructor(private val zip: ZipOutputStream, pr
     public suspend fun entry(name: String, text: String): Unit = entry(name, text.toByteArray(Charsets.UTF_8))
 
     public suspend fun entry(name: String, bytes: ByteArray): Unit = write(name) {
-        zip.write(bytes)
-        drain()
+        writeBytes(bytes)
     }
 
     public suspend fun entry(name: String, chunks: Flow<ByteArray>): Unit = write(name) {
-        chunks.collect {
-            zip.write(it)
-            drain()
-        }
+        chunks.collect { writeBytes(it) }
     }
 
     public suspend fun entry(name: String, file: Path): Unit = write(name) {
@@ -37,23 +34,33 @@ public class ZipWriter internal constructor(private val zip: ZipOutputStream, pr
             while (true) {
                 val read = input.read(buffer)
                 if (read < 0) break
-                zip.write(buffer, 0, read)
-                drain()
+                writeBytes(buffer, read)
             }
         }
     }
 
-    private inline fun write(name: String, content: () -> Unit) {
+    private suspend fun writeBytes(bytes: ByteArray, size: Int = bytes.size) {
+        var offset = 0
+        while (offset < size) {
+            val count = minOf(CHUNK, size - offset)
+            zip.write(bytes, offset, count)
+            drain()
+            offset += count
+        }
+    }
+
+    private suspend inline fun write(name: String, content: () -> Unit) {
         require(name.isNotEmpty() && '\\' !in name && name.split('/').none { it.isEmpty() || it == "." || it == ".." }) { "Unsafe ZIP entry name: '$name'" }
         zip.putNextEntry(ZipEntry(name))
         content()
         zip.closeEntry()
+        drain()
     }
 }
 
 private const val CHUNK = 64 * 1024
 
-/** Holds about one chunk in memory. The client's read speed limits how fast [block] proceeds. */
+/** Drains compressed data as entries are written. The final ZIP directory grows with the number of entries. */
 internal fun zipStream(block: suspend ZipWriter.() -> Unit): Flow<ByteArray> = flow {
     val buffer = ByteArrayOutputStream()
     ZipOutputStream(buffer).use { zip ->
@@ -66,4 +73,4 @@ internal fun zipStream(block: suspend ZipWriter.() -> Unit): Flow<ByteArray> = f
         zip.finish()
         emit(buffer.toByteArray())
     }
-}.flowOn(BlockingDispatcher.dispatcher)
+}.flowOn(BlockingDispatcher.dispatcher).buffer(0)
