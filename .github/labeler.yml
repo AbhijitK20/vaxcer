@@ -107,3 +107,62 @@ benchmark-webflux-app:
 benchmark-runner:
   - changed-files:
       - any-glob-to-any-file: 'benchmarks/runner/**'
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'docs/**'
+          - 'README.adoc'
+          - '{ACCESSIBILITY,CODE_OF_CONDUCT,CONTRIBUTING,SECURITY,SUPPORT}.md'
+
+build:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/*.gradle.kts'
+          - 'buildSrc/**'
+          - 'gradle/**'
+          - 'gradle.properties'
+          - 'gradlew'
+          - 'gradlew.bat'
+          - '**/Dockerfile'
+          - '**/Dockerfile.dockerignore'
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'gradle/libs.versions.toml'
+          - 'gradle/wrapper/gradle-wrapper.properties'
+          - 'docs/package.json'
+          - 'docs/package-lock.json'
+          - '.github/dependabot.yml'
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/workflows/**'
+          - '.github/labeler.yml'
+
+repository:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.gitattributes'
+          - '.gitignore'
+          - '.github/FUNDING.yml'
+          - '.github/ISSUE_TEMPLATE/**'
+          - '.github/PULL_REQUEST_TEMPLATE.md'
+          - '.github/PULL_REQUEST_TEMPLATE/**'
+          - '{ACCESSIBILITY,CODE_OF_CONDUCT,CONTRIBUTING,SECURITY,SUPPORT}.md'
+          - 'LICENSE'
+
+agent-tooling:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'AGENTS.md'
+          - '.agents/**'
+          - '.claude/**'
+          - '.codex/**'
+          - '.harness/**'
+
+benchmarks:
+  - changed-files:
+      - any-glob-to-any-file: 'benchmarks/**'
