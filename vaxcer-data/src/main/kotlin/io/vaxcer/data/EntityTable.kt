@@ -31,7 +31,11 @@ public class EntityTable<T : Any, ID : Any> @JvmOverloads @PublishedApi internal
         val key = id.get(entity)
         val query = client.sql(if (key == null) mapping.insertGenerated else mapping.insertAssigned)
         mapping.forEachValue(entity, query::bindColumn)
-        if (key == null) return query.executeReturningKey(mapping.generatedKey, idType)
+        if (key == null) {
+            // SQL Server returns the key through the OUTPUT clause. Its driver can only read identity values.
+            if (mapping.dialect == Dialect.SQLSERVER) return query.mapTo(idType).one()
+            return query.executeReturningKey(mapping.generatedKey, idType)
+        }
         query.bindColumn("id", key, idType).execute()
         return key
     }
@@ -157,18 +161,18 @@ internal class TableMapping<T : Any>(
             "UPDATE $tableSql SET $assignments $where"
         }
         insertAssigned = insertSql(columns)
-        insertGenerated = insertSql(values)
+        insertGenerated = insertSql(values, if (dialect == Dialect.SQLSERVER) " OUTPUT INSERTED.${keys.first().sql}" else "")
     }
 
-    fun insertSql(fields: Collection<Column<T>>): String {
+    fun insertSql(fields: Collection<Column<T>>, output: String = ""): String {
         if (fields.isEmpty()) return when (dialect) {
             Dialect.MYSQL, Dialect.MARIADB -> "INSERT INTO $tableSql () VALUES ()"
             Dialect.ORACLE -> "INSERT INTO $tableSql (${keys.first().sql}) VALUES (DEFAULT)"
-            else -> "INSERT INTO $tableSql DEFAULT VALUES"
+            else -> "INSERT INTO $tableSql$output DEFAULT VALUES"
         }
         val names = fields.joinToString { it.sql }
         val parameters = fields.joinToString { ":${it.parameter}" }
-        return "INSERT INTO $tableSql ($names) VALUES ($parameters)"
+        return "INSERT INTO $tableSql ($names)$output VALUES ($parameters)"
     }
 
     fun forEachValue(entity: T, bind: (String, Any?, KClass<*>) -> Unit) {

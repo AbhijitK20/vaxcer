@@ -133,7 +133,8 @@ class TableMappingTest {
             assertEquals(expected("DELETE FROM |catalog|.|order| $where"), mapping.deleteById)
             assertEquals(expected("UPDATE |catalog|.|order| SET |title| = :p0, |isbn_code| = :p2 $where"), mapping.updateById)
             assertEquals(expected("INSERT INTO |catalog|.|order| (|title|, |Key|, |isbn_code|) VALUES (:p0, :id, :p2)"), mapping.insertAssigned)
-            assertEquals(expected("INSERT INTO |catalog|.|order| (|title|, |isbn_code|) VALUES (:p0, :p2)"), mapping.insertGenerated)
+            val output = if (dialect == Dialect.SQLSERVER) " OUTPUT INSERTED.|Key|" else ""
+            assertEquals(expected("INSERT INTO |catalog|.|order| (|title|, |isbn_code|)$output VALUES (:p0, :p2)"), mapping.insertGenerated)
             assertEquals(expected("|Key|"), mapping.idColumn)
         }
     }
@@ -242,7 +243,9 @@ class TableMappingTest {
     fun `when only the generated key is mapped then insertion uses the dialect default row syntax`() {
         for (dialect in Dialect.entries) {
             val table = TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())
-            assertEquals(defaultRow(dialect, "tickets", "id"), table.insertGenerated)
+            val expected = if (dialect == Dialect.SQLSERVER) "INSERT INTO [tickets] OUTPUT INSERTED.[id] DEFAULT VALUES"
+                else defaultRow(dialect, "tickets", "id")
+            assertEquals(expected, table.insertGenerated)
             assertEquals(if (dialect == Dialect.H2) "id" else table.idColumn, table.generatedKey)
             assertNull(table.updateById)
         }
