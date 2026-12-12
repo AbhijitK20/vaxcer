@@ -8,7 +8,7 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 
 핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비될 때마다 전송합니다. 형식을 직접 지정하려면 `ResponseEntity<Flow<T>>`에 `Content-Type`을 설정하세요. 예를 들어 `application/x-ndjson`을 지정하면 클라이언트가 JSON 배열을 요청해도 JSON 값을 한 줄에 하나씩 보냅니다. `application/json`이나 `application/vnd.example+json`을 지정하면 JSON 배열을 보냅니다. PDF처럼 인코딩을 마친 바이트는 `Flow<ByteArray>`에 담고 `application/pdf`를 지정하면 그대로 전송합니다. 형식이 고정되어 있으면 헤더 대신 [`@Produces`](./formats)를 쓸 수 있습니다. 객체 스트림은 XML이나 CSV로 보낼 수 없습니다.
 
-응답의 `Content-Type`과 `@Produces`를 모두 생략하면 `Flow<ServerSentEvent<T>>`는 SSE로 전송합니다. 다른 스트림은 `Accept`에 명시된 지원 형식 중 `q` 값이 가장 큰 형식을 사용합니다. 0보다 크고 1 이하인 값만 비교하며, `q`를 생략하면 1입니다. 값이 같으면 먼저 나온 형식을 선택합니다. 요청의 `Accept`를 확인하는 응답에는 `Vary: Accept`를 표시합니다. 기존 `Vary` 값이 있으면 거기에 `Accept`를 추가하고, `*`이면 그대로 둡니다.
+응답의 `Content-Type`과 `@Produces`를 모두 생략하면 `Flow<ServerSentEvent<T>>`는 SSE로 전송합니다. 다른 스트림은 `Accept`에 명시된 지원 형식 중 `q` 값이 가장 큰 형식을 사용합니다. 0보다 크고 1 이하인 값만 비교하며, `q`를 생략하면 1입니다. 값이 같으면 먼저 나온 형식을 선택합니다. 요청의 `Accept`를 확인하는 응답에는 `Vary: Accept`를 표시합니다. 기존 `Vary` 값이 있으면 거기에 `Accept`를 추가하고, `*`이면 그대로 둡니다. 같은 핸들러가 본문 없이 반환한 `304 Not Modified`에도 같은 `Vary`를 표시합니다.
 
 | 요청 형식 | 본문 |
 |---|---|
@@ -18,7 +18,7 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 | `Flow<String>`에 `text/plain` | 원본 문자열 |
 | `Flow<ByteArray>`에 `application/octet-stream` | 원본 바이트 |
 
-`Accept`가 없거나 선택할 형식이 없으면 요소 타입의 기본 형식을 사용합니다. 예를 들어 `Accept: */*`만 보내면 문자열은 텍스트로, 바이트 배열은 원본 바이트로, 일반 객체는 JSON 배열로 전송합니다.
+`Accept`가 없거나 선택할 형식이 없으면 요소 타입의 기본 형식을 사용합니다. 예를 들어 `Accept: */*`만 보내면 문자열은 텍스트로, 바이트 배열은 원본 바이트로, 일반 객체는 JSON 배열로 전송합니다. 문자열은 `Content-Type`의 `charset`으로 인코딩하며, `charset`이 없으면 UTF-8을 사용합니다.
 
 ```kotlin
 @GetMapping("/orders/export")

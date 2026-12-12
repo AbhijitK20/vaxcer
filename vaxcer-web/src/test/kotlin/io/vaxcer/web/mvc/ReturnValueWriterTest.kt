@@ -79,6 +79,31 @@ class ReturnValueWriterTest {
     }
 
     @Test
+    fun `a not modified response varies by Accept like the full response it revalidates`() = runTest {
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        val writers = listOf(
+            ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<Flow<Int>>>()),
+            ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<Flow<*>>>()),
+            ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<String>>(), produces = listOf("text/plain", "application/json")),
+        )
+        for (writer in writers) {
+            val response = writer.write(ResponseEntity<Any>(null, HttpStatus.NOT_MODIFIED, HttpHeaders.of("Vary" to "Origin")), request)
+            assertEquals(listOf("Origin", "Accept"), response.headers.getAll("Vary"))
+            assertEquals(null, response.stream)
+        }
+    }
+
+    @Test
+    fun `text is encoded in the charset of its declared content type`() = runTest {
+        val latin1 = HttpHeaders.of("Content-Type" to "text/plain;charset=ISO-8859-1")
+        val stream = write(flowOf("é"), latin1)
+        assertEquals(listOf(0xE9.toByte()), stream.stream!!.toList().flatMap { it.toList() })
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        val text = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<String>>()).write(ResponseEntity("é", headers = latin1.copy()), request)
+        assertEquals(listOf(0xE9.toByte()), text.body.toList())
+    }
+
+    @Test
     fun `an event stream and a custom byte stream keep their fixed formats`() = runTest {
         val event = write(flowOf(ServerSentEvent("ready")), HttpHeaders(), "application/json")
         assertEquals("text/event-stream", event.headers["Content-Type"])

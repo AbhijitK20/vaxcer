@@ -8,7 +8,7 @@ description: Stream Flow responses as JSON arrays, NDJSON, or SSE. Read streamin
 
 When a handler returns `Flow<T>`, the server sends each element as it becomes available. To set the format in the handler, return a `ResponseEntity<Flow<T>>` with a `Content-Type`. For example, `application/x-ndjson` sends one JSON value per line even if the client requests a JSON array. With `application/json` or `application/vnd.example+json`, the server writes a JSON array. For pre-encoded bytes such as a PDF, use `Flow<ByteArray>` with `application/pdf` to send the bytes unchanged. If the format is fixed, you can use [`@Produces`](./formats) instead of the header. A stream of objects cannot be sent as XML or CSV.
 
-Without a response `Content-Type` or `@Produces`, a stream of `ServerSentEvent` uses SSE. For other streams, the server selects the supported media type listed in `Accept` with the highest `q` value. It compares values greater than 0 and at most 1. Omitting `q` gives a weight of 1. The first match wins a tie. The server adds `Accept` to `Vary` unless an existing value already covers it, such as `Vary: *`.
+Without a response `Content-Type` or `@Produces`, a stream of `ServerSentEvent` uses SSE. For other streams, the server selects the supported media type listed in `Accept` with the highest `q` value. It compares values greater than 0 and at most 1. Omitting `q` gives a weight of 1. The first match wins a tie. The server adds `Accept` to `Vary` unless an existing value already covers it, such as `Vary: *`. A `304 Not Modified` response without a body from the same handler gets the same `Vary`.
 
 | Requested format | Body |
 |---|---|
@@ -18,7 +18,7 @@ Without a response `Content-Type` or `@Produces`, a stream of `ServerSentEvent` 
 | `text/plain` for `Flow<String>` | Original text |
 | `application/octet-stream` for `Flow<ByteArray>` | Original bytes |
 
-If `Accept` is absent or no listed format qualifies, the server uses the default for the element type. For example, with only `Accept: */*`, it sends strings as text, byte arrays as raw bytes, and ordinary objects as a JSON array.
+If `Accept` is absent or no listed format qualifies, the server uses the default for the element type. For example, with only `Accept: */*`, it sends strings as text, byte arrays as raw bytes, and ordinary objects as a JSON array. The server encodes strings in the `charset` of the `Content-Type`, or in UTF-8 if it has no `charset`.
 
 ```kotlin
 @GetMapping("/orders/export")
