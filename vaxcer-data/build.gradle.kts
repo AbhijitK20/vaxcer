@@ -12,6 +12,7 @@ dependencies {
     api(libs.coroutines.core)
     implementation(libs.r2dbc.pool)
     implementation(libs.coroutines.reactive)
+    implementation(libs.coroutines.reactor)
     implementation(libs.slf4j.api)
 
     testImplementation(libs.mockk)

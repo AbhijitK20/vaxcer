@@ -8,8 +8,14 @@ import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryOptions
 import io.r2dbc.spi.ValidationDepth
 import kotlinx.coroutines.reactive.awaitSingle
+import kotlinx.coroutines.reactor.ReactorContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.slf4j.LoggerFactory
+import reactor.core.publisher.BaseSubscriber
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
+import reactor.util.context.Context
+import kotlin.coroutines.resumeWithException
 import kotlin.time.toJavaDuration
 
 /** Connection pool. The application closes it on shutdown. */
@@ -70,3 +76,25 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
  */
 internal suspend fun Database.validateConnection(): Boolean =
     Mono.usingWhen(connectionFactory.create(), { Mono.from(it.validate(ValidationDepth.REMOTE)) }, Connection::close).awaitSingle()
+
+/** Transfers a pooled connection to the caller, or returns it to the pool if cancellation wins the handoff. */
+internal suspend fun ConnectionFactory.borrowConnection(): Connection = suspendCancellableCoroutine { waiting ->
+    val reactorContext = waiting.context[ReactorContext]?.context ?: Context.empty()
+    fun release(connection: Connection) {
+        Mono.defer { Mono.from(connection.close()) }.contextWrite(reactorContext).subscribe({}, { failure ->
+            LoggerFactory.getLogger(Database::class.java).warn("Failed to return an undelivered connection", failure)
+        })
+    }
+    val subscriber = object : BaseSubscriber<Connection>() {
+        override fun currentContext(): Context = reactorContext
+
+        override fun hookOnNext(value: Connection) {
+            waiting.resume(value) { _, unused, _ -> release(unused) }
+        }
+
+        override fun hookOnError(throwable: Throwable) = waiting.resumeWithException(throwable)
+    }
+    waiting.invokeOnCancellation { subscriber.cancel() }
+    // single holds the connection until the factory completes. It can also discard it before delivery.
+    Flux.from(create()).single().doOnDiscard(Connection::class.java, ::release).subscribe(subscriber)
+}

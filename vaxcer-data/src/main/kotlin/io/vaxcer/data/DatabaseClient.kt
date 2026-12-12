@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactive.awaitFirstOrNull
-import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -155,7 +154,7 @@ public class DatabaseClient(public val database: Database) {
      */
     public suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
         currentTransactionConnection()?.let { return block(it) }
-        val connection = database.connectionFactory.create().awaitSingle()
+        val connection = database.connectionFactory.borrowConnection()
         val outcome = runCatching { block(connection) }
         try {
             withContext(NonCancellable) { connection.close().awaitFirstOrNull() }
