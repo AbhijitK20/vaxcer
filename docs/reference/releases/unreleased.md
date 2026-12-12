@@ -31,6 +31,7 @@ description: OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증
 - **WebClient** — `HEAD` 요청의 응답과 `304 Not Modified` 응답에서는 `Content-Length`가 버퍼 한도보다 커도 헤더만으로 오류가 발생하지 않습니다.
 - **OpenAPI** — 생략하면 빈 컬렉션을 받는 쿼리 파라미터, 헤더, 폼 필드는 기본적으로 선택 항목입니다. 예를 들어 `@RequestParam tags: List<String>`은 선택 항목이지만 기본 검증 그룹의 `@Size(min = 1)`을 붙이면 필수가 됩니다. [OpenAPI 생성 규칙](../../guide/openapi)
 - **KSP** — 컨트롤러 파라미터와 `@Value`에 쓴 Kotlin `typealias`의 타입 인자와 null 허용 여부를 보존합니다. 예를 들어 `typealias Tags = List<String>`을 사용한 컨트롤러도 컴파일됩니다.
+- **목록 주입** — `List<Store<Order>>`에는 클래스 선언에서 `Store<Order>`를 구현하는 Vaxel만 주입합니다. `MemoryStore<T>`처럼 타입 파라미터가 남은 클래스가 후보에 있으면 컨테이너 초기화가 실패합니다. [KSP](../../guide/ksp)
 - **SQL 연결** — `DatabaseClient.withConnection`이 풀에서 직접 빌린 연결을 반납할 때 오류가 나면 호출자에게 예외를 전달합니다. 작업까지 실패했다면 작업 예외의 `suppressed` 목록에 반납 오류가 들어갑니다.
 - **Kafka 구독** — 실행 중인 구독에서 Kafka가 토픽 이름을 거부하면 해당 구독을 중단하고 등록된 `SubscriptionStoppedObserver`에 알립니다. [구독 중단 알림](../../guide/messaging#subscription-stopped)
 - **정적 파일** — 파일이 존재하면 ETag를 생성할 수 없어도 `If-None-Match: *`에 `304`를 반환합니다. 여러 줄로 받은 `If-None-Match`의 태그를 모두 검사합니다.

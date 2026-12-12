@@ -13,8 +13,10 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 import kotlin.reflect.KType
+import kotlin.reflect.full.createType
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.hasAnnotation
+import kotlin.reflect.full.isSubtypeOf
 import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.isAccessible
@@ -96,7 +98,12 @@ internal class ReflectiveVaxels(private val environment: Environment) {
     ): Map<KParameter, Any?> {
         val arguments = HashMap<KParameter, Any?>()
         for ((parameter, point) in parameters) {
-            val value = if (point is ValuePoint) resolveValue(parameter, point) else resolver.resolve(point)
+            val value = when {
+                point is ValuePoint -> resolveValue(parameter, point)
+                point.multiple && point.qualifier == null ->
+                    matching(resolver.resolve(point) as List<*>, parameter.type.arguments.single().type, point.description)
+                else -> resolver.resolve(point)
+            }
             when {
                 value != null -> arguments[parameter] = value
                 parameter.isOptional -> Unit // Use the default argument.
@@ -126,6 +133,20 @@ internal class ReflectiveVaxels(private val environment: Environment) {
             preferredName = parameter.name,
             description = description,
         )
+    }
+
+    /** The container finds candidates by class. Keep those whose type arguments fit [element], such as `Store<Order>`. */
+    private fun matching(candidates: List<*>, element: KType?, description: String): List<*> {
+        if (element == null || element.arguments.all { it.type == null }) return candidates
+        return candidates.filter { candidate ->
+            val type = candidate!!::class
+            val concrete = runCatching { type.takeIf { it.typeParameters.isEmpty() }?.createType() }.getOrNull()
+                ?: throw VaxelCreationException(
+                    "$description: cannot check the type arguments of ${type.qualifiedName ?: type.java.name}. " +
+                        "Declare its type arguments in a class or select the Vaxel with @Qualifier",
+                )
+            concrete.isSubtypeOf(element)
+        }
     }
 
     /** Resolves an `@Value` parameter from configuration. */
