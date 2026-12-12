@@ -771,6 +771,8 @@ public abstract interface class io/vaxcer/web/mvc/ArgumentResolver {
 }
 
 public final class io/vaxcer/web/mvc/ControllerRegistrar {
+	public fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/json/JsonCodec;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/validation/BodyValidator;Lio/vaxcer/web/mvc/GeneratedInvokers;)V
+	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/json/JsonCodec;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/validation/BodyValidator;Lio/vaxcer/web/mvc/GeneratedInvokers;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/json/JsonCodec;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/validation/BodyValidator;Lio/vaxcer/web/mvc/GeneratedInvokers;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/template/TemplateEngine;)V
 	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/json/JsonCodec;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/validation/BodyValidator;Lio/vaxcer/web/mvc/GeneratedInvokers;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/template/TemplateEngine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun errorHandler (Lio/vaxcer/web/error/ErrorHandler;)Lio/vaxcer/web/error/ErrorHandler;
