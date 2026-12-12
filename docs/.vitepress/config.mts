@@ -82,6 +82,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
           items: [
             database('postgresql', 'PostgreSQL'),
             database('mysql-mariadb', 'MySQL / MariaDB'),
+            page('/guide/data/h2', 'H2', 'H2'),
             page('/guide/data/flyway', 'Flyway 마이그레이션', 'Flyway migrations'),
             page('/guide/data/sql-repositories', 'SQL 저장소', 'SQL repositories'),
             page('/reference/data-access', 'vaxcer-data API', 'vaxcer-data API'),
