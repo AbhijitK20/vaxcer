@@ -72,6 +72,14 @@ npm ci
 npm run build
 ```
 
+## Commit your changes
+
+Split your work into the smallest functional, logical units. Keep code and the tests or documentation it needs in the same commit. If possible, sign off each commit with `-s`. This option adds a `Signed-off-by` line with your Git name and email address.
+
+```sh
+git commit -s
+```
+
 ## Open a pull request
 
 Describe what changed and how you checked it. Use the [security policy](SECURITY.md) to report a vulnerability privately.
