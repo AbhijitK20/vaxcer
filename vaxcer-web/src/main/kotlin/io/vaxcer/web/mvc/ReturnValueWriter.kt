@@ -51,6 +51,7 @@ internal class ReturnValueWriter(
     private val offload: Boolean = false,
 ) {
     private val returnsUnit = returnType.classifier == Unit::class
+    private val producesWithCharset = produces.map(::withCharset)
 
     /** The type T in `ResponseEntity<T>`, or the return type itself. Null for a star projection. */
     private val bodyType: KType? = if (returnType.classifier == ResponseEntity::class) returnType.arguments.firstOrNull()?.type else returnType
@@ -100,11 +101,11 @@ internal class ReturnValueWriter(
             return HttpResponse(status, headers)
         }
         if (HttpHeaders.CONTENT_TYPE !in headers && produces.isNotEmpty()) {
-            val type = if (produces.size == 1) produces.single() else {
+            val offered = if (isRaw(value)) produces else producesWithCharset
+            headers[HttpHeaders.CONTENT_TYPE] = if (offered.size == 1) offered.single() else {
                 headers.varyBy(HttpHeaders.ACCEPT)
-                negotiate(request.headers.getAll(HttpHeaders.ACCEPT))
+                negotiate(request.headers.getAll(HttpHeaders.ACCEPT), offered)
             }
-            headers[HttpHeaders.CONTENT_TYPE] = if (isRaw(value)) type else withCharset(type)
         }
         when (value) {
             is Flow<*> -> return stream(value, status, headers, request)
@@ -120,7 +121,7 @@ internal class ReturnValueWriter(
         val bytes = when (value) {
             is String -> value.toByteArray(charset(contentType))
             is ByteArray -> value
-            is View -> render(value)
+            is View -> render(value).toByteArray(charset(contentType))
             else -> encode(value, contentType)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
@@ -128,9 +129,9 @@ internal class ReturnValueWriter(
     }
 
     /** Runs on the blocking pool because an engine can read template files while it renders. */
-    private suspend fun render(view: View): ByteArray {
+    private suspend fun render(view: View): String {
         val engine = checkNotNull(templateEngine) { "$description: $NO_ENGINE" }
-        return withContext(BlockingDispatcher.dispatcher) { engine.render(view.template, view.model) }.toByteArray(Charsets.UTF_8)
+        return withContext(BlockingDispatcher.dispatcher) { engine.render(view.template, view.model) }
     }
 
     private fun encode(value: Any, contentType: String): ByteArray {
@@ -168,17 +169,26 @@ internal class ReturnValueWriter(
      * Selects a type from [produces]. The most specific matching range in Accept sets the quality of each type (RFC 9110 12.5.1).
      * Ties follow the order of the ranges, then the order in [produces]. Without an acceptable type, the first one applies.
      */
-    private fun negotiate(accept: List<String>): String {
-        val ranges = accept.flatMap(::mediaRanges).mapNotNull { range -> quality(range)?.let { baseType(range) to it } }
-        var chosen = produces.first()
+    private fun negotiate(accept: List<String>, offered: List<String>): String {
+        if (accept.isEmpty()) return offered.first()
+        val ranges = accept.flatMap(::mediaRanges).mapNotNull { range ->
+            val parameters = MediaTypes.parameters(range)
+            val weight = quality(parameters["q"]) ?: return@mapNotNull null
+            AcceptRange(baseType(range), parameters - "q", weight)
+        }
+        var chosen = offered.first()
         var highest = 0.0
         var position = Int.MAX_VALUE
-        for (type in produces) {
+        for (type in offered) {
             val exact = baseType(type)
-            val index = sequenceOf(exact, exact.substringBefore('/') + "/*", "*/*")
-                .map { candidate -> ranges.indexOfFirst { it.first == candidate } }
-                .firstOrNull { it >= 0 } ?: continue
-            val quality = ranges[index].second
+            val parameters = MediaTypes.parameters(type)
+            val match = sequenceOf(exact, exact.substringBefore('/') + "/*", "*/*").firstNotNullOfOrNull { pattern ->
+                ranges.withIndex().asSequence()
+                    .filter { (_, range) -> range.type == pattern && range.matches(parameters) }
+                    .maxByOrNull { it.value.parameters.size }
+            } ?: continue
+            val (index, range) = match
+            val quality = range.quality
             if (quality > highest || (quality == highest && quality > 0 && index < position)) {
                 chosen = type
                 highest = quality
@@ -188,8 +198,14 @@ internal class ReturnValueWriter(
         return chosen
     }
 
-    private fun quality(range: String): Double? {
-        val weight = MediaTypes.parameter(range, "q") ?: return 1.0
+    private class AcceptRange(val type: String, val parameters: Map<String, String>, val quality: Double) {
+        fun matches(offered: Map<String, String>): Boolean = parameters.all { (key, value) ->
+            value.equals(offered[key], ignoreCase = key == "charset")
+        }
+    }
+
+    private fun quality(weight: String?): Double? {
+        if (weight == null) return 1.0
         return weight.toDoubleOrNull()?.takeIf { it in 0.0..1.0 }
     }
 
@@ -233,7 +249,7 @@ internal class ReturnValueWriter(
                     type == SSE || type == JsonCodec.CONTENT_TYPE || isNdjson(type) -> type
                     else -> continue
                 }
-                val quality = quality(range) ?: continue
+                val quality = quality(MediaTypes.parameter(range, "q")) ?: continue
                 if (quality > highest) {
                     highest = quality
                     chosen = supported

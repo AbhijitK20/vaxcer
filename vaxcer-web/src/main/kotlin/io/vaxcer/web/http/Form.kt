@@ -209,15 +209,29 @@ internal object MediaTypes {
      * A quoted value can contain `;` and backslash escapes (RFC 9110 5.6.4).
      */
     fun parameter(header: String, name: String): String? {
+        forEachParameter(header) { key, value -> if (key.equals(name, ignoreCase = true)) return value }
+        return null
+    }
+
+    fun parameters(header: String): Map<String, String> = buildMap {
+        forEachParameter(header) { key, value -> putIfAbsent(key.lowercase(), value) }
+    }
+
+    private inline fun forEachParameter(header: String, consume: (String, String) -> Unit) {
         var i = header.indexOf(';')
         while (i in header.indices) {
-            val eq = header.indexOf('=', i + 1)
-            if (eq < 0) return null
+            var eq = i + 1
+            while (eq < header.length && header[eq] != '=' && header[eq] != ';') eq++
+            if (eq == header.length) return
+            if (header[eq] == ';') {
+                i = eq
+                continue
+            }
             val key = header.substring(i + 1, eq).trim()
             val value = StringBuilder()
             var quoted = false
             var j = eq + 1
-            while (j < header.length && header[j] == ' ') j++
+            while (j < header.length && (header[j] == ' ' || header[j] == '\t')) j++
             if (j < header.length && header[j] == '"') {
                 quoted = true
                 j++
@@ -231,10 +245,9 @@ internal object MediaTypes {
                 value.append(header, j, end)
                 j = end
             }
-            if (key.equals(name, ignoreCase = true)) return if (quoted) value.toString() else value.toString().trim()
+            consume(key, if (quoted) value.toString() else value.toString().trim())
             i = j
         }
-        return null
     }
 }
 
