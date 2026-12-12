@@ -63,6 +63,21 @@ class MethodInvokerTest {
         assertEquals("name", invoker.invoke(arrayOf("name")))
     }
 
+    interface Query<S> {
+        fun <T : Number> find(key: S, values: List<T>, limit: Int = 3): String
+    }
+
+    class Queries : Query<String> {
+        override fun <T : Number> find(key: String, values: List<T>, limit: Int): String = "$key/${values.size}/$limit"
+    }
+
+    @Test
+    fun `when an override redeclares a function type parameter then it uses the inherited default`() = runTest {
+        val function = Queries::class.declaredMemberFunctions.single { it.name == "find" }
+        val invoker = MethodInvoker(Queries(), function, false)
+        assertEquals("id/2/3", invoker.invoke(arrayOf("id", listOf(1, 2), ArgumentBinder.Missing)))
+    }
+
     @Test
     fun `when a suspend override inherits a default then it resumes with the result or handler failure`() = runTest {
         val function = SearchHandler::class.declaredMemberFunctions.single { it.name == "search" }
