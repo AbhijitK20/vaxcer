@@ -21,7 +21,7 @@ public class EntityTable<T : Any, ID : Any> @JvmOverloads @PublishedApi internal
 
     public suspend fun count(filter: TableWhere<T>.() -> Unit = {}): Long {
         val where = TableWhere(mapping, client.database).apply(filter)
-        val query = client.sql("SELECT COUNT(*) FROM ${mapping.tableSql}" + where.whereSql())
+        val query = client.sql("SELECT ${mapping.dialect.countRows} FROM ${mapping.tableSql}" + where.whereSql())
         where.bindConditions(query::bindColumn)
         return query.mapTo<Long>().one()
     }

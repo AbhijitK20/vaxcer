@@ -22,6 +22,9 @@ public enum class Dialect(public val driver: String) {
     /** Whether the dialect follows MySQL rules, such as backslash escapes and `#` comments. */
     internal val usesMySqlSyntax: Boolean get() = this == MYSQL || this == MARIADB
 
+    /** Counts rows as a 64-bit integer. SQL Server's COUNT returns a 32-bit integer and fails on larger counts. */
+    internal val countRows: String get() = if (this == SQLSERVER) "COUNT_BIG(*)" else "COUNT(*)"
+
     public companion object {
         /** Finds the dialect for an R2DBC driver name. `mssql` is an alias of `sqlserver`. */
         public fun fromDriver(driver: String): Dialect =
