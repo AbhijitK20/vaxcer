@@ -16,40 +16,28 @@ import io.r2dbc.spi.RowMetadata as R2dbcRowMetadata
  * A result row. Exact column names take precedence. A unique name can also match regardless of case or underscores.
  * Converts driver-specific representations of numbers, booleans, enums, and UUIDs to the requested type.
  */
-public class Row private constructor(
+public class Row internal constructor(
     @PublishedApi internal val row: R2dbcRow,
-    private val columns: List<String>,
-    private val offset: Int = 0,
-    private val labels: Map<String, String>? = null,
-    private val indices: Map<String, Int> = buildMap {
-        columns.forEachIndexed { index, name -> merge(canonical(name), index) { _, _ -> AMBIGUOUS } }
-    },
+    internal val columns: RowColumns,
 ) {
-    internal constructor(row: R2dbcRow, metadata: R2dbcRowMetadata) :
-        this(row, metadata.columnMetadatas.map { it.name })
+    internal constructor(row: R2dbcRow, metadata: R2dbcRowMetadata) : this(row, RowColumns(metadata))
 
-    internal fun projection(labels: Map<String, String>, start: Int): Row = Row(row, columns, start, labels, indices)
+    internal fun projection(labels: Map<String, String>, start: Int): Row = Row(row, columns.projection(labels, start))
 
-    public val columnNames: Collection<String> get() = labels?.values ?: columns
+    public val columnNames: Collection<String> get() = columns.names
 
-    public fun has(column: String): Boolean = if (labels == null) canonical(column) in indices else canonical(column) in labels
+    public fun has(column: String): Boolean = column in columns
 
-    public fun <T : Any> getOrNull(column: String, type: KClass<T>): T? {
-        val name = if (labels == null) column else labels[canonical(column)]
-        val match = name?.let { indices[canonical(it)] }
-            ?: throw IllegalArgumentException("No result column named '$column'. Available columns: ${columnNames.joinToString()}")
-        val index = if (match == AMBIGUOUS) columns.indexOf(name) else match
-        require(index >= 0) { "Ambiguous result column '$column'. Use an exact column name: ${columnNames.joinToString()}" }
-        return read(index, type, column)
-    }
+    public fun <T : Any> getOrNull(column: String, type: KClass<T>): T? = read(columns.indexOf(column), type, column)
 
     public fun <T : Any> get(column: String, type: KClass<T>): T =
         getOrNull(column, type) ?: throw IllegalStateException("Column '$column' is NULL")
 
     public fun <T : Any> getOrNull(index: Int, type: KClass<T>): T? =
-        read(offset + index, type, "#$index")
+        read(columns.offset + index, type, "#$index")
 
-    private fun <T : Any> read(index: Int, type: KClass<T>, column: String): T? =
+    /** Reads the column at its [index] in the whole result row. [column] names it in errors. */
+    internal fun <T : Any> read(index: Int, type: KClass<T>, column: String): T? =
         if (type == SqlJson::class) convert(row.get(index, String::class.java)?.let(::SqlJson), type, column)
         else convert(row.get(index), type, column)
 
@@ -57,8 +45,6 @@ public class Row private constructor(
     public inline fun <reified T : Any> getOrNull(column: String): T? = getOrNull(column, T::class)
 
     internal companion object {
-        private const val AMBIGUOUS = -1
-
         fun canonical(name: String): String = name.lowercase().replace("_", "")
 
         @Suppress("UNCHECKED_CAST")

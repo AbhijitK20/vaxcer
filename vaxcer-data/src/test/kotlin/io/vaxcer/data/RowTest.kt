@@ -17,6 +17,8 @@ import io.r2dbc.spi.Row as R2dbcRow
 
 class RowTest {
     private data class Columns(val a_b: Int, val ab: Int, val createdAt: Int)
+    private data class Node(val id: Int, val parentId: Int)
+    private data class Defaults(val id: Int, val size: Int = 7, val note: Int?)
 
     @Test
     fun `when several columns normalize to the same name then mapping requires an exact match`() {
@@ -41,6 +43,31 @@ class RowTest {
         assertNull(right.getOrNull<SqlJson>("optional"))
         assertFalse(right.has("l_0"))
         assertFailsWith<IllegalArgumentException> { right.get<Int>("l_0") }
+    }
+
+    @Test
+    fun `when rows share columns then each row applies defaults and nulls to its own values`() {
+        val mapper = RowMappers.forType(Defaults::class)
+        val first = rowOf("id" to 1, "size" to null)
+        val second = Row(rowOf("id" to 2, "size" to 3).row, first.columns)
+        assertEquals(Defaults(1, 7, null), mapper.map(first))
+        assertEquals(Defaults(2, 3, null), mapper.map(second))
+
+        val missing = assertFailsWith<IllegalStateException> { mapper.map(rowOf("size" to 1)) }
+        assertContains(missing.message.orEmpty(), "Defaults.id")
+        assertFailsWith<IllegalStateException> { mapper.map(rowOf("id" to null)) }
+    }
+
+    @Test
+    fun `when one mapper reads both sides of a join then each side uses its own positions`() {
+        val mapper = RowMappers.forType(Node::class)
+        val row = rowOf("l_0" to 1, "l_1" to 2, "r_0" to 4, "r_1" to 5)
+        val left = mapOf("id" to "l_0", "parentid" to "l_1")
+        val right = mapOf("id" to "r_0", "parentid" to "r_1")
+        repeat(2) {
+            assertEquals(Node(1, 2), mapper.map(row.projection(left, 0)))
+            assertEquals(Node(4, 5), mapper.map(row.projection(right, 2)))
+        }
     }
 
     @Test
