@@ -1,5 +1,6 @@
 package io.vaxcer.ksp
 
+import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
@@ -21,20 +22,29 @@ private val shortcuts = mapOf(
 internal val MAPPING_ANNOTATIONS: Set<String> = shortcuts.keys + REQUEST_MAPPING
 
 /** A package scan selects all unconditional controllers in a package together. */
-internal class RouteValidator(private val report: (String, KSFunctionDeclaration) -> Unit) {
+internal class RouteValidator(resolver: Resolver, private val report: (String, KSFunctionDeclaration) -> Unit) {
     private class Handler(val name: String, val function: KSFunctionDeclaration)
     private val registered = mutableMapOf<RouteKey, Handler>()
+
+    // Match HttpMethod.resolve against the version of vaxcer-web on the application's classpath.
+    private val supportedMethods by lazy {
+        val name = resolver.getKSNameFromString("io.vaxcer.web.http.HttpMethod")
+        resolver.getClassDeclarationByName(name)?.declarations.orEmpty()
+            .filterIsInstance<KSClassDeclaration>()
+            .filter { it.classKind == ClassKind.ENUM_ENTRY }
+            .map { it.simpleName.asString() }
+            .toSet()
+    }
 
     fun controller(type: KSClassDeclaration, conditional: Boolean) {
         val packageName = type.packageName.asString()
         val prefix = type.prefix()
         for (function in type.getAllFunctions()) {
             if (function.extensionReceiver != null) continue
-            val mapping = mapping(function, client = false) ?: continue
-            val path = MappingPaths.controllerPath(prefix, mapping.path)
+            val (path, methods) = mapping(function, prefix, client = false) ?: continue
             val name = "${type.qualifiedName?.asString()}.${function.simpleName.asString()}"
             val keys = try {
-                controllerRoutes(packageName, path, mapping.methods, function.bindings(client = false))
+                controllerRoutes(packageName, path, methods, function.bindings(client = false))
             } catch (e: IllegalArgumentException) {
                 report("$name: ${e.message}", function)
                 continue
@@ -54,10 +64,9 @@ internal class RouteValidator(private val report: (String, KSFunctionDeclaration
         for (function in type.getAllFunctions()) {
             // Ignore Any methods and constructors. Inherited interface methods still need a mapping.
             if ((function.parentDeclaration as? KSClassDeclaration)?.classKind != ClassKind.INTERFACE) continue
-            val mapping = mapping(function, client = true) ?: continue
-            val path = MappingPaths.clientPath(prefix, mapping.path)
+            val (path, methods) = mapping(function, prefix, client = true) ?: continue
             val bodies = function.parameters.count { it.annotation("${WEB}RequestBody") != null }
-            val problem = clientRouteError(path, mapping.methods, function.bindings(client = true), bodies)
+            val problem = clientRouteError(path, methods, function.bindings(client = true), bodies)
             if (problem != null) report("${type.qualifiedName?.asString()}.${function.simpleName.asString()}: $problem", function)
         }
     }
@@ -70,9 +79,9 @@ internal class RouteValidator(private val report: (String, KSFunctionDeclaration
         if (name.isEmpty() || (!client && name.isBlank())) parameter.name?.asString() else name
     }.toSet()
 
-    private class Mapping(val path: String, val methods: List<String>)
+    private data class Mapping(val path: String, val methods: List<String>)
 
-    private fun mapping(function: KSFunctionDeclaration, client: Boolean): Mapping? {
+    private fun mapping(function: KSFunctionDeclaration, prefix: String, client: Boolean): Mapping? {
         val mappings = function.annotations.filter { it.declarationOrNull()?.qualifiedName?.asString() in MAPPING_ANNOTATIONS }.toList()
         val annotation = mappings.singleOrNull()
         if (annotation == null) {
@@ -81,14 +90,24 @@ internal class RouteValidator(private val report: (String, KSFunctionDeclaration
             else if (client) report("$where: missing a mapping annotation on @HttpClient method", function)
             return null
         }
-        val path = annotation.argument("path") as? String ?: ""
+        val suffix = annotation.argument("path") as? String ?: ""
+        val path = if (client) MappingPaths.clientPath(prefix, suffix) else MappingPaths.controllerPath(prefix, suffix)
         val shortcut = shortcuts[annotation.declarationOrNull()?.qualifiedName?.asString()]
-        val methods = if (shortcut != null) listOf(shortcut) else annotation.httpMethods() ?: return null
+        val methods = if (shortcut != null) listOf(shortcut) else annotation.httpMethods(function, path) ?: return null
         return Mapping(path, methods)
     }
 
-    private fun KSAnnotation.httpMethods(): List<String>? {
-        val names = (argument("method") as? List<*>).orEmpty().map { (it as? String)?.uppercase() ?: return null }
+    private fun KSAnnotation.httpMethods(function: KSFunctionDeclaration, path: String): List<String>? {
+        val names = (argument("method") as? List<*>).orEmpty().map {
+            val name = it as? String ?: return null
+            val method = name.uppercase()
+            if (supportedMethods.isNotEmpty() && method !in supportedMethods) {
+                val where = function.qualifiedName?.asString() ?: function.simpleName.asString()
+                report("$where: Unknown HTTP method '$name' for '$path'", function)
+                return null
+            }
+            method
+        }
         val enums = (argument("methods") as? List<*>).orEmpty().map {
             when (it) {
                 is KSType -> it.declaration.simpleName.asString()

@@ -1,8 +1,13 @@
 package io.vaxcer.ksp
 
+import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSName
 import com.google.devtools.ksp.symbol.KSTypeAlias
+import com.google.devtools.ksp.symbol.KSValueArgument
 import io.mockk.every
 import io.mockk.mockk
 import io.vaxcer.web.routing.MappingPaths
@@ -24,6 +29,74 @@ class RouteValidatorTest {
         val read = mockk<KSTypeAlias> { every { type.resolve().declaration } returns fetch }
         val mapping = mockk<KSAnnotation> { every { annotationType.resolve().declaration } returns read }
         assertSame(getMapping, mapping.declarationOrNull())
+    }
+
+    @Test
+    fun `when a request method is unknown then the error identifies the declaration and full path`() {
+        val controller = endpoint(ClassKind.CLASS, "GeEt")
+        val client = endpoint(ClassKind.INTERFACE, "GeEt")
+        val errors = mutableListOf<Pair<KSFunctionDeclaration, String>>()
+        val validator = RouteValidator(resolverWithQueryMethod()) { error, source -> errors += source to error }
+        validator.controller(controller, conditional = false)
+        validator.client(client)
+        val message = "shop.Items.find: Unknown HTTP method 'GeEt' for '/api/items'"
+        assertEquals(listOf(controller, client).map { it.getAllFunctions().single() to message }, errors)
+    }
+
+    @Test
+    fun `when the web module supports a method then a client can use its lowercase name`() {
+        val validator = RouteValidator(resolverWithQueryMethod()) { message, _ -> error(message) }
+        validator.client(endpoint(ClassKind.INTERFACE, "query"))
+    }
+
+    private fun resolverWithQueryMethod(): Resolver {
+        val query = mockk<KSClassDeclaration> {
+            every { classKind } returns ClassKind.ENUM_ENTRY
+            every { simpleName.asString() } returns "QUERY"
+        }
+        val httpMethod = mockk<KSClassDeclaration> { every { declarations } returns sequenceOf(query) }
+        val httpMethodName = mockk<KSName>()
+        return mockk {
+            every { getKSNameFromString("io.vaxcer.web.http.HttpMethod") } returns httpMethodName
+            every { getClassDeclarationByName(httpMethodName) } returns httpMethod
+        }
+    }
+
+    private fun endpoint(kind: ClassKind, httpMethod: String): KSClassDeclaration {
+        val prefix = mapping("/api")
+        val method = mapping("/items", httpMethod)
+        val owner = mockk<KSClassDeclaration> {
+            every { annotations } returns sequenceOf(prefix)
+            every { classKind } returns kind
+            every { packageName.asString() } returns "shop"
+            every { qualifiedName!!.asString() } returns "shop.Items"
+        }
+        val function = mockk<KSFunctionDeclaration> {
+            every { annotations } returns sequenceOf(method)
+            every { parentDeclaration } returns owner
+            every { extensionReceiver } returns null
+            every { qualifiedName!!.asString() } returns "shop.Items.find"
+            every { simpleName.asString() } returns "find"
+            every { parameters } returns emptyList()
+        }
+        every { owner.getAllFunctions() } returns sequenceOf(function)
+        return owner
+    }
+
+    private fun mapping(path: String, vararg methods: String): KSAnnotation {
+        fun argument(key: String, item: Any) = mockk<KSValueArgument> {
+            every { name!!.asString() } returns key
+            every { value } returns item
+        }
+        val declaration = mockk<KSClassDeclaration> {
+            every { qualifiedName!!.asString() } returns "io.vaxcer.web.annotation.RequestMapping"
+        }
+        val args = listOf(argument("path", path), argument("method", methods.toList()))
+        return mockk {
+            every { annotationType.resolve().declaration } returns declaration
+            every { arguments } returns args
+            every { defaultArguments } returns emptyList()
+        }
     }
 
     @Test

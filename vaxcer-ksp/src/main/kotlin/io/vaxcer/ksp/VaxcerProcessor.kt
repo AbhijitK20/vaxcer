@@ -59,7 +59,7 @@ internal class VaxcerProcessor(
         val clientInterfaces = classes
             .filter { it.classKind == ClassKind.INTERFACE && it.annotation(HTTP_CLIENT) != null }
             .sortedBy { it.qualifiedName!!.asString() }
-        val routes = RouteValidator(::error)
+        val routes = RouteValidator(resolver, ::error)
         for (type in components) {
             if (type.annotation("io.vaxcer.web.annotation.Controller") != null ||
                 type.annotation("io.vaxcer.web.annotation.RestController") != null) {
