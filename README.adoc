@@ -3,7 +3,7 @@
 :idprefix:
 :idseparator: -
 
-image:https://img.shields.io/badge/vaxcer-1.4.0-blue[vaxcer 1.4.0,link=docs/en/guide/getting-started.md]
+image:https://img.shields.io/badge/vaxcer-1.5.0-blue[vaxcer 1.5.0,link=docs/en/guide/getting-started.md]
 image:https://img.shields.io/badge/Java-25%2B-9C4F24[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
@@ -22,7 +22,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0")
+    implementation("io.github.vaxcer:vaxcer:1.5.0")
 }
 ----
 

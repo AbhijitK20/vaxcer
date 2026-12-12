@@ -7,7 +7,7 @@ description: Serve a classpath JSON contract or generate an OpenAPI 3.1 or 3.2 d
 Add the `vaxcer-openapi` dependency and set `enabled = true`. At startup, the module generates the document from the registered routes and caches it for subsequent requests.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-openapi:1.4.0")
+implementation("io.github.vaxcer:vaxcer-openapi:1.5.0")
 ```
 
 Set `spec-version` in `application.toml` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.

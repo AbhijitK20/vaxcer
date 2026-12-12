@@ -7,7 +7,7 @@ description: 클래스패스의 JSON 계약을 제공하거나 라우트에서 O
 `vaxcer-openapi` 의존성을 추가하고 `enabled = true`를 설정하세요. Vaxcer는 시작할 때 등록된 라우트에서 문서를 한 번 생성합니다. 이후 요청에는 캐시한 문서를 반환합니다.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-openapi:1.4.0")
+implementation("io.github.vaxcer:vaxcer-openapi:1.5.0")
 ```
 
 `application.toml`의 `spec-version`에는 `"3.1.0"`(기본값), `"3.2.0"`, `"3.2.1"` 중 하나를 지정하세요. 3.2.0과 3.2.1에서 사용할 수 있는 기능은 같습니다. `version`에는 앱의 API 버전을 지정하세요.
