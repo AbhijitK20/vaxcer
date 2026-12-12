@@ -18,11 +18,13 @@ dependencies {
 }
 ```
 
-For [MySQL or MariaDB](./mysql-mariadb/), use `org.flywaydb:flyway-mysql:13.14.0` and the JDBC driver for your database. Use `com.mysql:mysql-connector-j:26.10.0` for MySQL or `org.mariadb.jdbc:mariadb-java-client:4.0.0` for MariaDB.
+For [MySQL or MariaDB](./mysql-mariadb/), use `org.flywaydb:flyway-mysql:13.14.0` and the JDBC driver for your database. Use `com.mysql:mysql-connector-j:26.10.0` for MySQL or `org.mariadb.jdbc:mariadb-java-client:4.0.0` for MariaDB. For [H2](./h2#flyway), [SQL Server](./sqlserver#flyway), or [Oracle](./oracle#flyway), also set the JDBC URL.
 
 ## Write a migration script {#migration-script}
 
 Save the first migration as `src/main/resources/db/migration/V1__create_project_roles.sql`. The script creates the table used in the [composite key example](../../reference/data-access#writes).
+
+For Oracle, replace `project_id BIGINT NOT NULL` in the SQL below with `project_id NUMBER(19,0) NOT NULL`.
 
 ```sql
 CREATE TABLE project_roles (
