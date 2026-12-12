@@ -190,13 +190,16 @@ class TableMappingTest {
     }
 
     @Test
-    fun `when SQL Server reads an empty page then offset skips every row because it rejects a zero row fetch`() {
-        fun bindings(dialect: Dialect): Map<String, Any?> = buildMap {
-            val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, emptyMap())
-            TableSelect(mapping).apply { limit(0, 3) }.bind { name, value, _ -> put(name, value) }
+    fun `when a page has no rows then reads and joins finish without a query but a lock still requires a transaction`() = runBlocking {
+        val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.SQLSERVER })
+        val tickets = db.table("tickets", Ticket::id)
+        assertEquals(emptyList(), tickets.find { limit(0) }.toList())
+        assertEquals(emptyList(), tickets.innerJoin(tickets, Ticket::id, Ticket::id) { limit(0) }.toList())
+        assertEquals(emptyList(), tickets.leftJoin(tickets, Ticket::id, Ticket::id) { limit(0) }.toList())
+        assertFailsWith<IllegalStateException> { tickets.find { forUpdate(); limit(0) }.toList() }
+        db.withTransactionConnection(mockk()) {
+            assertEquals(emptyList(), tickets.find { forUpdate(); limit(0) }.toList())
         }
-        assertEquals(mapOf<String, Any?>("limit" to 1, "offset" to Long.MAX_VALUE), bindings(Dialect.SQLSERVER))
-        assertEquals(mapOf<String, Any?>("limit" to 0, "offset" to 3L), bindings(Dialect.ORACLE))
     }
 
     @Test

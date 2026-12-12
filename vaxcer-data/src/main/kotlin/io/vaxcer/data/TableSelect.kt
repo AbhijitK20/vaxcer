@@ -11,6 +11,7 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
     private val page = SelectPage(mapping.dialect, *mapping.keys.map { it.sql }.toTypedArray())
     private var lockClause = ""
     internal val locked: Boolean get() = lockClause.isNotEmpty()
+    internal val empty: Boolean get() = page.empty
 
     /** Holds a shared row lock until the collecting transaction ends. H2 and Oracle have no shared row locks. */
     public fun forShare() {
@@ -23,7 +24,7 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
         })
     }
 
-    /** Holds an exclusive row lock until the collecting transaction ends. Oracle cannot combine it with [limit]. */
+    /** Locks selected rows for update until the transaction ends. SQL Server uses update locks. Oracle cannot combine this with [limit]. */
     public fun forUpdate() { lock(if (mapping.dialect == Dialect.SQLSERVER) " WITH (UPDLOCK, ROWLOCK)" else " FOR UPDATE") }
 
     private fun lock(clause: String) {
@@ -59,6 +60,7 @@ internal class SelectPage(private val dialect: Dialect, private vararg val tieBr
     private var limit: Int? = null
     private var offset: Long = 0
     val limited: Boolean get() = limit != null
+    val empty: Boolean get() = limit == 0
 
     fun orderBy(column: String, order: SortOrder) {
         ordering[column] = order
@@ -77,18 +79,17 @@ internal class SelectPage(private val dialect: Dialect, private vararg val tieBr
         if (order.isNotEmpty()) {
             append(order.entries.joinToString(prefix = " ORDER BY ") { (column, direction) -> "$column $direction" })
         }
-        if (limit != null) append(
-            if (dialect == Dialect.SQLSERVER || dialect == Dialect.ORACLE) " OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY"
-            else " LIMIT :limit OFFSET :offset",
-        )
+        if (limit != null) append(when (dialect) {
+            Dialect.POSTGRESQL, Dialect.MYSQL, Dialect.MARIADB -> " LIMIT :limit OFFSET :offset"
+            // H2 rejects LIMIT in some compatibility modes.
+            Dialect.H2, Dialect.SQLSERVER, Dialect.ORACLE -> " OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY"
+        })
     }
 
     fun bind(bind: (String, Any?, KClass<*>) -> Unit) {
         limit?.let {
-            // SQL Server rejects FETCH NEXT 0. Skip past every row to return an empty page.
-            val empty = it == 0 && dialect == Dialect.SQLSERVER
-            bind("limit", if (empty) 1 else it, Int::class)
-            bind("offset", if (empty) Long.MAX_VALUE else offset, Long::class)
+            bind("limit", it, Int::class)
+            bind("offset", offset, Long::class)
         }
     }
 }
