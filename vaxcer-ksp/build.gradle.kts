@@ -9,3 +9,6 @@ description = "KSP processor that generates Vaxel definitions, controller method
 dependencies {
     implementation(libs.ksp.api)
 }
+
+// Use the runtime SQL lexer without adding the database stack to KSP.
+kotlin.sourceSets.main { kotlin.srcDir(rootProject.file("vaxcer-data/src/shared/kotlin")) }
