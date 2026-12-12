@@ -4,7 +4,7 @@ description: Table mappings, SQL bindings, result rows, and transaction ownershi
 
 # vaxcer-data API
 
-Use this reference with a configured `DatabaseClient`. For dependencies and connection settings, select [PostgreSQL](../guide/data/postgresql/vaxcer) or [MySQL / MariaDB](../guide/data/mysql-mariadb/vaxcer).
+Use this reference with a configured `DatabaseClient`. For dependencies and connection settings, select [your database](../guide/data/rdb/).
 
 ## CRUD with data classes {#table-mapping}
 
@@ -87,7 +87,7 @@ db.transactional {
 }
 ```
 
-A locking flow collected outside an active transaction throws an exception. PostgreSQL uses `FOR SHARE` for shared locks. MySQL and MariaDB use `LOCK IN SHARE MODE`. All three use `FOR UPDATE` for write locks.
+A locking flow collected outside an active transaction throws an exception. PostgreSQL uses `FOR SHARE` for shared locks. MySQL and MariaDB use `LOCK IN SHARE MODE`. SQL Server uses table hints for both kinds of lock. Other databases use `FOR UPDATE` for write locks. H2 and Oracle do not support `forShare`, and Oracle does not support `forUpdate` with `limit`.
 
 ### Combine conditions and aggregate rows {#aggregates}
 
@@ -178,7 +178,7 @@ val document = db.sql("select payload from events where id = :id")
     .bind("id", id).mapTo<SqlJson>().one()
 ```
 
-`whereJsonText` compares JSON strings at an object key path. The keys and the search value are bound separately. `listOf("a.b")` refers to one key containing a dot. Numbers, JSON `null`, and missing keys do not match a string. For array indexes or database-specific JSON operators, write SQL directly.
+`whereJsonText` compares JSON strings at an object key path. The keys and the search value are bound separately. `listOf("a.b")` refers to one key containing a dot. Numbers, JSON `null`, and missing keys do not match a string. This method supports PostgreSQL, MySQL, and MariaDB. For other databases, array indexes, or database-specific JSON operators, write SQL directly.
 
 Add the optional Jackson module to use a Kotlin data class or a generic type such as `List<Tag>` for a property.
 
@@ -229,15 +229,16 @@ To declare queries on a Kotlin interface, see [SQL repositories](../guide/data/s
 
 For SQL that uses `:id`, bind the value with `.bind("id", id)`. For a driver marker such as `$1` or `?`, [bind by index](#indexed-bindings).
 
-- Named parameters such as `:name` become `$1` on PostgreSQL and `?` on MySQL and MariaDB. Backslashes in string literals follow the database's default rules.
+- Named parameters such as `:name` become `$1` on PostgreSQL, `@p0` on SQL Server, and `?` on other databases. Backslashes in string literals follow the database's default rules.
   - On PostgreSQL, the parser recognizes dollar-quoted strings (`$$...$$` and `$tag$...$tag$`), nested comments, and `::` casts.
   - On MySQL and MariaDB, the parser skips `#` line comments. The MySQL driver treats consecutive `--` characters as a comment. Leave a space when subtracting a negative number, as in `3 - -:value`.
+  - On H2, the parser recognizes `$$...$$` strings, `//` comments, and nested comments. On SQL Server, it recognizes `[...]` identifiers and nested comments. On Oracle, it recognizes `q'[...]'` strings.
 - Binding a collection by name expands `(:ids)` to one parameter per element. Enum elements bind by name, just like scalar enums. An empty collection throws an exception.
 - To bind `null`, use `bindNull("email", String::class)` or `bindNullable("email", value)`.
 
 #### Indexed binding {#indexed-bindings}
 
-Bind driver-native SQL markers by index, starting at `0`. PostgreSQL's `$1` is index `0`. MySQL and MariaDB use `?` in statement order. A repeated PostgreSQL marker uses the same binding.
+Bind driver-native SQL markers by index, starting at `0`. PostgreSQL's `$1` is index `0`. MySQL, MariaDB, H2, and Oracle use `?` in statement order. SQL Server uses names such as `@p0` in statement order. A repeated PostgreSQL marker uses the same binding.
 
 ```kotlin
 db.sql("UPDATE users SET email = $1 WHERE id = $2")

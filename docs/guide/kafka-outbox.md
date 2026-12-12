@@ -28,7 +28,7 @@ CREATE TABLE vaxcer_kafka_outbox (
 CREATE TABLE orders (id BIGINT PRIMARY KEY);
 ```
 
-MySQL 8.0 이상과 MariaDB 10.6 이상에서는 InnoDB 테이블을 사용하세요. `sequence_id`의 선언을 `BIGINT AUTO_INCREMENT PRIMARY KEY`로 바꾸고, 두 `BYTEA` 열에는 `LONGBLOB`을 쓰세요.
+MySQL 8.0 이상과 MariaDB 10.6 이상에서는 InnoDB 테이블을 사용하세요. `sequence_id`의 선언을 `BIGINT AUTO_INCREMENT PRIMARY KEY`로 바꾸고, 두 `BYTEA` 열에는 `LONGBLOB`을 쓰세요. `KafkaOutbox`는 SQL Server와 Oracle을 지원하지 않습니다.
 
 앱 계정에는 아웃박스 테이블의 `INSERT`, `SELECT`, `DELETE` 권한이 필요합니다. 발행 워커는 `SELECT … FOR UPDATE SKIP LOCKED`로 행을 잠급니다. PostgreSQL에서는 이 쿼리를 실행하려면 아웃박스 테이블의 열 하나 이상에 `UPDATE` 권한도 있어야 합니다. [PostgreSQL 권한 문서](https://www.postgresql.org/docs/current/ddl-priv.html)
 

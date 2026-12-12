@@ -28,7 +28,7 @@ CREATE TABLE vaxcer_kafka_outbox (
 CREATE TABLE orders (id BIGINT PRIMARY KEY);
 ```
 
-On MySQL 8.0 or later and MariaDB 10.6 or later, use InnoDB tables. Change the `sequence_id` declaration to `BIGINT AUTO_INCREMENT PRIMARY KEY` and use `LONGBLOB` for both `BYTEA` columns.
+On MySQL 8.0 or later and MariaDB 10.6 or later, use InnoDB tables. Change the `sequence_id` declaration to `BIGINT AUTO_INCREMENT PRIMARY KEY` and use `LONGBLOB` for both `BYTEA` columns. `KafkaOutbox` does not support SQL Server or Oracle.
 
 The application account needs `INSERT`, `SELECT`, and `DELETE` privileges on the outbox table. The relay locks a row with `SELECT … FOR UPDATE SKIP LOCKED`. On PostgreSQL, this query also requires `UPDATE` on at least one column of the outbox table. [PostgreSQL privileges](https://www.postgresql.org/docs/current/ddl-priv.html)
 

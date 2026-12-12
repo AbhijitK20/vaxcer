@@ -4,7 +4,7 @@ description: vaxcer-data의 테이블 매핑, SQL 바인딩, 결과 행과 트�
 
 # vaxcer-data API
 
-`DatabaseClient`로 테이블을 조회하거나 트랜잭션을 관리할 때 참고하세요. 의존성과 연결 설정은 [PostgreSQL](../guide/data/postgresql/vaxcer) 또는 [MySQL / MariaDB](../guide/data/mysql-mariadb/vaxcer) 가이드에서 확인하세요.
+`DatabaseClient`로 테이블을 조회하거나 트랜잭션을 관리할 때 참고하세요. 의존성과 연결 설정은 [사용하는 데이터베이스의 가이드](../guide/data/rdb/)에서 확인하세요.
 
 ## 데이터 클래스로 CRUD {#table-mapping}
 
@@ -87,7 +87,7 @@ db.transactional {
 }
 ```
 
-활성 트랜잭션 밖에서 잠금 조회를 수집하면 예외가 발생합니다. 공유 잠금은 PostgreSQL에서 `FOR SHARE`, MySQL과 MariaDB에서 `LOCK IN SHARE MODE`를 사용합니다. 쓰기 잠금은 세 DB 모두 `FOR UPDATE`를 사용합니다.
+활성 트랜잭션 밖에서 잠금 조회를 수집하면 예외가 발생합니다. 공유 잠금은 PostgreSQL에서 `FOR SHARE`, MySQL과 MariaDB에서 `LOCK IN SHARE MODE`를 사용합니다. SQL Server는 두 잠금 모두 테이블 힌트를 사용합니다. 그 밖의 DB는 쓰기 잠금에 `FOR UPDATE`를 사용합니다. H2와 Oracle은 `forShare`를 지원하지 않고, Oracle에서는 `forUpdate`와 `limit`을 함께 쓸 수 없습니다.
 
 ### 복합 조건과 집계 {#aggregates}
 
@@ -178,7 +178,7 @@ val document = db.sql("select payload from events where id = :id")
     .bind("id", id).mapTo<SqlJson>().one()
 ```
 
-`whereJsonText`는 객체 키 경로에서 JSON 문자열을 비교합니다. 키와 검색값은 각각 바인딩됩니다. `listOf("a.b")`는 점을 포함하는 키 하나입니다. 숫자, JSON 리터럴 `null`, 누락된 키는 문자열과 일치하지 않습니다. 배열 인덱스나 DB 전용 JSON 연산자는 직접 SQL로 작성할 수 있습니다.
+`whereJsonText`는 객체 키 경로에서 JSON 문자열을 비교합니다. 키와 검색값은 각각 바인딩됩니다. `listOf("a.b")`는 점을 포함하는 키 하나입니다. 숫자, JSON 리터럴 `null`, 누락된 키는 문자열과 일치하지 않습니다. 이 메서드는 PostgreSQL, MySQL, MariaDB에서 사용할 수 있습니다. 다른 DB를 쓰거나 배열 인덱스, DB 전용 JSON 연산자가 필요하면 SQL을 직접 작성하세요.
 
 프로퍼티에 Kotlin 데이터 클래스나 `List<Tag>`처럼 제네릭 타입을 쓰려면 Jackson 선택 모듈을 추가하세요.
 
@@ -229,15 +229,16 @@ Kotlin 인터페이스에 쿼리를 선언하려면 [SQL 저장소](../guide/dat
 
 SQL에 `:id`를 쓰면 `.bind("id", id)`로 값을 전달하세요. 드라이버의 `$1`이나 `?`를 쓰면 [위치로 바인딩](#indexed-bindings)하세요.
 
-- SQL에 `:name`으로 파라미터를 쓰면 PostgreSQL에서는 `$1`, MySQL과 MariaDB에서는 `?`로 변환합니다. 문자열 안의 역슬래시는 각 DB의 기본 설정에 따라 해석합니다.
+- SQL에 `:name`으로 파라미터를 쓰면 PostgreSQL에서는 `$1`, SQL Server에서는 `@p0`, 다른 DB에서는 `?`로 변환합니다. 문자열 안의 역슬래시는 각 DB의 기본 설정에 따라 해석합니다.
   - PostgreSQL에서는 달러 인용 문자열(`$$...$$`, `$tag$...$tag$`), 중첩 주석, `::` 캐스트를 인식합니다.
   - MySQL과 MariaDB에서는 `#` 뒤의 줄 주석을 건너뜁니다. MySQL 드라이버는 연속된 `--`를 주석으로 읽으므로 음수를 뺄 때는 `3 - -:value`처럼 쓰세요.
+  - H2에서는 `$$...$$` 문자열, `//` 주석, 중첩 주석을 인식합니다. SQL Server에서는 `[...]` 식별자와 중첩 주석을, Oracle에서는 `q'[...]'` 문자열을 인식합니다.
 - 컬렉션을 이름으로 바인딩하면 `(:ids)` 자리에 원소 수만큼 파라미터를 넣습니다. enum 원소는 단일 값과 같이 이름으로 바인딩합니다. 빈 컬렉션을 전달하면 예외가 발생합니다.
 - `null`을 바인딩하려면 `bindNull("email", String::class)`나 `bindNullable("email", value)`를 사용합니다.
 
 #### 위치 바인딩 {#indexed-bindings}
 
-드라이버의 파라미터 표기에는 0부터 시작하는 인덱스로 값을 바인딩하세요. PostgreSQL의 `$1`은 인덱스 `0`입니다. MySQL과 MariaDB는 SQL에 나온 `?` 순서를 따릅니다. PostgreSQL에서 같은 번호를 여러 번 쓰면 한 번만 바인딩합니다.
+드라이버의 파라미터 표기에는 0부터 시작하는 인덱스로 값을 바인딩하세요. PostgreSQL의 `$1`은 인덱스 `0`입니다. MySQL, MariaDB, H2, Oracle은 SQL에 나온 `?` 순서를 따릅니다. SQL Server는 `@p0` 같은 이름이 SQL에 나온 순서를 따릅니다. PostgreSQL에서 같은 번호를 여러 번 쓰면 한 번만 바인딩합니다.
 
 ```kotlin
 db.sql("UPDATE users SET email = $1 WHERE id = $2")
