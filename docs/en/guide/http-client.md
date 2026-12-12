@@ -32,12 +32,12 @@ interface UserClient {
 class SignupService(private val users: UserClient)
 ```
 
-- Declare every request method as `suspend`. An invalid declaration causes startup to fail.
+- Only methods returning `Flow<T>` can omit `suspend`. The client checks declarations at creation time.
 - Use one mapping annotation per method. For `@RequestMapping`, specify one HTTP method, as in `methods = [HttpMethod.GET]`.
 - If you omit the name in `@RequestHeader`, the parameter `xRevision` sends the `x-revision` header. Use `@RequestHeader("xRevision")` if the API expects the name without a hyphen. For a standard header, you can also use an enum such as `@RequestHeader(header = HttpHeader.AUTHORIZATION)`.
 - `url` accepts `${...}` configuration placeholders. Set `name` to choose the Vaxel name. The default is the interface name with its first letter in lowercase.
 
-When the response fits within the size limit, the return type determines how the client handles it.
+The return type determines how the client handles the response.
 
 | Return type | Behavior |
 |---|---|
@@ -45,6 +45,7 @@ When the response fits within the size limit, the return type determines how the
 | `T?` | Returns `null` for 404 |
 | `Unit` | Reads and discards the body. Throws `WebClientResponseException` for a non-2xx status |
 | `ClientResponse` | Returns the response for any status |
+| `Flow<T>` | Decodes one [NDJSON](#ndjson) record at a time as `T`. A non-2xx response raises `WebClientResponseException` during collection |
 
 ## WebClient
 
@@ -77,7 +78,31 @@ class PaymentGateway(webClient: WebClient) {
 
 ## Read an NDJSON response as a stream {#ndjson}
 
-Use `retrieveNdjson<T>()` when the server sends one JSON value per line. This function reads up to ten orders from the [order export stream](./streaming).
+When the server sends one JSON value per line, declare a `Flow<T>` on the `@HttpClient` interface. This feature only reads NDJSON. It cannot stream individual elements of a single JSON array or read SSE streams.
+
+Use a concrete, non-null type for `T`. For example, use `Flow<List<Order>>` if each line contains an array of orders. If a nested type argument contains an unresolved type parameter or a star projection (`*`), client creation fails with an error that names the method.
+
+This example reads up to ten orders from an API that sends one order per line.
+
+```kotlin
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.client.HttpClient
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+@HttpClient(url = "\${services.orders.url}")
+interface OrderClient {
+    @GetMapping("/users/{userId}/orders")
+    fun findAll(@PathVariable userId: Long): Flow<Order>
+}
+
+suspend fun firstOrders(client: OrderClient, userId: Long): List<Order> =
+    client.findAll(userId).take(10).toList()
+```
+
+With `WebClient`, use `retrieveNdjson<T>()` to read the [order export stream](./streaming). The same rules apply to both clients.
 
 ```kotlin
 import io.vaxcer.web.client.WebClient
