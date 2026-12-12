@@ -126,7 +126,7 @@ public object HttpInterfaceClients {
                 Kind.RESPONSE -> request.exchange()
                 Kind.UNIT -> { request.exchange().requireSuccess(); Unit }
                 Kind.NULLABLE_BODY -> request.retrieveOrNull(returnType)
-                Kind.BODY -> request.retrieve(returnType)
+                Kind.BODY -> request.retrieve(returnType, nullable = false)
             }
         }
 

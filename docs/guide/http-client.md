@@ -71,6 +71,7 @@ class PaymentGateway(webClient: WebClient) {
 - `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 2xx 이외의 응답을 받으면 `WebClientResponseException`이 발생합니다. 예외의 `status`, `headers`, `body`에서 응답을 확인할 수 있습니다.
 - `exchange()`는 상태 코드와 관계없이 `ClientResponse`를 반환합니다. 본문은 `body<T>()`나 `bodyAsString()`으로 읽고, 성공 여부는 `requireSuccess()`로 검사합니다.
 - 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
+- JSON으로 읽을 응답 본문이 비어 있거나 요청한 타입과 맞지 않으면 `WebClientDecodingException`이 발생합니다. `retrieve<T>()`, `body<T>()`, 선언형 클라이언트는 null을 허용하지 않는 타입에 JSON `null`을 받아도 이 예외를 던집니다. `body<Item?>()`처럼 null을 허용한 타입은 `null`을 반환합니다. 게이트웨이에서는 이 예외를 `@ExceptionHandler`로 처리해 502를 반환할 수 있습니다.
 - `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
 
 ## NDJSON 응답을 스트림으로 읽기 {#ndjson}

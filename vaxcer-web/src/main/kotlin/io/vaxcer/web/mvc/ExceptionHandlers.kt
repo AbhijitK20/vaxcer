@@ -80,7 +80,7 @@ internal class ExceptionHandlerMethod(
         val status = function.findAnnotation<ResponseStatus>()?.resolveStatus() ?: HttpStatus.OK
         // A class-level @Produces describes successful responses, so errors keep their own format.
         val produces = function.findAnnotation<Produces>()?.value.orEmpty().toList()
-        writer = ReturnValueWriter(codec, status, function.returnType, produces, bodyWriters, templateEngine, description)
+        writer = ReturnValueWriter(codec, status, function.returnType, produces, bodyWriters, templateEngine, description, offload)
     }
 
     suspend fun handle(request: HttpRequest, error: Throwable): HttpResponse {

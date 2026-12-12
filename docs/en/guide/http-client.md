@@ -71,6 +71,7 @@ class PaymentGateway(webClient: WebClient) {
 - `retrieve<T>()` reads the body of a successful response. For a non-2xx response, it throws `WebClientResponseException`. Inspect the exception's `status`, `headers`, and `body` properties for details.
 - `exchange()` returns a `ClientResponse` for any status. Use `body<T>()` or `bodyAsString()` to read the body and `requireSuccess()` to check the status.
 - Connection failures and timeouts throw `WebClientRequestException`.
+- If a JSON response body is empty or does not match the requested type, the client throws `WebClientDecodingException`. `retrieve<T>()`, `body<T>()`, and declarative clients also throw it for a JSON `null` when the type does not allow null. A nullable type such as `body<Item?>()` returns `null`. A gateway can handle this exception with `@ExceptionHandler` and return 502.
 - `withBaseUrl` and `withHeader` return new clients that share the connection pool.
 
 ## Read an NDJSON response as a stream {#ndjson}

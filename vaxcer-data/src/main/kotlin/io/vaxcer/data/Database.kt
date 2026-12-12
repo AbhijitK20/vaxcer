@@ -2,15 +2,14 @@ package io.vaxcer.data
 
 import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.pool.ConnectionPoolConfiguration
+import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactories
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryOptions
 import io.r2dbc.spi.ValidationDepth
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
-import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import reactor.core.publisher.Mono
 import kotlin.time.toJavaDuration
 
 /** Connection pool. The application closes it on shutdown. */
@@ -65,11 +64,9 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
     }
 }
 
-internal suspend fun Database.validateConnection(): Boolean {
-    val connection = connectionFactory.create().awaitSingle()
-    try {
-        return connection.validate(ValidationDepth.REMOTE).awaitSingle()
-    } finally {
-        withContext(NonCancellable) { connection.close().awaitFirstOrNull() }
-    }
-}
+/**
+ * Validates one pooled connection. Reactor releases it once on success, failure, or cancellation,
+ * even when cancellation arrives while the pool hands it over. A cancelled caller does not wait for the release.
+ */
+internal suspend fun Database.validateConnection(): Boolean =
+    Mono.usingWhen(connectionFactory.create(), { Mono.from(it.validate(ValidationDepth.REMOTE)) }, Connection::close).awaitSingle()

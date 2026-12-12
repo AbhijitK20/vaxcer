@@ -100,9 +100,11 @@ internal class NettyBodyStream(
 
     override suspend fun collect(collector: FlowCollector<ByteArray>) {
         check(collected.compareAndSet(false, true)) { "The request body stream can be collected only once" }
+        val loop = channel.eventLoop()
         for (chunk in chunks) {
-            if (buffered.addAndGet(-chunk.size.toLong()) < LOW_WATER && gate.isPaused(ReadGate.Reason.BODY)) {
-                channel.eventLoop().execute { if (buffered.get() < LOW_WATER) gate.resume(ReadGate.Reason.BODY) }
+            // ReadGate is confined to the event loop. A @Blocking handler collects on a worker.
+            if (buffered.addAndGet(-chunk.size.toLong()) < LOW_WATER && (!loop.inEventLoop() || gate.isPaused(ReadGate.Reason.BODY))) {
+                loop.execute { if (buffered.get() < LOW_WATER && gate.isPaused(ReadGate.Reason.BODY)) gate.resume(ReadGate.Reason.BODY) }
             }
             collector.emit(chunk)
         }

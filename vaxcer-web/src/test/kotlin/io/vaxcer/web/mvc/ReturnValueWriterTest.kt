@@ -11,6 +11,7 @@ import io.vaxcer.web.http.ServerSentEvent
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -86,6 +87,23 @@ class ReturnValueWriterTest {
         val bytes = write(flowOf("abc".encodeToByteArray()), HttpHeaders.of("Content-Type" to "application/pdf"), "text/event-stream")
         assertEquals("application/pdf", bytes.headers["Content-Type"])
         assertEquals("abc", bytes.text())
+    }
+
+    @Test
+    fun `an offloaded byte stream copies each chunk before the producer reuses its buffer`() = runTest {
+        val buffer = ByteArray(1)
+        val source = flow {
+            for (value in 1..2) {
+                buffer[0] = value.toByte()
+                emit(buffer)
+            }
+        }
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<Flow<ByteArray>>(), offload = true)
+        for (value in listOf(source, HttpResponse.stream(source))) {
+            val chunks = writer.write(value, request).stream!!.toList()
+            assertEquals(listOf<Byte>(1, 2), chunks.map { it.single() })
+        }
     }
 
     @Test

@@ -14,6 +14,8 @@ One event loop thread serves multiple connections. If a handler calls JDBC, `Thr
 
 If the whole handler blocks, annotate the function with `@Blocking`. Applying the annotation to a controller class runs all its handlers on the worker pool.
 
+If a `@Blocking` handler returns a streaming response, the flow that produces the body also runs on the blocking worker pool. The event loop writes to the socket. If the client disconnects, the producer coroutine is cancelled.
+
 ```kotlin
 @GetMapping("/report")
 @Blocking

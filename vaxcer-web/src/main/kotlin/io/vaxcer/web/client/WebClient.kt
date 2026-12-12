@@ -265,11 +265,16 @@ public class ClientRequest internal constructor(
     /** Reads the body as [type]. Throws [WebClientResponseException] for non-2xx responses. */
     public suspend fun retrieve(type: Type): Any? = exchange().requireSuccess().bodyAs(type)
 
+    /** Throws [WebClientDecodingException] if the body is JSON `null` and [T] does not allow null. */
     public suspend inline fun <reified T> retrieve(): T {
+        val type = typeOf<T>()
         @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return retrieve(typeOf<T>().javaType) as T
+        return retrieve(type.javaType, type.isMarkedNullable) as T
     }
+
+    @PublishedApi
+    internal suspend fun retrieve(type: Type, nullable: Boolean): Any? = exchange().requireSuccess().bodyAs(type, nullable)
 
     /**
      * Reads one JSON value per nonblank line. Each collection sends a fresh request and uses the client's
@@ -339,22 +344,35 @@ public class ClientResponse internal constructor(
 
     public fun bodyAsString(): String = String(body, StandardCharsets.UTF_8)
 
-    /** Discards the body for `Unit`, returns text for `String` or bytes for `ByteArray`, and decodes other types as JSON. */
+    /**
+     * Discards the body for `Unit`, returns text for `String` or bytes for `ByteArray`, and decodes other types as JSON.
+     * Throws [WebClientDecodingException] if the response cannot supply the requested JSON value.
+     */
     public fun bodyAs(type: Type): Any? = when (type) {
         Unit::class.java, Void::class.java, Void.TYPE -> Unit
         String::class.java -> bodyAsString()
         ByteArray::class.java -> body
         else -> {
-            check(body.isNotEmpty()) { "Empty response body for $method $uri" }
-            codec.read(body, type)
+            if (body.isEmpty()) throw WebClientDecodingException(method, uri, "Empty response body")
+            try {
+                codec.read(body, type)
+            } catch (e: BindingException) {
+                throw WebClientDecodingException(method, uri, "Cannot decode response body as ${type.typeName}", e)
+            }
         }
     }
 
+    /** Throws [WebClientDecodingException] if the body is JSON `null` and [T] does not allow null. */
     public inline fun <reified T> body(): T {
+        val type = typeOf<T>()
         @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return bodyAs(typeOf<T>().javaType) as T
+        return bodyAs(type.javaType, type.isMarkedNullable) as T
     }
+
+    @PublishedApi
+    internal fun bodyAs(type: Type, nullable: Boolean): Any? =
+        bodyAs(type) ?: if (nullable) null else throw WebClientDecodingException(method, uri, "Response body is null, expected ${type.typeName}")
 
     internal fun ndjson(type: Type, limit: Long): Flow<Any> = flow {
         if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
@@ -389,6 +407,14 @@ public class ClientResponse internal constructor(
 }
 
 public open class WebClientException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+/** The response body could not be decoded as the requested type. */
+public class WebClientDecodingException(
+    public val method: HttpMethod,
+    public val uri: URI,
+    reason: String,
+    cause: Throwable? = null,
+) : WebClientException("$method $uri: $reason", cause)
 
 /** Limits buffered bytes. On HEAD and 304, Content-Length describes the selected representation. */
 internal fun limitedBody(limit: Long, method: HttpMethod): BodyHandler<ByteArray> = BodyHandler { info ->
