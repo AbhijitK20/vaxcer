@@ -426,6 +426,8 @@ internal class VaxcerProcessor(
         }
 
         val names = function.parameters.map { it.name!!.asString() }
+        val bindingErrors = sqlBindingErrors(sql, names.toSet())
+        if (bindingErrors.isNotEmpty()) error("$method: ${bindingErrors.joinToString(". ")}", function)
         val types = function.parameters.map { resolver.sqlType(it.type.resolve()) }
         val arguments = names.zip(types).joinToString { (parameter, type) -> "${escape(parameter)}: ${renderType(type)}" }
         val constructor = (listOf(str(sql), str(method)) + names.map(::str)).joinToString()

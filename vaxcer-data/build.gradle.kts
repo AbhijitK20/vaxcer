@@ -6,6 +6,8 @@ plugins {
 
 description = "SQL access to PostgreSQL, MySQL, MariaDB, H2, SQL Server, and Oracle through R2DBC"
 
+kotlin.sourceSets.main { kotlin.srcDir("src/shared/kotlin") }
+
 dependencies {
     api(project(":vaxcer-core"))
     api(libs.r2dbc.spi)

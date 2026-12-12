@@ -19,8 +19,15 @@ public enum class Dialect(public val driver: String) {
     /** Whether repeated occurrences of a parameter name can share one placeholder. */
     internal val reusesPlaceholders: Boolean get() = this == POSTGRESQL
 
-    /** Whether the dialect follows MySQL rules, such as backslash escapes and `#` comments. */
-    internal val usesMySqlSyntax: Boolean get() = this == MYSQL || this == MARIADB
+    /** MySQL and MariaDB use the same rules for finding named parameters. */
+    internal val syntax: SqlSyntax
+        get() = when (this) {
+            POSTGRESQL -> SqlSyntax.POSTGRESQL
+            MYSQL, MARIADB -> SqlSyntax.MYSQL
+            H2 -> SqlSyntax.H2
+            SQLSERVER -> SqlSyntax.SQLSERVER
+            ORACLE -> SqlSyntax.ORACLE
+        }
 
     /** Counts rows as a 64-bit integer. SQL Server's COUNT returns a 32-bit integer and fails on larger counts. */
     internal val countRows: String get() = if (this == SQLSERVER) "COUNT_BIG(*)" else "COUNT(*)"

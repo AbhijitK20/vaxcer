@@ -36,6 +36,7 @@ Registered 8 handlers, 8 with generated invokers
 
 ## Rules
 
+- KSP reports a compile error if a [SQL repository](./data/sql-repositories) query has an unbound named parameter or an unused argument. Names that depend on the database dialect are checked when the container creates the repository.
 - Vaxel registration conditions, `@Value`, configuration binding, and dependency selection follow the same rules with generated code and reflection.
 - Apply KSP to each module that contains components. If vaxcer finds generated Vaxel definitions in the scanned packages, it skips classpath scanning.
 - If KSP cannot generate a direct constructor or handler call, vaxcer uses reflection for that Vaxel or handler. Run the KSP task with Gradle's `--info` option to see the reason in the build log.
