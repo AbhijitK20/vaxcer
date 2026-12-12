@@ -10,6 +10,8 @@ Both use the JDK's nonblocking `HttpClient`. The calling coroutine resumes when 
 
 ## @HttpClient
 
+[KSP](./ksp#validation) checks mappings at build time.
+
 Declare an interface in a scanned package and annotate it with `@HttpClient`. Use the same mapping annotations as a controller. Other Vaxels can receive the interface through their constructors.
 
 ```kotlin

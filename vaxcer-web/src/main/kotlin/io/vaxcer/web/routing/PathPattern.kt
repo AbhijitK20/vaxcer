@@ -20,8 +20,6 @@ public class PathPattern private constructor(
     }
 
     public companion object {
-        private val VARIABLE_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
-
         public fun parse(pattern: String): PathPattern {
             require(pattern.startsWith("/")) { "Path pattern must start with '/': '$pattern'" }
             val segments = splitPath(pattern).map { parseSegment(it, pattern) }
@@ -31,17 +29,9 @@ public class PathPattern private constructor(
             return PathPattern(pattern, segments)
         }
 
-        private fun parseSegment(segment: String, pattern: String): Segment {
-            if (segment.startsWith("{") && segment.endsWith("}")) {
-                val name = segment.substring(1, segment.length - 1)
-                require(VARIABLE_NAME.matches(name)) { "Invalid path variable '$name' in '$pattern'" }
-                return Segment.Variable(name)
-            }
-            require('{' !in segment && '}' !in segment) {
-                "Segment '$segment' in '$pattern' cannot combine a path variable with literal text"
-            }
-            return Segment.Literal(PathDecoder.decode(segment))
-        }
+        private fun parseSegment(segment: String, pattern: String): Segment =
+            MappingPaths.controllerVariable(segment, pattern)?.let { Segment.Variable(it) }
+                ?: Segment.Literal(PathDecoder.decode(segment))
 
         /** Ignores empty segments, so `/a/`, `/a`, and `//a` match the same path. */
         internal fun splitPath(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }

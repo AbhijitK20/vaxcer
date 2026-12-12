@@ -34,6 +34,16 @@ Using 12 generated Vaxel definitions; skipping classpath scanning
 Registered 8 handlers, 8 with generated invokers
 ```
 
+## 컴파일 시점 검증 {#validation}
+
+KSP는 다음 오류를 발견하면 소스 위치와 원인을 표시하고 빌드를 중단합니다.
+
+- 컨트롤러의 `@PathVariable`이 클래스와 메서드의 경로를 합친 결과에 없습니다. 예를 들어 `/users/{id}`에서 인자 이름이 `userId`라면 `@PathVariable("id") userId: Long`으로 지정하세요. 사용하지 않는 경로 변수는 인자에서 생략해도 됩니다.
+- 같은 모듈의 조건 없는 컨트롤러 두 핸들러가 같은 HTTP 메서드와 경로를 등록합니다. 변수 이름만 바꿔도 같은 경로입니다. 오류는 두 선언을 모두 가리킵니다.
+- [HTTP 클라이언트](./http-client)의 메서드에 매핑이 없거나 여러 개입니다. HTTP 메서드도 하나만 지정해야 합니다. 경로 변수는 모두 바인딩해야 하며 `@RequestBody`는 최대 하나만 사용할 수 있습니다.
+
+프로필이나 설정값에 따라 등록되는 컨트롤러, 다른 모듈의 라우트, 코드로 추가하는 라우트 사이의 충돌은 런타임에 검사합니다. KSP를 적용해도 기존 런타임 검증은 유지됩니다.
+
 ## 규칙
 
 - 생성 코드를 사용할 때도 Vaxel의 등록 조건, `@Value`, 설정 바인딩, 주입 후보 선택에는 리플렉션 방식과 같은 규칙이 적용됩니다.
