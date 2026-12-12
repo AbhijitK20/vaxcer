@@ -15,8 +15,8 @@ class RouteValidatorTest {
     fun `a controller may ignore prefix variables but cannot bind an undeclared name`() {
         val path = MappingPaths.controllerPath("/shops/{shop}/", "/items/{id}")
         assertEquals("/shops/{shop}/items/{id}", path)
-        assertEquals(listOf("shops", null, "items", null), controllerRoutes(path, get, setOf("id")).single().segments)
-        val error = assertFailsWith<IllegalArgumentException> { controllerRoutes(path, get, setOf("itemId")) }
+        assertEquals(listOf("shops", null, "items", null), controllerRoutes("shop", path, get, setOf("id")).single().segments)
+        val error = assertFailsWith<IllegalArgumentException> { controllerRoutes("shop", path, get, setOf("itemId")) }
         assertContains(error.message.orEmpty(), "itemId")
         assertContains(error.message.orEmpty(), path)
     }
@@ -24,12 +24,12 @@ class RouteValidatorTest {
     @Test
     fun `a repeated variable across the prefix and method is invalid`() {
         val path = MappingPaths.controllerPath("/{id}", "/items/{id}")
-        assertFailsWith<IllegalArgumentException> { controllerRoutes(path, get, setOf("id")) }
+        assertFailsWith<IllegalArgumentException> { controllerRoutes("shop", path, get, setOf("id")) }
     }
 
     @Test
     fun `route identity uses the method decoded literals and variable positions`() {
-        fun routes(path: String, methods: List<String> = get) = controllerRoutes(path, methods, emptySet())
+        fun routes(path: String, methods: List<String> = get) = controllerRoutes("files", path, methods, emptySet())
         val route = routes("/files/a+b/{id}")
         assertEquals(route, routes("//files/a%2Bb/{name}/"))
         assertNotEquals(route, routes("/files/a%20b/{id}"))
@@ -39,9 +39,16 @@ class RouteValidatorTest {
     }
 
     @Test
+    fun `when packages can be scanned separately then their routes have distinct keys`() {
+        fun status(packageName: String) = controllerRoutes(packageName, "/status", get, emptySet())
+        assertNotEquals(status("app.publicapi"), status("app.admin"))
+        assertNotEquals(status("app"), status("app.admin"))
+    }
+
+    @Test
     fun `an invalid encoded literal is reported with its complete path`() {
         for (path in listOf("/files/%zz", "/files/%FF")) {
-            val error = assertFailsWith<IllegalArgumentException> { controllerRoutes(path, get, emptySet()) }
+            val error = assertFailsWith<IllegalArgumentException> { controllerRoutes("files", path, get, emptySet()) }
             assertContains(error.message.orEmpty(), path)
         }
     }

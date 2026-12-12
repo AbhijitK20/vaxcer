@@ -20,12 +20,13 @@ private val shortcuts = mapOf(
 )
 internal val MAPPING_ANNOTATIONS: Set<String> = shortcuts.keys + REQUEST_MAPPING
 
-/** Only unconditional server routes participate in module-wide duplicate detection. */
+/** A package scan selects all unconditional controllers in a package together. */
 internal class RouteValidator(private val report: (String, KSFunctionDeclaration) -> Unit) {
     private class Handler(val name: String, val function: KSFunctionDeclaration)
     private val registered = mutableMapOf<RouteKey, Handler>()
 
     fun controller(type: KSClassDeclaration, conditional: Boolean) {
+        val packageName = type.packageName.asString()
         val prefix = type.prefix()
         for (function in type.getAllFunctions()) {
             if (function.extensionReceiver != null) continue
@@ -33,7 +34,7 @@ internal class RouteValidator(private val report: (String, KSFunctionDeclaration
             val path = MappingPaths.controllerPath(prefix, mapping.path)
             val name = "${type.qualifiedName?.asString()}.${function.simpleName.asString()}"
             val keys = try {
-                controllerRoutes(path, mapping.methods, function.bindings(client = false))
+                controllerRoutes(packageName, path, mapping.methods, function.bindings(client = false))
             } catch (e: IllegalArgumentException) {
                 report("$name: ${e.message}", function)
                 continue
@@ -101,9 +102,9 @@ internal class RouteValidator(private val report: (String, KSFunctionDeclaration
 }
 
 /** A null segment is a variable. A literal, including an encoded slash, occupies one segment. */
-internal data class RouteKey(val method: String, val segments: List<String?>)
+internal data class RouteKey(val packageName: String, val method: String, val segments: List<String?>)
 
-internal fun controllerRoutes(path: String, methods: List<String>, bound: Set<String>): List<RouteKey> {
+internal fun controllerRoutes(packageName: String, path: String, methods: List<String>, bound: Set<String>): List<RouteKey> {
     require(methods.isNotEmpty()) { "Specify an HTTP method in @RequestMapping for '$path'" }
     require(methods.distinct().size == methods.size) { "@RequestMapping contains a duplicate HTTP method for '$path'" }
     val declared = linkedSetOf<String>()
@@ -119,7 +120,7 @@ internal fun controllerRoutes(path: String, methods: List<String>, bound: Set<St
     for (name in bound) {
         require(name in declared) { "Path variable '$name' is not declared in '$path'. Available path variables: $declared" }
     }
-    return methods.map { RouteKey(it, segments) }
+    return methods.map { RouteKey(packageName, it, segments) }
 }
 
 internal fun clientRouteError(path: String, methods: List<String>, bound: Set<String>, bodies: Int): String? {
