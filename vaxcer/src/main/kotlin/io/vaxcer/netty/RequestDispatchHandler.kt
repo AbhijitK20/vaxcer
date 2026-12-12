@@ -15,6 +15,7 @@ import io.netty.handler.codec.http.FullHttpRequest
 import io.netty.handler.codec.http.HttpHeaderNames
 import io.netty.handler.codec.http.HttpHeaderValues
 import io.netty.handler.codec.http.HttpMethod as NettyHttpMethod
+import io.netty.handler.codec.http.HttpRequest as NettyRequest
 import io.netty.handler.codec.http.HttpResponse as NettyHttpResponse
 import io.netty.handler.codec.http.HttpResponseStatus
 import io.netty.handler.codec.http.HttpUtil
@@ -147,39 +148,46 @@ internal class RequestDispatchHandler(
             respond(ctx, HttpResponse.status(HttpStatus.NOT_IMPLEMENTED), msg.protocolVersion(), keepAlive, head = false, body = null)
             return
         }
-        val query = QueryStringDecoder(msg.uri())
         // Copy the required data before Netty releases the message on return.
-        val request = NettyHttpRequest(
-            protocolVersion = msg.protocolVersion(),
-            method = method,
-            path = query.rawPath(),
-            headers = copyHeaders(msg),
-            queryParameters = query.parameters(),
-            pathVariables = emptyMap(),
-            body = ByteBufUtil.getBytes(msg.content()),
-            remoteAddress = remoteAddress,
-            scheme = scheme,
-        )
+        val request = toRequest(msg, method, ByteBufUtil.getBytes(msg.content()))
+            ?: return rejectQuery(ctx, msg, method, body = null)
         dispatch(ctx, request, keepAlive, body = null, uri = msg.uri())
     }
 
     /** Starts the handler with the headers while chunks continue arriving through [StreamingRequest.body]. */
     private fun processStreaming(ctx: ChannelHandlerContext, msg: StreamingRequest) {
         val head = msg.request
+        val method = HttpMethod.resolve(head.method().name())!!
+        val request = toRequest(head, method, EMPTY, msg.body)
+            ?: return rejectQuery(ctx, head, method, msg.body)
+        dispatch(ctx, request, HttpUtil.isKeepAlive(head), body = msg.body, uri = head.uri())
+    }
+
+    /** Returns null if the query string has invalid percent encoding. */
+    private fun toRequest(head: NettyRequest, method: HttpMethod, body: ByteArray, bodyStream: NettyBodyStream? = null): NettyHttpRequest? {
         val query = QueryStringDecoder(head.uri())
-        val request = NettyHttpRequest(
+        val parameters = try {
+            query.parameters()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return NettyHttpRequest(
             protocolVersion = head.protocolVersion(),
-            method = HttpMethod.resolve(head.method().name())!!,
+            method = method,
             path = query.rawPath(),
             headers = copyHeaders(head),
-            queryParameters = query.parameters(),
+            queryParameters = parameters,
             pathVariables = emptyMap(),
-            body = EMPTY,
-            bodyStream = msg.body,
+            body = body,
+            bodyStream = bodyStream,
             remoteAddress = remoteAddress,
             scheme = scheme,
         )
-        dispatch(ctx, request, HttpUtil.isKeepAlive(head), body = msg.body, uri = head.uri())
+    }
+
+    private fun rejectQuery(ctx: ChannelHandlerContext, head: NettyRequest, method: HttpMethod, body: NettyBodyStream?) {
+        val response = HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST)
+        respond(ctx, response, head.protocolVersion(), HttpUtil.isKeepAlive(head), head = method == HttpMethod.HEAD, body)
     }
 
     private fun dispatch(ctx: ChannelHandlerContext, request: NettyHttpRequest, keepAlive: Boolean, body: NettyBodyStream?, uri: String) {
@@ -447,7 +455,7 @@ internal class RequestDispatchHandler(
         }
     }
 
-    private fun copyHeaders(msg: io.netty.handler.codec.http.HttpRequest): HttpHeaders {
+    private fun copyHeaders(msg: NettyRequest): HttpHeaders {
         val headers = HttpHeaders()
         for ((name, value) in msg.headers().iteratorCharSequence()) {
             headers.add(name.toString(), value.toString())
