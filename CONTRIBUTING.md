@@ -16,6 +16,13 @@ To test one module while you work, run its `test` task. For example, this comman
 ./gradlew :vaxcer-web:test
 ```
 
+If your change depends on reflection, resources, or code generation, also run the native image check. It requires Docker and takes several minutes.
+
+```sh
+docker build -f samples/native-check/Dockerfile -t vaxcer-native-check .
+docker run --rm vaxcer-native-check
+```
+
 ## What to test
 
 Limit unit tests to core framework logic. Test decisions that affect callers, such as which route handles a request or whether a failed transaction rolls back. Include a boundary or failure case when it changes the expected result.
