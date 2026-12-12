@@ -28,8 +28,9 @@ public interface MessageObserver {
     public fun failed(group: String, destination: String)
 }
 
-/** Observes the offset distance from the processed position to the readable end of a partition. [offsetDistance] is null when the assignment ends. */
+/** Observes the offset distance from the processed position to the readable end of a partition. */
 public fun interface SubscriptionLagObserver {
+    /** Receives a null `offsetDistance` when the partition assignment ends. */
     public fun lag(group: String, destination: String, partition: Int, offsetDistance: Long?)
 }
 

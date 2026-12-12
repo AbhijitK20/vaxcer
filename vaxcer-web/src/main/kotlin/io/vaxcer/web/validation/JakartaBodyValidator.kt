@@ -32,7 +32,7 @@ public class JakartaBodyValidator private constructor(
             return JakartaBodyValidator(managed, managed)
         }
 
-        /** Creates a container-managed validator. Its [AutoCloseable.close] releases the underlying factory. */
+        /** Creates a container-managed validator that implements `AutoCloseable`. Closing it releases its factory. */
         public fun createDefaultValidator(): Validator = newManagedValidator()
 
         private fun newManagedValidator(): ManagedValidator {
