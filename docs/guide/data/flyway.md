@@ -55,6 +55,6 @@ CREATE TABLE project_roles (
 enabled = true
 ```
 
-데이터소스가 있으면 Flyway는 기본적으로 그 인증 정보를 사용합니다. 데이터소스 URL에 TLS 설정이나 다른 드라이버 옵션이 있으면 `vaxcer.data.flyway.jdbc-url`에 같은 옵션을 적용한 JDBC URL을 지정하세요.
+데이터소스를 설정하면 Flyway는 기본적으로 그 계정으로 접속합니다. [H2의 `options`](./h2#flyway)는 JDBC URL에도 적용됩니다. 그 밖의 드라이버 옵션이나 TLS, 장애 조치가 필요하면 `vaxcer.data.flyway.jdbc-url`에 JDBC 드라이버 형식으로 접속 정보를 지정하세요.
 
 마이그레이션 전용 앱은 `[vaxcer.data.flyway]`에 `jdbc-url`을 직접 지정할 수 있습니다. 인증이 필요하면 같은 설정에 `username`과 `password`를 추가하세요. 마이그레이션을 적용할 스키마는 `default-schema`로 지정합니다. [Flyway 설정 레퍼런스](../../reference/configuration#data-flyway)

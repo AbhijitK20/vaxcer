@@ -132,7 +132,7 @@ Set connection details only for modules your application uses. Use these names w
 | Key | Default | Description |
 |---|---|---|
 | `vaxcer.data.flyway.enabled` | `false` | Run pending migrations during `runVaxcer` startup |
-| `vaxcer.data.flyway.jdbc-url` | Derived from a datasource URL without options. For H2, `options` is also used | JDBC URL for migrations. Set it explicitly if the datasource URL has TLS, failover, or query options. JDBC and R2DBC drivers use different option names. |
+| `vaxcer.data.flyway.jdbc-url` | Derived from the datasource URL | For H2 `mem` and `file` URLs, vaxcer also copies `options` into the JDBC URL. An in-memory database requires `DB_CLOSE_DELAY=-1` for automatic conversion. For other query options, TLS, or failover, set the URL using the JDBC driver's syntax. |
 | `vaxcer.data.flyway.username`, `vaxcer.data.flyway.password` | Resolved datasource credentials | Override each value independently to use a migration account. Keep credentials in these settings when specifying a JDBC URL. |
 | `vaxcer.data.flyway.default-schema` | Driver default | Default schema for migrations and Flyway's schema history table |
 | `vaxcer.data.flyway.locations` | `["classpath:db/migration"]` | Locations to scan for migration files |
