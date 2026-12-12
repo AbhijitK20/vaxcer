@@ -37,11 +37,13 @@ Inject `AccountRoles` into your service through its constructor. Calling `findId
 
 Write one `SELECT` statement per method. Leading comments and one trailing semicolon are allowed. Match each named parameter, such as `:accountId`, to a Kotlin argument. Declare one argument for each name, even if the name occurs more than once. Use database permissions to enforce read-only access.
 
-KSP reports unbound SQL parameters and unused Kotlin arguments together without connecting to a database. KSP skips names that database dialects interpret differently. When the container creates the repository, it checks the names again with the configured database dialect.
+For example, if the SQL uses `:accountId` and the method declares `id`, the KSP compiler error lists both names. No argument binds `:accountId`, and the query never uses `id`. Rename either one to match the other.
+
+KSP runs without a database connection. If SQL dialects disagree on whether a name is a parameter, the container checks it using the configured dialect when it creates the repository.
 
 ## Choose the return type
 
-Use a concrete row type or scalar for `T`. When mapping a row to an object, use SQL aliases where needed to match column names to constructor properties.
+Use a row type or scalar with no type arguments for `T`, such as `RoleSummary` or `Long`. Elements of `List<T>` and `Flow<T>` must be non-null. Use SQL aliases when column names differ from constructor property names.
 
 | Return type | Empty result | Several rows |
 |---|---|---|
@@ -57,6 +59,8 @@ Use `DatabaseClient` directly for `WITH` queries, other statement types, custom 
 Return the repository's `Flow` from a controller to [stream the response](../streaming) without building a list. Calling `findByUserId` only creates the flow. Each collection executes a new query.
 
 ```kotlin
+package com.example
+
 import io.vaxcer.core.Repository
 import io.vaxcer.data.DatabaseClient
 import io.vaxcer.data.Select
