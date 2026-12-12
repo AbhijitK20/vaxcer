@@ -6,5 +6,11 @@ internal fun Dialect.quoted(sql: String): String = Regex("\\|([^|]+)\\|").replac
     when (this) {
         Dialect.POSTGRESQL -> "\"$name\""
         Dialect.MYSQL, Dialect.MARIADB, Dialect.H2 -> "`$name`"
+        Dialect.SQLSERVER -> "[$name]"
     }
 }
+
+/** The clause that limits a page for this dialect. */
+internal val Dialect.pageSql: String
+    get() = if (this == Dialect.SQLSERVER) "OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY"
+    else "LIMIT :limit OFFSET :offset"

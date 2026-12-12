@@ -70,6 +70,7 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
             Dialect.MYSQL to "io.asyncer:r2dbc-mysql",
             Dialect.MARIADB to "org.mariadb:r2dbc-mariadb",
             Dialect.H2 to "io.r2dbc:r2dbc-h2",
+            Dialect.SQLSERVER to "io.r2dbc:r2dbc-mssql",
         )
     }
 }

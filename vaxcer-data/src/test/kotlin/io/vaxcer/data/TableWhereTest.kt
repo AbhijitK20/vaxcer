@@ -59,7 +59,7 @@ class TableWhereTest {
             val values = sql.arguments.map { (it as NamedSql.Binding.Value).value }
             assertEquals(if (dialect == Dialect.POSTGRESQL) keys + "null" else keys + keys + "null", values)
         }
-        for (dialect in listOf(Dialect.H2)) {
+        for (dialect in listOf(Dialect.H2, Dialect.SQLSERVER)) {
             assertFailsWith<IllegalArgumentException> { predicates(dialect).whereJsonText(Item::metadata, listOf("a"), "x") }
         }
     }
@@ -74,6 +74,7 @@ class TableWhereTest {
             val expected = when (dialect) {
                 Dialect.POSTGRESQL -> "VALUES (CAST($1 AS json), CAST($2 AS json))"
                 Dialect.H2 -> "VALUES (? FORMAT JSON, ? FORMAT JSON)"
+                Dialect.SQLSERVER -> "VALUES (@p0, @p1)"
                 else -> "VALUES (?, ?)"
             }
             assertEquals(expected, sql.sql)

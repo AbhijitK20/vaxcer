@@ -5,11 +5,13 @@ public enum class Dialect(public val driver: String) {
     POSTGRESQL("postgresql"),
     MYSQL("mysql"),
     MARIADB("mariadb"),
-    H2("h2");
+    H2("h2"),
+    SQLSERVER("sqlserver");
 
-    /** [index] starts at zero. PostgreSQL uses `$1` for the first parameter. Other dialects use `?`. */
+    /** [index] starts at zero. PostgreSQL uses `$1` for the first parameter and SQL Server uses `@p0`. Other dialects use `?`. */
     internal fun placeholder(index: Int): String = when (this) {
         POSTGRESQL -> "\$${index + 1}"
+        SQLSERVER -> "@p$index"
         else -> "?"
     }
 
@@ -20,9 +22,10 @@ public enum class Dialect(public val driver: String) {
     internal val usesMySqlSyntax: Boolean get() = this == MYSQL || this == MARIADB
 
     public companion object {
-        /** Finds the dialect for an R2DBC driver name. */
+        /** Finds the dialect for an R2DBC driver name. `mssql` is an alias of `sqlserver`. */
         public fun fromDriver(driver: String): Dialect =
             entries.firstOrNull { it.driver.equals(driver, ignoreCase = true) }
+                ?: SQLSERVER.takeIf { driver.equals("mssql", ignoreCase = true) }
                 ?: throw IllegalArgumentException("Unsupported database driver '$driver'. Supported drivers: ${entries.joinToString { it.driver }}")
     }
 }

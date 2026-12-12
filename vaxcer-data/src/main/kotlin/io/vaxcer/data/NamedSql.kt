@@ -81,6 +81,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
         val postgres = dialect == Dialect.POSTGRESQL
         val mysql = dialect.usesMySqlSyntax
         val h2 = dialect == Dialect.H2
+        val sqlServer = dialect == Dialect.SQLSERVER
         var started = false
         var ended = false
         var i = 0
@@ -122,6 +123,7 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
             i = when {
                 c == '\'' || c == '"' -> quotedEnd(i, backslashEscapes = mysql)
                 c == '`' && (mysql || h2) -> quotedEnd(i, backslashEscapes = false)
+                c == '[' && sqlServer -> quotedEnd(i, backslashEscapes = false, quote = ']')
                 postgres && (c == 'E' || c == 'e') && next == '\'' -> quotedEnd(i + 1, backslashEscapes = true)
                 (postgres || h2) && c == '$' -> dollarQuotedEnd(i)
                 !mysql && isIdentifierStart(c) -> {
@@ -151,11 +153,12 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
             Dialect.POSTGRESQL -> c == '$' && next in '0'..'9'
             Dialect.MYSQL, Dialect.MARIADB -> c == '?'
             Dialect.H2 -> c == '?' || (c == '$' && next in '0'..'9')
+            // @@ starts the name of a system function such as @@VERSION.
+            Dialect.SQLSERVER -> c == '@' && isIdentifierPart(next) && sql.getOrNull(i - 1) != '@'
         }
     }
 
-    private fun quotedEnd(start: Int, backslashEscapes: Boolean): Int {
-        val quote = sql[start]
+    private fun quotedEnd(start: Int, backslashEscapes: Boolean, quote: Char = sql[start]): Int {
         var i = start + 1
         while (i < sql.length) {
             when (sql[i++]) {

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import reactor.core.publisher.Mono
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class DatabaseTest {
     @BeforeEach
@@ -34,5 +35,12 @@ class DatabaseTest {
     fun `when a URL carries H2 settings then the display URL keeps the protocol and omits credentials`() {
         database("r2dbc:h2:mem:///app;PASSWORD=secret").use { assertEquals("r2dbc:h2:mem:///app", it.displayUrl) }
         database("r2dbc:postgresql://user:secret@db:5432/app").use { assertEquals("r2dbc:postgresql://db:5432/app", it.displayUrl) }
+    }
+
+    @Test
+    fun `when a driver has an alias then it selects the same dialect`() {
+        assertEquals(Dialect.SQLSERVER, Dialect.fromDriver("mssql"))
+        assertEquals(Dialect.SQLSERVER, Dialect.fromDriver("sqlserver"))
+        assertFailsWith<IllegalArgumentException> { Dialect.fromDriver("sqlite") }
     }
 }

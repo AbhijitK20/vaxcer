@@ -61,7 +61,7 @@ public class TableJoin<L : Any, R : Any> internal constructor(
     internal val right = rightTable.joinProjection("r")
     private val leftFilter = TableWhere(leftTable, database, "lf")
     private val rightFilter = TableWhere(rightTable, database, "rf")
-    private val page = SelectPage("l.${leftTable.idColumn}", "r.${rightTable.idColumn}")
+    private val page = SelectPage(leftTable.dialect, "l.${leftTable.idColumn}", "r.${rightTable.idColumn}")
 
     init {
         leftColumn.requireComparableTo(rightColumn)

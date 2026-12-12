@@ -2,6 +2,7 @@ package io.vaxcer.data.kafka.outbox
 
 import io.r2dbc.spi.IsolationLevel
 import io.vaxcer.data.DatabaseClient
+import io.vaxcer.data.Dialect
 import io.vaxcer.messaging.Message
 import io.vaxcer.messaging.MessageHeader
 import io.vaxcer.messaging.MessagePublisher
@@ -9,6 +10,10 @@ import java.util.UUID
 
 /** Stores Kafka events in the caller's SQL transaction and relays committed rows to a publisher. */
 public class KafkaOutbox(private val database: DatabaseClient) {
+    init {
+        require(database.dialect != Dialect.SQLSERVER) { "KafkaOutbox does not support ${database.dialect}" }
+    }
+
     /**
      * Inserts an event into vaxcer_kafka_outbox. The business write must use the same database transaction.
      * [eventId] is sent in the [EVENT_ID_HEADER] header on every delivery. A null payload is a Kafka tombstone.

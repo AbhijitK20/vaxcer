@@ -15,7 +15,11 @@ class NamedSqlTest {
         for (dialect in Dialect.entries) {
             NamedSql("/* first ; */ -- more ;\n SeLeCt ';' AS value, :id; /* done */", dialect, "Roles.list")
                 .requireBindings(setOf("id"))
-            val marker = if (dialect == Dialect.POSTGRESQL) "$1" else "?"
+            val marker = when (dialect) {
+                Dialect.POSTGRESQL -> "$1"
+                Dialect.SQLSERVER -> "@P0"
+                else -> "?"
+            }
             val positional = assertFailsWith<IllegalArgumentException> { NamedSql("SELECT $marker", dialect, "Roles.list") }
             assertTrue("Roles.list" in positional.message.orEmpty())
             NamedSql("SELECT '$marker'", dialect, "Roles.list").requireBindings(emptySet())
@@ -99,6 +103,15 @@ class NamedSqlTest {
     fun `when H2 SQL uses line comments dollar quotes and backslashes then only parameter tokens are replaced`() {
         val sql = "select 'it\\', $$:no$$, `c:no`, \"c:no\", a\$b /* a /* b */ :no */, 3--:no\r + :yes // :no"
         assertEquals(sql.replace(":yes", "?"), render(sql, Dialect.H2, "yes" to 1).sql)
+    }
+
+    @Test
+    fun `when SQL Server SQL uses brackets and nested comments then each parameter occurrence gets its own marker`() {
+        val sql = "select [c:no]]:no], 'it\\' /* a /* b */ :no */ -- :no\n, :x, :x"
+        val query = render(sql, Dialect.SQLSERVER, "x" to 7)
+        assertEquals(sql.replaceFirst(":x", "@p0").replaceFirst(":x", "@p1"), query.sql)
+        assertEquals(2, query.arguments.size)
+        NamedSql("SELECT @@VERSION", Dialect.SQLSERVER, "Server.version").requireBindings(emptySet())
     }
 
     @Test

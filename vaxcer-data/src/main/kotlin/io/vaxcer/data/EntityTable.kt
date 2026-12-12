@@ -213,6 +213,7 @@ internal class TableMapping<T : Any>(
                 Dialect.POSTGRESQL -> "\"${name.replace("\"", "\"\"")}\""
                 // H2 folds the case of backtick identifiers, so they match tables created with unquoted names.
                 Dialect.MYSQL, Dialect.MARIADB, Dialect.H2 -> "`${name.replace("`", "``")}`"
+                Dialect.SQLSERVER -> "[${name.replace("]", "]]")}]"
             }
         }
     }

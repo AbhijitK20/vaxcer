@@ -8,7 +8,7 @@ public enum class SortOrder { ASC, DESC }
 /** Builds a SELECT with mapped conditions, ordering, and pagination. */
 public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>, database: Database? = null) :
     TableWhere<T>(mapping, database) {
-    private val page = SelectPage(*mapping.keys.map { it.sql }.toTypedArray())
+    private val page = SelectPage(mapping.dialect, *mapping.keys.map { it.sql }.toTypedArray())
     private var lockClause = ""
     internal val locked: Boolean get() = lockClause.isNotEmpty()
 
@@ -17,13 +17,14 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
         lock(when (mapping.dialect) {
             Dialect.POSTGRESQL -> " FOR SHARE"
             Dialect.MYSQL, Dialect.MARIADB -> " LOCK IN SHARE MODE"
+            Dialect.SQLSERVER -> " WITH (REPEATABLEREAD, ROWLOCK)"
             Dialect.H2 ->
                 throw IllegalArgumentException("forShare is unsupported on ${mapping.dialect}. Use forUpdate")
         })
     }
 
     /** Holds an exclusive row lock until the collecting transaction ends. */
-    public fun forUpdate() { lock(" FOR UPDATE") }
+    public fun forUpdate() { lock(if (mapping.dialect == Dialect.SQLSERVER) " WITH (UPDLOCK, ROWLOCK)" else " FOR UPDATE") }
 
     private fun lock(clause: String) {
         require(lockClause.isEmpty() || lockClause == clause) { "Specify one row lock mode per query" }
@@ -40,7 +41,11 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
         page.limit(size, offset)
     }
 
-    internal fun sql(): String = mapping.selectAll + whereSql() + page.sql() + lockClause
+    internal fun sql(): String {
+        // SQL Server takes the lock as a hint on the table.
+        if (mapping.dialect == Dialect.SQLSERVER) return mapping.selectAll + lockClause + whereSql() + page.sql()
+        return mapping.selectAll + whereSql() + page.sql() + lockClause
+    }
 
     internal fun bind(bind: (String, Any?, KClass<*>) -> Unit) {
         bindConditions(bind)
@@ -48,7 +53,7 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
     }
 }
 
-internal class SelectPage(private vararg val tieBreakers: String) {
+internal class SelectPage(private val dialect: Dialect, private vararg val tieBreakers: String) {
     private val ordering = linkedMapOf<String, SortOrder>()
     private var limit: Int? = null
     private var offset: Long = 0
@@ -70,13 +75,18 @@ internal class SelectPage(private vararg val tieBreakers: String) {
         if (order.isNotEmpty()) {
             append(order.entries.joinToString(prefix = " ORDER BY ") { (column, direction) -> "$column $direction" })
         }
-        if (limit != null) append(" LIMIT :limit OFFSET :offset")
+        if (limit != null) append(
+            if (dialect == Dialect.SQLSERVER) " OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY"
+            else " LIMIT :limit OFFSET :offset",
+        )
     }
 
     fun bind(bind: (String, Any?, KClass<*>) -> Unit) {
         limit?.let {
-            bind("limit", it, Int::class)
-            bind("offset", offset, Long::class)
+            // SQL Server rejects FETCH NEXT 0. Skip past every row to return an empty page.
+            val empty = it == 0 && dialect == Dialect.SQLSERVER
+            bind("limit", if (empty) 1 else it, Int::class)
+            bind("offset", if (empty) Long.MAX_VALUE else offset, Long::class)
         }
     }
 }

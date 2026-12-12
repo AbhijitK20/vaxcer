@@ -28,7 +28,7 @@ class TableJoinTest {
                 "r.|id| AS r_0, r.|owner| AS r_1, r.|title| AS r_2 " +
                 "FROM (SELECT |id|, |display name|, |data| FROM |books| WHERE |display name| LIKE :lf0) l " +
                 "LEFT JOIN (SELECT |id|, |owner|, |title| FROM |reviews| WHERE |title| = :rf0) r " +
-                "ON l.|id| = r.|owner| ORDER BY r.|id| DESC, l.|id| ASC LIMIT :limit OFFSET :offset"
+                "ON l.|id| = r.|owner| ORDER BY r.|id| DESC, l.|id| ASC ${dialect.pageSql}"
             assertEquals(dialect.quoted(expected), join.sql(outer = true))
             assertEquals(mapOf("id" to "l_0", "title" to "l_1", "data" to "l_2"), join.left.labels)
             assertEquals(mapOf("id" to "r_0", "bookid" to "r_1", "title" to "r_2"), join.right.labels)

@@ -101,6 +101,7 @@ class TableMappingTest {
             val share = when (dialect) {
                 Dialect.POSTGRESQL -> "FOR SHARE"
                 Dialect.MYSQL, Dialect.MARIADB -> "LOCK IN SHARE MODE"
+                Dialect.SQLSERVER -> "WITH (REPEATABLEREAD, ROWLOCK)"
                 Dialect.H2 -> null
             }
             if (share == null) {
@@ -110,7 +111,8 @@ class TableMappingTest {
                 assertEquals("${mapping.selectAll} $share", selection.sql())
                 assertFailsWith<IllegalArgumentException> { selection.forUpdate() }
             }
-            assertEquals("${mapping.selectAll} FOR UPDATE", TableSelect(mapping).apply { forUpdate() }.sql())
+            val update = if (dialect == Dialect.SQLSERVER) "WITH (UPDLOCK, ROWLOCK)" else "FOR UPDATE"
+            assertEquals("${mapping.selectAll} $update", TableSelect(mapping).apply { forUpdate() }.sql())
         }
         val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
         val locked = db.table("books", Book::bookId).find { forUpdate() }
@@ -176,13 +178,37 @@ class TableMappingTest {
                 limit(5, 10)
             }
             assertEquals(
-                mapping.selectAll + dialect.quoted(" WHERE |isbn_code| IS NULL AND |name| = :f0 ORDER BY |name| DESC, |book_id| ASC LIMIT :limit OFFSET :offset"),
+                mapping.selectAll + dialect.quoted(" WHERE |isbn_code| IS NULL AND |name| = :f0 ORDER BY |name| DESC, |book_id| ASC ${dialect.pageSql}"),
                 selection.sql(),
             )
             val bindings = mutableMapOf<String, Any?>()
             selection.bind { name, value, _ -> bindings[name] = value }
             assertEquals(mapOf<String, Any?>("f0" to "item", "limit" to 5, "offset" to 10L), bindings)
         }
+    }
+
+    @Test
+    fun `when SQL Server reads an empty page then offset skips every row because it rejects a zero row fetch`() {
+        fun bindings(dialect: Dialect): Map<String, Any?> = buildMap {
+            val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, emptyMap())
+            TableSelect(mapping).apply { limit(0, 3) }.bind { name, value, _ -> put(name, value) }
+        }
+        assertEquals(mapOf<String, Any?>("limit" to 1, "offset" to Long.MAX_VALUE), bindings(Dialect.SQLSERVER))
+        assertEquals(mapOf<String, Any?>("limit" to 0, "offset" to 3L), bindings(Dialect.H2))
+    }
+
+    @Test
+    fun `when a page is locked then SQL Server hints the table`() {
+        fun page(dialect: Dialect) = TableSelect(TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())).apply {
+            where(Ticket::id, 1L)
+            limit(1)
+            forUpdate()
+        }
+        assertEquals(
+            "SELECT [id] AS [id] FROM [tickets] WITH (UPDLOCK, ROWLOCK) WHERE [id] = :f0" +
+                " ORDER BY [id] ASC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY",
+            page(Dialect.SQLSERVER).sql(),
+        )
     }
 
     @Test
