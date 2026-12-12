@@ -29,6 +29,15 @@ class KafkaOutboxTest {
     private val delete = mockk<Query>()
 
     @Test
+    fun `when the dialect cannot lock and skip rows with the outbox query then construction fails`() {
+        for (dialect in Dialect.entries) {
+            val client = mockk<DatabaseClient> { every { this@mockk.dialect } returns dialect }
+            if (dialect == Dialect.SQLSERVER || dialect == Dialect.ORACLE) assertFailsWith<IllegalArgumentException> { KafkaOutbox(client) }
+            else KafkaOutbox(client)
+        }
+    }
+
+    @Test
     fun `enqueue requires an active transaction and the relay requires its own transaction`() = runBlocking {
         coEvery { db.currentTransactionConnection() } returns null
         assertFailsWith<IllegalStateException> { outbox.enqueue("orders", byteArrayOf(2)) }
