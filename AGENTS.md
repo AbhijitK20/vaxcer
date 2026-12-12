@@ -5,3 +5,6 @@
 - Recommend a fix only when its benefit justifies its cost.
 - Write source code, comments, and KDoc in English. Use English for framework-generated error messages, logs, and compiler diagnostics.
 - Use the same language rules for tests, generated source, samples, build scripts, and documentation code examples.
+- Follow the [Toss Technical Writing Guide](https://technical-writing.dev/) for Korean and English documentation.
+- Document the behavior of `main`. When a change is in progress, document and check the implementation that will merge into `main`, including uncommitted changes.
+- Describe current behavior without “vaxcer X.Y or later” qualifiers in the README, guides, and API references. Keep dependency versions in build examples. Use release notes for feature history and upgrade steps.

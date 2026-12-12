@@ -5,6 +5,8 @@ description: Write, review, or revise developer documentation. Use for READMEs, 
 
 # Technical writing
 
+Follow the [Toss Technical Writing Guide](https://technical-writing.dev/) for both Korean and English documentation.
+
 Use the requested document language, or match the surrounding pages. For a new page, identify the reader, what they already know, and the question that brought them here. For a copyedit, preserve the structure and examples unless the request calls for a broader change.
 
 ## Choose a form for the reader's question
@@ -23,7 +25,7 @@ A README may serve several purposes. Give newcomers a first successful result an
 
 - Read the headings without the body. Can a reader find a task, symptom, or identifier in the sidebar? Use consistent names and heading levels across related pages. [Toss on predictable structure](https://technical-writing.dev/architecture/predictability.html)
 - Open with the result or the condition that determines whether the page applies. Keep an overview if it helps readers choose a path. A simple lookup can start with the answer. [Toss on page overviews](https://technical-writing.dev/architecture/overview.html)
-- Before a command, state its purpose and any prerequisite that changes how to run it. Label version-specific examples where readers copy them. Explain placeholders and put expected output in a separate block. [Google on procedures](https://developers.google.com/style/procedures)
+- Before a command, state its purpose and any prerequisite that changes how to run it. Keep required tool and dependency versions in the example. Explain placeholders and put expected output in a separate block. [Google on procedures](https://developers.google.com/style/procedures)
 - If a section serves a different goal, consider a separate entry point. Link to it by task or identifier. Keep information needed for the current step beside that step. [Toss on linking related pages](https://technical-writing.dev/tutorial/structure.html)
 
 ## Edit AI-sounding prose without losing meaning
@@ -36,7 +38,7 @@ In Korean, prefer a direct verb when a literal translation would read like “pe
 
 ## Verify the edit
 
-Check identifiers, units, defaults, version boundaries, and exceptions against the source for the documented version. A tagged release can differ from the development branch. If a fact is missing, narrow the claim or flag the open question. Quote commands and diagnostics accurately. In this repository, write new code examples, comments, logs, and error messages in English.
+Check identifiers, units, defaults, and exceptions against `main` or the working implementation that will merge into it. Describe vaxcer version boundaries in release notes. If a fact is missing, narrow the claim or flag the open question. Quote commands and diagnostics accurately. In this repository, write new code examples, comments, logs, and error messages in English.
 
 Run changed runnable examples when feasible. Distinguish illustrative output from a result you observed. If headings move, check inbound links and published anchors. For a review, locate the passage and explain what a reader could misunderstand. For a file edit, apply the change and report what you verified.
 

@@ -60,7 +60,9 @@ Review the changes to `api/*.api`, run `./gradlew build` again, and commit the u
 
 ## Update documentation
 
-Write the README, guides, and API reference for `main`. Update the Korean and English examples together when an API changes. Use the target release version for vaxcer dependencies in the README and `docs`. To test an example against `main`, [include the local checkout](docs/en/guide/getting-started.md#build-from-source). Release notes describe the version named on each page.
+Follow the [Toss Technical Writing Guide](https://technical-writing.dev/) for both Korean and English documentation. Write the README, guides, and API reference for `main`. When you change an API, check both languages against your working tree.
+
+Describe how each feature works. Use the release notes to explain when a feature was added or how to upgrade. Use the target release version in dependency examples. To run an example against the current source, [include the local checkout](docs/en/guide/getting-started.md#build-from-source).
 
 A stable release tag triggers the documentation deployment. To deploy the guides from `main` manually, run the CD workflow with the `docs` target.
 
