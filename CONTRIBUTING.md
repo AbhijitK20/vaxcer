@@ -64,6 +64,14 @@ Write the README, guides, and API reference for `main`. Update the Korean and En
 
 A stable release tag triggers the documentation deployment. To deploy the guides from `main` manually, run the CD workflow with the `docs` target.
 
+To check the documentation, use Node.js 24 and build the site. The build fails on dead links.
+
+```sh
+cd docs
+npm ci
+npm run build
+```
+
 ## Open a pull request
 
 Describe what changed and how you checked it. Use the [security policy](SECURITY.md) to report a vulnerability privately.
