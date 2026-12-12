@@ -1,0 +1,109 @@
+vaxcer:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer/**'
+
+core:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-core/**'
+
+runtime:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-runtime/**'
+
+web:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-web/**'
+
+data:
+  - changed-files:
+      - all-globs-to-any-file:
+          - 'vaxcer-data/**'
+          - '!vaxcer-data/vaxcer-data-*/**'
+
+data-exposed:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-exposed/**'
+
+data-flyway:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-flyway/**'
+
+data-json:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-json/**'
+
+data-komapper:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-komapper/**'
+
+data-kafka:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-kafka/**'
+
+data-kafka-outbox:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-kafka-outbox/**'
+
+data-kafka-projection:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-kafka-projection/**'
+
+data-redis:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-redis/**'
+
+metrics:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-metrics/**'
+
+tracing:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-tracing/**'
+
+openapi:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-openapi/**'
+
+security:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-security/**'
+
+test:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-test/**'
+
+ksp:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-ksp/**'
+
+sample-hello:
+  - changed-files:
+      - any-glob-to-any-file: 'samples/hello/**'
+
+sample-native-check:
+  - changed-files:
+      - any-glob-to-any-file: 'samples/native-check/**'
+
+benchmark-vaxcer-app:
+  - changed-files:
+      - any-glob-to-any-file: 'benchmarks/vaxcer-app/**'
+
+benchmark-vaxcer-ksp-app:
+  - changed-files:
+      - any-glob-to-any-file: 'benchmarks/vaxcer-ksp-app/**'
+
+benchmark-mixed:
+  - changed-files:
+      - any-glob-to-any-file: 'benchmarks/mixed/**'
+
+benchmark-ktor-app:
+  - changed-files:
+      - any-glob-to-any-file: 'benchmarks/ktor-app/**'
+
+benchmark-webflux-app:
+  - changed-files:
+      - any-glob-to-any-file: 'benchmarks/webflux-app/**'
+
+benchmark-runner:
+  - changed-files:
+      - any-glob-to-any-file: 'benchmarks/runner/**'
