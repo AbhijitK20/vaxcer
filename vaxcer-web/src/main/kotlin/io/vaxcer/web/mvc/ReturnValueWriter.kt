@@ -8,6 +8,7 @@ import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.MediaTypes
 import io.vaxcer.web.http.ResponseEntity
 import io.vaxcer.web.http.ServerSentEvent
+import io.vaxcer.web.http.baseType
 import io.vaxcer.web.http.isNdjson
 import io.vaxcer.web.http.varyBy
 import io.vaxcer.web.json.JsonCodec

@@ -18,6 +18,7 @@ import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.RequestBodyStream
+import io.vaxcer.web.http.baseType
 import io.vaxcer.web.http.bodyLines
 import io.vaxcer.web.http.isNdjson
 import io.vaxcer.web.json.JsonCodec

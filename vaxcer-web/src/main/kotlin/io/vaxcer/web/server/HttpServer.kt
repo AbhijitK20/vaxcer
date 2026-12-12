@@ -1,5 +1,6 @@
 package io.vaxcer.web.server
 
+import io.vaxcer.web.http.baseType
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -131,7 +132,7 @@ public class CompressionConfig(
 
     /** Returns whether a response with [contentType] should be compressed. */
     public fun compresses(contentType: String?): Boolean {
-        val type = contentType?.substringBefore(';')?.trim()?.lowercase() ?: return false
+        val type = baseType(contentType ?: return false)
         return type in mimeTypes || (type.substringBefore('/') + "/*") in mimeTypes
     }
 

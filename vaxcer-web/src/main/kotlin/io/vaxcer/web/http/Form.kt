@@ -135,7 +135,7 @@ public class Form(
             }
         }
 
-        private fun mediaType(contentType: String?): String = when (val type = contentType?.substringBefore(';')?.trim()?.lowercase()) {
+        private fun mediaType(contentType: String?): String = when (val type = contentType?.let(::baseType)) {
             URLENCODED, MULTIPART -> type
             else -> throw ResponseStatusException(
                 HttpStatus.UNSUPPORTED_MEDIA_TYPE,
@@ -202,6 +202,9 @@ public class Form(
  * and limited by `vaxcer.server.max-content-length`.
  */
 public suspend fun HttpRequest.form(): Form = Form.cached(this)
+
+/** Returns the lowercase media type without parameters. */
+internal fun baseType(contentType: String): String = contentType.substringBefore(';').trim().lowercase()
 
 internal object MediaTypes {
     /**
