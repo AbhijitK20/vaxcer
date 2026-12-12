@@ -69,8 +69,20 @@ internal class FlywayProperties(
             ?: if (target.scheme == "postgresql") options.getValue(ConnectionFactoryOptions.USER)?.toString().orEmpty() else ""
         val server = target.rawAuthority.substringAfterLast('@')
         return when (target.scheme) {
-            "sqlserver", "mssql" ->
-                "jdbc:sqlserver://$server" + if (database.isEmpty()) "" else ";databaseName={${database.replace("}", "}}")}}"
+            "sqlserver", "mssql" -> {
+                val sameLogin = username == null || username == options.getValue(ConnectionFactoryOptions.USER)?.toString()
+                require(database.isNotEmpty() || sameLogin) {
+                    "Add the database name to the datasource URL or set vaxcer.data.flyway.jdbc-url. SQL Server logins can have different default databases"
+                }
+                // The JDBC driver accepts an IPv6 address only as a property.
+                val address = target.host.removeSurrounding("[", "]")
+                val location = when {
+                    address == target.host -> server
+                    target.port < 0 -> ";serverName=$address"
+                    else -> ";serverName=$address;portNumber=${target.port}"
+                }
+                "jdbc:sqlserver://$location" + if (database.isEmpty()) "" else ";databaseName={${database.replace("}", "}}")}}"
+            }
             "oracle" -> "jdbc:oracle:thin:@//$server/$database"
             "mariadb" -> {
                 // MariaDB Connector/J reads the database name verbatim, up to the first '?'.
@@ -87,8 +99,8 @@ internal class FlywayProperties(
         val protocol = options.getRequiredValue(ConnectionFactoryOptions.PROTOCOL)
         val settings = options.getValue(Option.valueOf<String>("options"))?.let { ";$it" }.orEmpty()
         val url = "jdbc:h2:$protocol:${options.getRequiredValue(ConnectionFactoryOptions.DATABASE)}$settings"
-        require(protocol != "mem" || url.contains(";DB_CLOSE_DELAY=", ignoreCase = true)) {
-            "Add options=DB_CLOSE_DELAY=-1 to the H2 datasource URL. Without it, H2 deletes the in-memory database when the migration connection closes"
+        require(protocol != "mem" || url.split(';').any { it.equals("DB_CLOSE_DELAY=-1", ignoreCase = true) }) {
+            "Set DB_CLOSE_DELAY=-1 in the options of the H2 datasource URL. Otherwise, H2 can delete the in-memory database after the migration connection closes"
         }
         return url
     }

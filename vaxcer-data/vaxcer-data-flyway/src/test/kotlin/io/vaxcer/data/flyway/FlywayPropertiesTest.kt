@@ -52,8 +52,25 @@ class FlywayPropertiesTest {
     fun `H2 URLs keep engine settings and an in-memory database must outlive the migration`() {
         assertEquals("jdbc:h2:mem:app;DB_CLOSE_DELAY=-1;MODE=Oracle", derive("r2dbc:h2:mem:///app?options=DB_CLOSE_DELAY=-1;MODE=Oracle"))
         assertEquals("jdbc:h2:file:./data/app", derive("r2dbc:h2:file:///./data/app"))
-        val failure = assertFailsWith<IllegalArgumentException> { derive("r2dbc:h2:mem:///app") }
-        assertTrue("DB_CLOSE_DELAY" in failure.message.orEmpty())
+        for (options in listOf("", "?options=DB_CLOSE_DELAY=0", "?options=DB_CLOSE_DELAY=10")) {
+            val failure = assertFailsWith<IllegalArgumentException> { derive("r2dbc:h2:mem:///app$options") }
+            assertTrue("DB_CLOSE_DELAY=-1" in failure.message.orEmpty())
+        }
+    }
+
+    @Test
+    fun `an IPv6 SQL Server address becomes a JDBC property`() {
+        assertEquals("jdbc:sqlserver://;serverName=::1;portNumber=1433;databaseName={app}", derive("r2dbc:sqlserver://[::1]:1433/app"))
+        assertEquals("jdbc:sqlserver://;serverName=::1;databaseName={app}", derive("r2dbc:sqlserver://[::1]/app"))
+    }
+
+    @Test
+    fun `a separate SQL Server migration login requires a database name`() {
+        fun resolve(url: String, login: String) =
+            FlywayProperties(username = login).resolveJdbcUrl(url, DatabaseProperties(url, username = "app").connectionOptions())
+        assertFailsWith<IllegalArgumentException> { resolve("r2dbc:sqlserver://db", "migrator") }
+        assertEquals("jdbc:sqlserver://db", resolve("r2dbc:sqlserver://db", "app"))
+        assertEquals("jdbc:sqlserver://db;databaseName={orders}", resolve("r2dbc:sqlserver://db/orders", "migrator"))
     }
 
     @Test
