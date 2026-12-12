@@ -49,7 +49,7 @@ class ApiErrors {
 - 파라미터로 예외, `HttpRequest`, `HttpHeaders`, `RequestContext`를 받습니다.
 - 반환값은 일반 컨트롤러 핸들러와 같은 규칙으로 HTTP 응답으로 변환합니다.
 - 서버는 컨트롤러 안에서 핸들러를 먼저 찾고, 없으면 `@ControllerAdvice`에서 찾습니다. 같은 범위에서는 발생한 예외와 상속 계층상 가장 가까운 타입이 우선합니다. 양쪽에 일치하는 핸들러가 없으면 `ErrorHandler`가 처리합니다.
-- 프레임워크가 내는 4xx(`ResponseStatusException` 계열)는 그 타입을 직접 선언한 핸들러만 받습니다. `fun all(e: Exception)` 핸들러가 404를 500으로 바꾸지 않습니다.
+- `ResponseStatusException`을 선언한 핸들러는 하위 타입도 처리합니다. 예를 들어 `BindingException`을 따로 처리하려면 그 타입을 선언하세요. `Exception`만 선언한 핸들러는 이 계열의 예외를 받지 않습니다.
 - `@Blocking`을 붙이면 워커 풀에서 실행합니다.
 
 ## 검증

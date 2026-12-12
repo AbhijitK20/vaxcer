@@ -49,7 +49,7 @@ class ApiErrors {
 - The handler can receive the exception, `HttpRequest`, `HttpHeaders`, and `RequestContext`.
 - Return values use the same response conversion rules as regular controller handlers.
 - The server looks in the controller first, then in `@ControllerAdvice`. Within each scope, the closest matching exception type wins. If neither scope has a match, `ErrorHandler` handles the exception.
-- For framework 4xx exceptions in the `ResponseStatusException` family, only handlers that declare the specific type apply. A catch-all such as `fun all(e: Exception)` cannot turn a 404 into a 500.
+- A handler that declares `ResponseStatusException` also handles its subtypes. To handle binding errors separately, declare `BindingException`. A catch-all handler for `Exception` skips this exception family.
 - Mark a handler with `@Blocking` to run it on the worker pool.
 
 ## Validation
