@@ -8,7 +8,7 @@ description: Kotlin 인터페이스에 SELECT 쿼리를 선언하고 KSP로 구�
 
 ## 저장소 선언 {#declare-repository}
 
-앱이 스캔하는 패키지에 최상위 인터페이스를 선언하세요. 각 쿼리는 추상 `suspend` 함수로 선언합니다. 이 인터페이스에는 타입 파라미터, 상위 인터페이스, 프로퍼티를 선언할 수 없습니다.
+앱이 스캔하는 패키지에 최상위 인터페이스를 선언하세요. 각 쿼리는 추상 함수로 선언합니다. `Flow<T>`를 반환할 때만 `suspend`를 생략할 수 있습니다. 이 인터페이스에는 타입 파라미터, 상위 인터페이스, 프로퍼티를 선언할 수 없습니다.
 
 ```kotlin
 package com.example
@@ -44,7 +44,44 @@ interface AccountRoles {
 | 반환형 | 결과가 0행일 때 | 결과가 여러 행일 때 |
 |---|---|---|
 | `List<T>` | 빈 목록 | 전체 행 |
+| `Flow<T>` | 값을 보내지 않고 종료 | 조회 순서대로 한 행씩 전달 |
 | `T?` | `null` | `IllegalStateException` |
 | `T` | `NoSuchElementException` | `IllegalStateException` |
 
-`WITH` 쿼리, 다른 종류의 SQL 문, 사용자 정의 결과 매핑, 스트리밍, 쓰기에는 `DatabaseClient`를 직접 사용하세요. [DatabaseClient SQL 레퍼런스](../../reference/data-access#sql)
+`WITH` 쿼리, 다른 종류의 SQL 문, 사용자 정의 결과 매핑, 쓰기에는 `DatabaseClient`를 직접 사용하세요. [DatabaseClient SQL 레퍼런스](../../reference/data-access#sql)
+
+## 조회 결과 스트리밍 {#streaming}
+
+컨트롤러에서 저장소의 `Flow`를 그대로 반환하면 전체 목록을 만들지 않고 [응답을 전송](../streaming)합니다. `findByUserId`를 호출할 때는 쿼리를 실행하지 않습니다. 같은 `Flow`라도 수집할 때마다 쿼리를 새로 실행합니다.
+
+```kotlin
+import io.vaxcer.core.Repository
+import io.vaxcer.data.DatabaseClient
+import io.vaxcer.data.Select
+import io.vaxcer.web.annotation.Controller
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+data class Order(val id: Long, val amount: Int)
+
+@Repository
+interface OrderRepository {
+    @Select("SELECT id, amount FROM orders WHERE user_id = :userId ORDER BY id")
+    fun findByUserId(userId: Long): Flow<Order>
+}
+
+@Controller
+class OrderController(private val orders: OrderRepository) {
+    @GetMapping("/users/{userId}/orders")
+    fun findAll(@PathVariable userId: Long): Flow<Order> =
+        orders.findByUserId(userId)
+}
+
+suspend fun firstOrders(db: DatabaseClient, orders: OrderRepository, userId: Long): List<Order> =
+    db.transactional { orders.findByUserId(userId).take(10).toList() }
+```
+
+트랜잭션을 사용하려면 `firstOrders`처럼 `db.transactional` 블록 안에서 수집하세요. 블록에서 `Flow`만 반환하면 나중에 수집할 때 해당 트랜잭션은 이미 끝났을 수 있습니다. 수집이 끝나거나 실패하거나 취소되면 조회가 직접 빌린 연결을 반환합니다. 트랜잭션에 참여했다면 연결은 트랜잭션이 끝날 때까지 유지됩니다.

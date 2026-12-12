@@ -1,6 +1,6 @@
 package io.vaxcer.data
 
-/** Declares one SELECT statement on a suspend method of a KSP-generated repository. */
+/** Declares one SELECT statement. Only methods returning a cold `Flow<T>` may omit `suspend`. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
 @MustBeDocumented

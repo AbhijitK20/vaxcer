@@ -8,7 +8,7 @@ Declare a query with `@Select` on a `@Repository` interface. KSP generates the i
 
 ## Declare the repository {#declare-repository}
 
-Place the top-level interface in a package your application scans. Declare each query as an abstract `suspend` method. The interface must have no type parameters, superinterfaces, or properties.
+Place the top-level interface in a package your application scans. Declare each query as an abstract method. Only methods returning `Flow<T>` can omit `suspend`. The interface must have no type parameters, superinterfaces, or properties.
 
 ```kotlin
 package com.example
@@ -44,7 +44,44 @@ Use a concrete row type or scalar for `T`. When mapping a row to an object, use 
 | Return type | Empty result | Several rows |
 |---|---|---|
 | `List<T>` | Empty list | All rows |
+| `Flow<T>` | Completes without emitting a value | Emits one row at a time in query order |
 | `T?` | `null` | `IllegalStateException` |
 | `T` | `NoSuchElementException` | `IllegalStateException` |
 
-Use `DatabaseClient` directly for `WITH` queries, other statement types, custom result mapping, streaming, and writes. [DatabaseClient SQL reference](../../reference/data-access#sql)
+Use `DatabaseClient` directly for `WITH` queries, other statement types, custom result mapping, and writes. [DatabaseClient SQL reference](../../reference/data-access#sql)
+
+## Stream query results {#streaming}
+
+Return the repository's `Flow` from a controller to [stream the response](../streaming) without building a list. Calling `findByUserId` only creates the flow. Each collection executes a new query.
+
+```kotlin
+import io.vaxcer.core.Repository
+import io.vaxcer.data.DatabaseClient
+import io.vaxcer.data.Select
+import io.vaxcer.web.annotation.Controller
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+data class Order(val id: Long, val amount: Int)
+
+@Repository
+interface OrderRepository {
+    @Select("SELECT id, amount FROM orders WHERE user_id = :userId ORDER BY id")
+    fun findByUserId(userId: Long): Flow<Order>
+}
+
+@Controller
+class OrderController(private val orders: OrderRepository) {
+    @GetMapping("/users/{userId}/orders")
+    fun findAll(@PathVariable userId: Long): Flow<Order> =
+        orders.findByUserId(userId)
+}
+
+suspend fun firstOrders(db: DatabaseClient, orders: OrderRepository, userId: Long): List<Order> =
+    db.transactional { orders.findByUserId(userId).take(10).toList() }
+```
+
+To use a transaction, collect the flow inside `db.transactional` as in `firstOrders`. If the block only returns the flow, the transaction can end before collection starts. When collection completes, fails, or is cancelled, the query releases a connection it borrowed. An active transaction retains its connection until it ends.
