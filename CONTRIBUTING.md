@@ -82,6 +82,8 @@ git commit -s
 
 ## Open a pull request
 
+CI runs the Gradle build, the documentation build, and the native image check on each pull request.
+
 Describe what changed and how you checked it. Use the [security policy](SECURITY.md) to report a vulnerability privately.
 
 The [Contributor Code of Conduct](CODE_OF_CONDUCT.md) describes the community standards and how to report a concern.
