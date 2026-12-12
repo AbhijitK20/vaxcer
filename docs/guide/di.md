@@ -12,7 +12,7 @@ Vaxel(백셀)은 Vaxcer 컨테이너가 관리하는 객체입니다. 컨테이�
 |---|---|
 | `@Component` | 일반 Vaxel |
 | `@Service`, `@Repository` | `@Component`와 같습니다. 계층 표시용 |
-| `@RestController` | 컨트롤러 |
+| `@Controller` | 컨트롤러 |
 | `@ControllerAdvice` | 전역 `@ExceptionHandler` |
 | `@Configuration` | `@Vaxel` 팩토리 메서드를 담는 클래스 |
 | `@ConfigurationProperties(prefix)` | [접두사가 같은 설정값을 데이터 클래스에 바인딩](./configuration#configurationproperties) |

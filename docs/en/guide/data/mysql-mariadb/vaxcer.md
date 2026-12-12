@@ -47,3 +47,27 @@ suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long
 ```
 
 Number the `?` markers in statement order, starting at index `0`. Bind each position, even when two positions use the same value. `bindNullable` passes the `SqlJson` text or a SQL `NULL` to the driver. [Indexed binding](/en/reference/data-access#indexed-bindings)
+
+## Lock a row
+
+To read an InnoDB row and update it in the same transaction, call `forUpdate()`. Collect the rows inside the transaction.
+
+```kotlin
+import io.vaxcer.data.DatabaseClient
+import kotlinx.coroutines.flow.single
+
+suspend fun clearPayload(db: DatabaseClient, id: Long) {
+    val events = db.table("events", Event::id)
+    db.transactional {
+        val event = events.find {
+            where(Event::id, id)
+            forUpdate()
+        }.single()
+        if (event.payload != null) events.updateById(id, Event::payload, null)
+    }
+}
+```
+
+The example locks the row with `FOR UPDATE` and clears `payload` to SQL `NULL`. If no row has that ID, `single()` throws `NoSuchElementException`.
+
+Use `forShare()` when readers need to prevent changes to a row while allowing other transactions to take a shared lock. On MySQL and MariaDB it emits `LOCK IN SHARE MODE`.

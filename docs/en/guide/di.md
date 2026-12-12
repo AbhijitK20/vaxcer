@@ -12,7 +12,7 @@ A Vaxel is an object managed by the vaxcer container. The container can discover
 |---|---|
 | `@Component` | General-purpose Vaxel |
 | `@Service`, `@Repository` | Same as `@Component`. Identifies the application layer. |
-| `@RestController` | Controller |
+| `@Controller` | Controller |
 | `@ControllerAdvice` | Global `@ExceptionHandler` methods |
 | `@Configuration` | Class containing `@Vaxel` factory methods |
 | `@ConfigurationProperties(prefix)` | [Bind settings with a common prefix to a data class](./configuration#configurationproperties) |

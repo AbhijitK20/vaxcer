@@ -1,0 +1,6 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Café orders", "version": "2.0" },
+  "servers": [{ "url": "/gateway" }],
+  "paths": { "/orders": { "$ref": "orders-path.json" } }
+}

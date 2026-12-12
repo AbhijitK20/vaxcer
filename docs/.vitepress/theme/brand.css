@@ -102,6 +102,14 @@
   padding: 0;
 }
 
+.data-bookmarks a:not(:target) {
+  display: none;
+}
+
+.data-bookmarks a:target::after {
+  content: attr(aria-label) ' →';
+}
+
 @media (min-width: 800px) {
   .manual-intro { grid-template-columns: 1fr 1.1fr; }
   .manual-topics { grid-template-columns: repeat(3, minmax(0, 1fr)); }

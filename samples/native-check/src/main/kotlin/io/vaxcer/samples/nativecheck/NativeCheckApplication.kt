@@ -5,12 +5,12 @@ import io.vaxcer.openapi.ApiOperation
 import io.vaxcer.openapi.ApiResponse
 import io.vaxcer.openapi.Schema
 import io.vaxcer.runVaxcer
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.PostMapping
 import io.vaxcer.web.annotation.RequestMapping
 import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.annotation.RestController
 import io.vaxcer.web.http.FilePart
 import io.vaxcer.web.routing.RouteContributor
 import io.vaxcer.web.routing.RoutesBuilder
@@ -34,7 +34,7 @@ data class Product(
 data class Problem(val message: String)
 
 /** Endpoints that exercise reflection, resources, and server features in a native image. */
-@RestController
+@Controller
 @RequestMapping("/verify")
 class VerifyController {
     @GetMapping("/products")

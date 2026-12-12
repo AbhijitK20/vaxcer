@@ -5,8 +5,10 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
+import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.http.FilePart
 import io.mockk.every
@@ -14,11 +16,15 @@ import io.mockk.mockk
 import io.vaxcer.web.mvc.HandlerInfo
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.ServerSentEvent
 import io.vaxcer.web.http.StandardHttpStatus
 import io.vaxcer.web.http.HttpMethod.GET
 import io.vaxcer.web.http.HttpMethod.POST
 import io.vaxcer.web.routing.Router
 import io.vaxcer.web.routing.routes
+import jakarta.validation.constraints.NotEmpty
+import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Size
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.jupiter.api.Test
@@ -27,6 +33,7 @@ import java.util.UUID
 import kotlin.reflect.KFunction
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class OpenApiGeneratorTest {
@@ -42,10 +49,12 @@ class OpenApiGeneratorTest {
         @get:JsonIgnore val internal: String = "",
     )
     data class CreateUser(val name: String, val age: Int?)
+    data class Groups<T>(val byName: Map<String, List<T?>?>, val latest: T)
 
     class UserController {
         fun get(@PathVariable id: UUID, @RequestHeader("X-Tenant") tenant: String?, @CookieValue session: String): User = error("unused")
 
+        @RateLimit(requests = 60)
         fun list(limit: Int = 20, status: List<Status>): Page<User> = error("unused")
 
         @ResponseStatus(status = StandardHttpStatus.CREATED)
@@ -53,7 +62,25 @@ class OpenApiGeneratorTest {
 
         fun avatar(@PathVariable id: UUID, @FormField file: FilePart, @FormField note: String?) = Unit
 
+        fun filter(
+            @RequestParam tags: Set<String>,
+            @RequestHeader ids: List<Int>,
+            @RequestParam @Size(min = 1) regions: List<String>,
+            @RequestParam @Size(min = 1) labels: List<String>?,
+            @RequestParam @NotEmpty codes: Set<String>?,
+            @RequestHeader @NotNull groups: Set<String> = emptySet(),
+            @RequestBody records: List<Int>,
+        ) = Unit
+
+        fun attachments(@FormField files: List<FilePart>, @FormField title: String) = Unit
+
         fun stream(): Flow<User> = emptyFlow()
+        fun text(): Flow<String> = emptyFlow()
+        fun bytes(): Flow<ByteArray> = emptyFlow()
+
+        fun groups(): Groups<Status?> = error("unused")
+
+        fun importUsers(@RequestBody users: Flow<CreateUser>): Flow<ServerSentEvent<String>> = emptyFlow()
     }
 
     private val document: Map<String, Any?> = run {
@@ -68,8 +95,8 @@ class OpenApiGeneratorTest {
         OpenApiGenerator(OpenApiInfo(title = "Users", version = "2")).generate(router.routes)
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun at(vararg keys: String): Any? = keys.fold(document as Any?) { node, key -> (node as Map<String, Any?>)[key] }
+    private fun at(vararg keys: String, source: Map<String, Any?> = document): Any? =
+        keys.fold(source as Any?) { node, key -> (node as Map<*, *>)[key] }
 
     @Test
     fun `when a handler declares typed parameters then the document records their location and requirement`() {
@@ -84,10 +111,39 @@ class OpenApiGeneratorTest {
         assertEquals(
             listOf(
                 mapOf("name" to "limit", "in" to "query", "required" to false, "schema" to mapOf("type" to "integer", "format" to "int32")),
-                mapOf("name" to "status", "in" to "query", "required" to true, "schema" to mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to listOf("ACTIVE", "CLOSED")))),
+                mapOf("name" to "status", "in" to "query", "required" to false, "schema" to mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to listOf("ACTIVE", "CLOSED")))),
             ),
             at("paths", "/users", "get", "parameters"),
         )
+    }
+
+    @Test
+    fun `collection inputs are optional when the binder accepts an empty collection`() {
+        val router = Router()
+        val controller = UserController()
+        router.documentedRoute(UserController::class, POST, "/filter", controller::filter)
+        router.documentedRoute(UserController::class, POST, "/attachments", controller::attachments)
+        val doc = OpenApiGenerator().generate(router.routes)
+
+        val parameters = at("paths", "/filter", "post", "parameters", source = doc) as List<*>
+        val required = parameters.associate {
+            val parameter = it as Map<*, *>
+            (parameter["name"] as String) to (parameter["required"] as Boolean)
+        }
+        assertEquals(mapOf("tags" to false, "ids" to false, "regions" to true,
+            "labels" to false, "codes" to true, "groups" to true), required)
+        assertEquals(true, at("paths", "/filter", "post", "requestBody", "required", source = doc))
+        assertEquals(listOf("title"), at("paths", "/attachments", "post", "requestBody", "content",
+            "multipart/form-data", "schema", "required", source = doc))
+    }
+
+    @Test
+    fun `only a rate limited method declares a retry interval`() {
+        assertEquals(
+            mapOf("type" to "integer", "minimum" to 1),
+            at("paths", "/users", "get", "responses", "429", "headers", "Retry-After", "schema"),
+        )
+        assertNull(at("paths", "/users", "post", "responses", "429"))
     }
 
     @Test
@@ -126,6 +182,18 @@ class OpenApiGeneratorTest {
     }
 
     @Test
+    fun `nullable generic values remain nullable inside collections and enum constraints`() {
+        val router = Router()
+        router.documentedRoute(UserController::class, GET, "/groups", UserController()::groups)
+        val doc = OpenApiGenerator().generate(router.routes)
+        val nullableStatus = mapOf("type" to listOf("string", "null"), "enum" to listOf("ACTIVE", "CLOSED", null))
+        assertEquals(nullableStatus, at("components", "schemas", "GroupsStatus", "properties", "latest", source = doc))
+        assertEquals(listOf("byName"), at("components", "schemas", "GroupsStatus", "required", source = doc))
+        assertEquals(mapOf("type" to listOf("array", "null"), "items" to nullableStatus),
+            at("components", "schemas", "GroupsStatus", "properties", "byName", "additionalProperties", source = doc))
+    }
+
+    @Test
     fun `when a lambda route has a path variable then the document includes a required path parameter`() {
         assertEquals(
             listOf(mapOf("name" to "name", "in" to "path", "required" to true, "schema" to mapOf("type" to "string"))),
@@ -148,6 +216,74 @@ class OpenApiGeneratorTest {
 
         assertEquals(setOf("/status"), (next["paths"] as Map<*, *>).keys)
         assertNull(next["components"])
+    }
+
+    @Test
+    fun `OpenAPI 3_2 places CONNECT in additionalOperations alongside standard methods`() {
+        val router = Router()
+        router.routes {
+            route(HttpMethod.CONNECT, "/tunnel") { HttpResponse.ok("") }
+            get("/tunnel") { HttpResponse.ok("") }
+        }
+        val info = OpenApiInfo(title = "Tunnel", version = "2")
+        val result = OpenApiGenerator("3.2.1", info).generate(router.routes)
+        val operation = mapOf("responses" to mapOf("default" to mapOf("description" to "Response")))
+
+        assertEquals("3.2.1", result["openapi"])
+        assertEquals("2", at("info", "version", source = result))
+        assertEquals(
+            mapOf("get" to operation, "additionalOperations" to mapOf("CONNECT" to operation)),
+            at("paths", "/tunnel", source = result),
+        )
+    }
+
+    @Test
+    fun `stream schemas describe NDJSON records and server-sent events for each spec version`() {
+        val router = Router()
+        router.documentedRoute(UserController::class, POST, "/import", UserController()::importUsers)
+        val latest = OpenApiGenerator("3.2.1").generate(router.routes)
+        val initial = OpenApiGenerator("3.2.0").generate(router.routes)
+        assertEquals(latest + ("openapi" to "3.2.0"), initial)
+        val default = OpenApiGenerator().generate(router.routes)
+        val record = mapOf("\$ref" to "#/components/schemas/CreateUser")
+        fun ndjson(doc: Map<String, Any?>) = at("paths", "/import", "post", "requestBody", "content", "application/x-ndjson", source = doc)
+        fun events(doc: Map<String, Any?>) = at("paths", "/import", "post", "responses", "200", "content", "text/event-stream", source = doc)
+
+        assertEquals(mapOf("itemSchema" to record), ndjson(latest))
+        val eventStream = events(latest) as Map<*, *>
+        assertEquals(setOf("text/event-stream"), (at("paths", "/import", "post", "responses", "200", "content", source = latest) as Map<*, *>).keys)
+        assertEquals(setOf("itemSchema"), eventStream.keys)
+        assertEquals("object", (eventStream["itemSchema"] as Map<*, *>)["type"])
+        assertEquals(mapOf("schema" to record), ndjson(default))
+        assertEquals(mapOf("schema" to mapOf("type" to "string")), events(default))
+    }
+
+    @Test
+    fun `stream responses list their default format first and the alternatives selected by Accept`() {
+        val router = Router()
+        val controller = UserController()
+        router.documentedRoute(UserController::class, GET, "/users", controller::stream)
+        router.documentedRoute(UserController::class, GET, "/text", controller::text)
+        router.documentedRoute(UserController::class, GET, "/bytes", controller::bytes)
+        for (version in listOf("3.1.0", "3.2.0", "3.2.1")) {
+            val doc = OpenApiGenerator(version).generate(router.routes)
+            fun content(path: String) = at("paths", path, "get", "responses", "200", "content", source = doc) as Map<*, *>
+            for ((path, default) in mapOf("/users" to "application/json", "/text" to "text/plain", "/bytes" to "application/octet-stream")) {
+                assertEquals(listOf(default, "text/event-stream", "application/x-ndjson"), content(path).keys.toList())
+            }
+            if (version == "3.1.0") {
+                assertEquals(emptyMap<String, Any?>(), content("/users")["application/x-ndjson"])
+            } else {
+                assertEquals(mapOf("itemSchema" to mapOf("\$ref" to "#/components/schemas/User")), content("/users")["application/x-ndjson"])
+                assertEquals(mapOf("itemSchema" to mapOf("type" to "string", "contentEncoding" to "base64")), content("/bytes")["application/x-ndjson"])
+                assertEquals("object", at("paths", "/users", "get", "responses", "200", "content", "text/event-stream", "itemSchema", "type", source = doc))
+            }
+        }
+    }
+
+    @Test
+    fun `an unsupported specification version is rejected`() {
+        assertFailsWith<IllegalArgumentException> { OpenApiGenerator("4.0.0") }
     }
 }
 

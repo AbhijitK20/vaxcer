@@ -5,6 +5,11 @@ import io.r2dbc.pool.ConnectionPoolConfiguration
 import io.r2dbc.spi.ConnectionFactories
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryOptions
+import io.r2dbc.spi.ValidationDepth
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactive.awaitSingle
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import kotlin.time.toJavaDuration
 
@@ -18,16 +23,7 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
     public val displayUrl: String
 
     init {
-        val url = normalizeUrl(properties.url)
-        val options = try {
-            ConnectionFactoryOptions.parse(url).mutate().apply {
-                properties.username?.let { option(ConnectionFactoryOptions.USER, it) }
-                properties.password?.let { option(ConnectionFactoryOptions.PASSWORD, it) }
-            }.build()
-        } catch (_: IllegalArgumentException) {
-            // Parser exceptions can include the original URL.
-            throw IllegalArgumentException("Invalid vaxcer.data.datasource.url (example: r2dbc:postgresql://localhost:5432/app)")
-        }
+        val options = properties.connectionOptions()
         val driver = options.getRequiredValue(ConnectionFactoryOptions.DRIVER).toString()
         dialect = Dialect.fromDriver(driver)
         displayUrl = buildString {
@@ -66,8 +62,14 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
             Dialect.MYSQL to "io.asyncer:r2dbc-mysql",
             Dialect.MARIADB to "org.mariadb:r2dbc-mariadb",
         )
+    }
+}
 
-        /** Also accepts JDBC URLs and converts `jdbc:postgresql://...` to `r2dbc:postgresql://...`. */
-        fun normalizeUrl(url: String): String = if (url.startsWith("jdbc:")) "r2dbc:" + url.removePrefix("jdbc:") else url
+internal suspend fun Database.validateConnection(): Boolean {
+    val connection = connectionFactory.create().awaitSingle()
+    try {
+        return connection.validate(ValidationDepth.REMOTE).awaitSingle()
+    } finally {
+        withContext(NonCancellable) { connection.close().awaitFirstOrNull() }
     }
 }

@@ -5,9 +5,6 @@ import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelCreationException
 import io.vaxcer.core.container.VaxelDefinition
 import io.vaxcer.core.container.InjectionPoint
-import io.r2dbc.spi.ValidationDepth
-import kotlinx.coroutines.reactive.awaitFirstOrNull
-import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -38,12 +35,7 @@ public class DataModule : VaxcerModule {
         try {
             runBlocking {
                 withTimeout(properties.pool.maxAcquireTime) {
-                    val connection = database.connectionFactory.create().awaitSingle()
-                    try {
-                        check(connection.validate(ValidationDepth.REMOTE).awaitSingle()) { "Database connection validation failed" }
-                    } finally {
-                        connection.close().awaitFirstOrNull()
-                    }
+                    check(database.validateConnection()) { "Database connection validation failed" }
                 }
             }
         } catch (e: Throwable) {

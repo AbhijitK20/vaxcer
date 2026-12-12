@@ -67,8 +67,19 @@ class StaticResourcesTest {
         val headers = resources.handle(request())!!.headers
         val etag = headers["ETag"]!!
         assertEquals(304, resources.handle(request("If-None-Match" to "W/$etag"))!!.status.code)
+        val repeated = request("If-None-Match" to "\"old\"", "If-None-Match" to "W/$etag")
+        assertEquals(304, resources.handle(repeated)!!.status.code)
         val stale = request("If-None-Match" to "\"old\"", "If-Modified-Since" to headers["Last-Modified"]!!)
         assertEquals(200, resources.handle(stale)!!.status.code)
+    }
+
+    @Test
+    fun `when a wildcard validator is sent then resource existence determines the result`() = runTest {
+        val resources = resources("app.txt" to "hello", lastModified = 0L)
+        val wildcard = request("If-None-Match" to "*")
+        assertNull(resources.handle(request())!!.headers["ETag"])
+        assertEquals(304, resources.handle(wildcard)!!.status.code)
+        assertNull(resources().handle(wildcard))
     }
 
     @Test
@@ -95,7 +106,7 @@ class StaticResourcesTest {
         every { headers } returns HttpHeaders.of(*values)
     }
 
-    private fun resources(vararg files: Pair<String, String>): StaticResources {
+    private fun resources(vararg files: Pair<String, String>, lastModified: Long = 1_000L): StaticResources {
         val contents = files.toMap()
         val loader = object : ClassLoader(null) {
             override fun getResource(name: String): URL? {
@@ -105,7 +116,7 @@ class StaticResourcesTest {
                         override fun connect() {}
                         override fun getInputStream() = bytes.inputStream()
                         override fun getContentLengthLong() = bytes.size.toLong()
-                        override fun getLastModified() = 1_000L
+                        override fun getLastModified() = lastModified
                     }
                 })
             }

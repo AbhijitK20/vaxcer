@@ -1,13 +1,17 @@
 ---
-description: Route annotations, parameter binding, type conversion, return values, cookies, forms, and file uploads
+description: Route annotations, parameter binding, type conversion, return values, and cookies
 ---
 
 # Controllers
 
-Annotate the controller class with `@RestController` and give each handler an HTTP method and path. Controllers are registered as Vaxels, so they can receive services such as `OrderService` through the constructor.
+Annotate the controller class with `@Controller` and give each handler an HTTP method and path. Controllers are registered as Vaxels, so they can receive services such as `OrderService` through the constructor. To validate the order request with `@Valid`, [add Hibernate Validator](./validation).
 
 ```kotlin
-@RestController
+import io.vaxcer.web.annotation.*
+import io.vaxcer.web.http.StandardHttpStatus
+import jakarta.validation.Valid
+
+@Controller
 @RequestMapping("/orders")
 class OrderController(private val orders: OrderService) {
     @GetMapping
@@ -43,17 +47,20 @@ class OrderController(private val orders: OrderService) {
 - Registering the same HTTP method and path twice causes startup to fail.
 - If no route matches the path, the server returns 404. If the path exists but the method is unsupported, it returns 405 and lists the supported methods in the `Allow` header.
 
+Different paths can use different variable names, as in `GET /orders/{id}` and `POST /orders/{orderId}/items`. When you add a method to the same path, keep the variable names. If `GET /orders/{id}` is registered, you can add `PATCH /orders/{id}`. Registering `PATCH /orders/{orderId}` instead causes startup to fail.
+
 ## Parameters
 
 | Declaration | Value |
 |---|---|
-| `@PathVariable id: Long` | Path variable. Use `@PathVariable("orderId")` to bind a different name. |
+| `@PathVariable("id") orderId: Long` | Binds `{id}` from the path to the Kotlin parameter `orderId`. When both names match, `@PathVariable` alone is enough. |
 | `@RequestParam q: String` | Query parameter `q`. Declare `List<T>` to receive all values with that name. |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
-| `@RequestBody body: T` | JSON body decoded by Jackson. Add `@Valid` for [request body validation](./validation). |
+| `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. |
+| `@RequestBody body: String` or `ByteArray` | The body as text or bytes, respectively. |
 | `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
-| `@FormField name: String` | A form field. See [Forms and file uploads](#forms-and-file-uploads). |
+| `@FormField name: String` | <span id="forms-and-file-uploads"></span>A form field. See [Forms and file uploads](./forms-and-uploads). |
 | `@FormField file: FilePart` | An uploaded file. Declare `List<FilePart>` to receive all files with that name. |
 | `form: Form` | The complete form |
 | `request: HttpRequest` | The complete request |
@@ -61,11 +68,11 @@ class OrderController(private val orders: OrderService) {
 | `ctx: RequestContext` | [Request context](./execution-model#request-context) |
 | Unannotated scalar parameter | Query parameter with the same name |
 
-When a request omits a value, vaxcer applies these rules in order.
+When a request omits a single value, the handler receives its Kotlin default, or `null` for a nullable parameter with no default. A missing required value produces HTTP 400. If you put `@NotNull` on a validated parameter, validation runs before Kotlin supplies the default. [HTTP parameter validation](./validation#validate-path-and-query-parameters)
 
-- Use the declared parameter default, if present.
-- If there is no default and the type is nullable, pass `null`.
-- For any other required parameter, return 400.
+An overriding handler can use a default declared on an interface or superclass. For example, if the interface declares the query parameter as `limit: Int = 10`, omitting it from the request passes `10` to the handler.
+
+For a query, header, or form parameter of type `List<T>` or `Set<T>` with no default, omitting all values gives the handler an empty collection. A nullable collection with no default receives `null`.
 
 Startup fails if the default rules cannot bind an unannotated complex type. To [read a large request body incrementally](./streaming#request-body), use `Flow` or `RequestBodyStream`.
 
@@ -86,7 +93,12 @@ vaxcer converts string values from paths, query parameters, headers, and configu
 | `kotlin.time.Duration`, `java.time.Duration` | `500ms`, `30s`, `5m`, `1h`, `2d`, `PT30S` |
 | `DataSize` | `512KB`, `10MB` |
 
-If a request parameter cannot be converted, the server returns 400.
+For a strict integer or enum, use `@PathVariable(strict = true)` or `@RequestParam(strict = true)`. For a query collection, the rule applies to each element. An omitted optional parameter uses its default value or `null`. Supplying an empty value such as `?count=` fails strict conversion.
+
+- `Byte`, `Short`, `Int`, `Long`, and `BigInteger` accept an optional sign followed by ASCII decimal digits. For example, `57`, `-57`, and `+057` are valid. Encode a plus sign as `%2B` in a query. Surrounding whitespace (including a decoded `%20`) and values outside the target type's range fail conversion.
+- Enums require the declared name, including case and underscores. A constant named `PLAIN_TEXT` accepts `PLAIN_TEXT` and rejects `plain-text`.
+
+Using `strict = true` with another type fails at handler registration. A request conversion error raises `BindingException`. The default response is HTTP 400. An `@ExceptionHandler` can supply a different response.
 
 ## Return values
 
@@ -116,21 +128,10 @@ suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
 
 Create a `ResponseEntity` with `ok(body)`, `created(location, body)`, `noContent()`, or `status(status, body)`. Call `header(name, value)` to add a header.
 
-## JSON
+<span id="json"></span>
+<span id="distinguish-a-missing-patch-field-from-null"></span>
 
-To read JSON without a data class, declare `@RequestBody body: ObjectNode` for an object or `@RequestBody body: ArrayNode` for an array. Both types are in `tools.jackson.databind.node`. Use `tools.jackson.databind.JsonNode` if the body can also be a scalar, such as a string or a number. Return the node directly to send it as JSON.
-
-The default JSON mapper is Jackson 3's `JsonMapper` with the Kotlin module. It handles data class constructor defaults and nullable types. To customize it, register your own `JsonMapper` Vaxel.
-
-```kotlin
-@Configuration
-class JsonConfig {
-    @Vaxel
-    fun jsonMapper(): JsonMapper = defaultJsonMapper().rebuild()
-        .enable(SerializationFeature.INDENT_OUTPUT)
-        .build()
-}
-```
+See [JSON requests and responses](./json) to read JSON nodes or configure the mapper. To handle optional PATCH fields, see [Distinguish a missing field from null](./json#patch-fields).
 
 ## Cookies
 
@@ -150,60 +151,6 @@ fun logout(): HttpResponse = HttpResponse.noContent().withCookie(Cookie.expired(
 ```
 
 A `Cookie` defaults to `Path=/`, `HttpOnly`, and `SameSite=Lax`. Set `secure = true` when the site uses HTTPS. `SameSite.NONE` requires `secure = true`. A name or value with a character that could break the header, such as `;`, a space, or a control character, throws `IllegalArgumentException`.
-
-## Forms and file uploads
-
-`@FormField` binds fields of an `application/x-www-form-urlencoded` or `multipart/form-data` body. Declare a `FilePart` parameter to receive a file.
-
-```kotlin
-@PostMapping("/avatars")
-suspend fun upload(
-    @FormField userId: Long,
-    @FormField file: FilePart,
-    @FormField caption: String? = null,
-): String {
-    file.transferTo(avatars.pathFor(userId))
-    return "saved ${file.size} bytes"
-}
-```
-
-- Field text converts to the declared type by the [string conversion](#string-conversion) rules.
-- A missing value follows the same rules as other parameters: the default, then `null`, then 400.
-- Another `Content-Type` returns 415. A malformed body returns 400, and a form with more than 1,000 fields returns 413.
-- `FilePart.filename` contains the name supplied by the client. For example, `filename="report;v2.pdf"` yields `report;v2.pdf`. Validate the name before you use it in a file path.
-
-Read the content of a `FilePart` with these members.
-
-| Member | Behavior |
-|---|---|
-| `size` | Size in bytes |
-| `suspend fun bytes()` | Reads the whole content into a `ByteArray`. Use another member for a large file |
-| `inputStream()` | Opens the content for reading. Reading a temporary file blocks, so read it off the event loop |
-| `suspend fun transferTo(path)` | Saves the content to the path. Moves a temporary file instead of copying it |
-
-A method with a `@FormField` or `Form` parameter reads the request body as a stream. `vaxcer.server.multipart.max-file-size` limits each file, and `max-request-size` limits the entire form body. If you set `vaxcer.server.max-streaming-content-length`, that limit also applies to the entire body.
-
-```toml
-[vaxcer.server.multipart]
-max-file-size = "100MB"       # Largest file. Default 10MB
-max-request-size = "200MB"    # Largest form body. Default 10MB
-file-size-threshold = "256KB" # Larger files go to a temporary file
-location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
-```
-
-- The server returns 413 if one file exceeds `max-file-size` or the entire body exceeds `max-request-size`. If the request's `Content-Length` exceeds the total limit, the server responds before reading the form. Otherwise, it checks both limits as it reads.
-- Text fields and small files share 10MB of memory per request. Text fields over that return 413. Files move to temporary files.
-- Temporary files are deleted when the handler returns. Call `transferTo` in the handler to keep a file. A response stream must not read a temporary file later.
-
-In a lambda route, call `request.form()` for the same result. Within one request, later calls reuse the first parse. A lambda route buffers the body by default, so `vaxcer.server.max-content-length` also applies. Enable streaming to accept larger uploads. This route returns the size of the `file` field in bytes.
-
-```kotlin
-post("/upload/size", streamingBody = true) { request ->
-    val file = request.form().file("file")
-        ?: return@post HttpResponse.text("Missing file", HttpStatus.BAD_REQUEST)
-    HttpResponse.ok(file.size.toString())
-}
-```
 
 ## Custom parameters
 

@@ -1,27 +1,41 @@
 ---
-description: SQL 데이터베이스, Redis 캐시, Kafka 메시징 모듈 선택
+description: 관계형 데이터베이스, Redis, Kafka에 필요한 vaxcer 모듈 선택
 ---
 
-# 데이터 {#데이터베이스}
+# 데이터 모듈 {#데이터베이스}
 
-## SQL 데이터베이스 {#데이터베이스-연결}
+`vaxcer-data`는 관계형 데이터베이스 연결을 R2DBC 풀로 관리합니다. 앱에 `vaxcer.data.datasource.url`을 설정하면 `Database`와 `DatabaseClient`를 주입받을 수 있습니다.
 
-연결 설정을 보려면 표에서 데이터베이스 이름을 선택하세요. 의존성과 쿼리 예제는 같은 행의 API 링크에서 확인할 수 있습니다.
+Redis나 Kafka 메시징만 쓰는 앱은 해당 모듈만 추가하세요. Kafka 프로젝션과 아웃박스 모듈은 각각 `vaxcer-data-kafka`와 `vaxcer-data`를 함께 가져옵니다.
 
-| <span id="외부-orm">데이터베이스</span> | vaxcer | <span id="exposed">Exposed</span> | <span id="komapper">Komapper</span> |
-| --- | --- | --- | --- |
-| [PostgreSQL](./postgresql/) | [SQL과 테이블 매핑](./postgresql/vaxcer) | [테이블 DSL](./postgresql/exposed) | [KSP 엔티티 매핑](./postgresql/komapper) |
-| [MySQL / MariaDB](./mysql-mariadb/) | [SQL과 테이블 매핑](./mysql-mariadb/vaxcer) | [테이블 DSL](./mysql-mariadb/exposed) | [KSP 엔티티 매핑](./mysql-mariadb/komapper) |
+<!-- Show the new destination when a reader follows an old section link. -->
+<div class="data-bookmarks">
+  <a id="데이터베이스-연결" href="./rdb/#데이터베이스-연결" aria-label="데이터베이스 연결 설정"></a>
+  <a id="외부-orm" href="./rdb/#외부-orm" aria-label="ORM 어댑터 선택"></a>
+  <a id="exposed" href="./rdb/#exposed" aria-label="Exposed"></a>
+  <a id="komapper" href="./rdb/#komapper" aria-label="Komapper"></a>
+  <a id="flyway" href="flyway" aria-label="Flyway 마이그레이션"></a>
+  <a id="vaxcer-data-api" href="../../reference/data-access" aria-label="vaxcer-data API"></a>
+  <a id="데이터-클래스로-crud" href="../../reference/data-access#table-mapping" aria-label="CRUD"></a>
+  <a id="테이블과-열-매핑" href="../../reference/data-access#columns" aria-label="열 이름"></a>
+  <a id="쓰기와-반환값" href="../../reference/data-access#writes" aria-label="쓰기 결과"></a>
+  <a id="조회와-정렬" href="../../reference/data-access#filtering" aria-label="필터와 정렬"></a>
+  <a id="복합-조건과-집계" href="../../reference/data-access#aggregates" aria-label="집계"></a>
+  <a id="두-테이블-조인" href="../../reference/data-access#joins" aria-label="조인"></a>
+  <a id="json-열" href="../../reference/data-access#json" aria-label="JSON 열"></a>
+  <a id="sql로-조회" href="../../reference/data-access#sql" aria-label="SQL 조회"></a>
+  <a id="파라미터-바인딩" href="../../reference/data-access#bindings" aria-label="파라미터 바인딩"></a>
+  <a id="결과-매핑" href="../../reference/data-access#results" aria-label="결과 매핑"></a>
+  <a id="변경" href="../../reference/data-access#modify-rows" aria-label="변경과 생성 키"></a>
+  <a id="트랜잭션" href="../../reference/data-access#transactions" aria-label="트랜잭션"></a>
+  <a id="r2dbc-연결-직접-사용" href="../../reference/data-access#connections" aria-label="빌린 연결"></a>
+  <a id="orm과-vaxcer의-트랜잭션-공유" href="../../reference/data-access#orm-transactions" aria-label="ORM 트랜잭션"></a>
+</div>
 
-## Redis와 Kafka
-
-- [Redis](../redis)에서 캐시와 키를 다루려면 `vaxcer-data-redis`를 사용하세요.
-- [Kafka 메시지](../messaging)를 발행하거나 구독하려면 `vaxcer-data-kafka`를 사용하세요.
-- [Kafka로 SQL 조회 모델을 갱신](../kafka-projection)하려면 `vaxcer-data-kafka-projection`을 사용하세요. 데이터 변경과 다음 오프셋을 함께 커밋합니다.
-
-## vaxcer-data API
-
-- [CRUD](../../reference/data-access#table-mapping){#데이터-클래스로-crud} · [열 이름](../../reference/data-access#columns){#테이블과-열-매핑} · [쓰기 결과](../../reference/data-access#writes){#쓰기와-반환값} · [필터와 정렬](../../reference/data-access#filtering){#조회와-정렬}
-- [집계](../../reference/data-access#aggregates){#복합-조건과-집계} · [조인](../../reference/data-access#joins){#두-테이블-조인} · [JSON 열](../../reference/data-access#json){#json-열}
-- [SQL 조회](../../reference/data-access#sql){#sql로-조회} · [파라미터 바인딩](../../reference/data-access#bindings){#파라미터-바인딩} · [결과 매핑](../../reference/data-access#results){#결과-매핑} · [변경과 생성 키](../../reference/data-access#modify-rows){#변경}
-- [트랜잭션](../../reference/data-access#transactions){#트랜잭션} · [빌린 연결](../../reference/data-access#connections){#r2dbc-연결-직접-사용} · [ORM 트랜잭션](../../reference/data-access#orm-transactions){#orm과-vaxcer의-트랜잭션-공유}
+| 앱에서 할 일 | 필요한 모듈 |
+| --- | --- |
+| [관계형 데이터베이스에 접근](./rdb/) | [`vaxcer-data`](../../reference/data-access) |
+| <span id="redis와-kafka"></span>[Redis 키 읽기와 쓰기](../redis) | `vaxcer-data-redis` |
+| [Kafka 메시지 발행과 구독](./kafka/) | `vaxcer-data-kafka` |
+| [Kafka 이벤트로 SQL 조회 모델 갱신](../kafka-projection) | `vaxcer-data-kafka-projection` |
+| [SQL 변경을 커밋한 뒤 Kafka 이벤트 발행](../kafka-outbox) | `vaxcer-data-kafka-outbox` |

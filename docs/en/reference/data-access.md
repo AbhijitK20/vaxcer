@@ -41,17 +41,53 @@ Each primary constructor property maps to one column. For example, `displayName`
 
 ### Writes and return values {#writes}
 
-- If you supply an ID to `insert`, it stores that ID. If the ID is `null`, it omits the column and obtains the generated key from the driver. Both paths return the ID. Use `book.copy(id = id)` if you need a copy of the original object with the ID set.
+- `books.insert(book)` returns the ID of the inserted row. It stores `book.id` when present and obtains a database-generated key when `book.id` is `null`. Use `book.copy(id = id)` if you need a copy with the ID set.
 - `update` locates a row by ID and writes all mapped columns except the key, including `null` values. `update` and `deleteById` return the number of changed rows reported by the driver.
 - `updateById` changes one column. To clear a value, pass null as in `books.updateById(id, Book::subtitle, null)`.
+
+On tables with a single or composite primary key, use `insert { ... }` to insert a row with the columns you specify. It returns the affected row count. The database applies its defaults to omitted columns. Set a nullable property to `null` to write SQL `NULL`. A duplicate key raises a database error and preserves the existing row.
+
+This example uses `project_id` and `name` as a composite primary key. Pass both key properties to `table`. [SQL to create the example table](../guide/data/flyway#migration-script)
+
+```kotlin
+data class Role(val projectId: Long, val name: String, val description: String?)
+
+val roles = db.table("project_roles", primaryKey = listOf(Role::projectId, Role::name))
+val inserted = roles.insert {
+    set(Role::projectId, 7L)
+    set(Role::name, "editor")
+}
+val deleted = roles.deleteByKey {
+    set(Role::projectId, 7L)
+    set(Role::name, "editor")
+}
+```
+
+Supply each key property exactly once in `deleteByKey`. It returns the affected row count, including zero if the row is absent. The mapping uses all key columns to break pagination ties. On PostgreSQL, use `upsertReturning` to update selected columns on conflict and return the mapped row. [Composite key upsert](../guide/data/postgresql/vaxcer#upsert)
 
 ### Filter and sort rows {#filtering}
 
 - In `find`, multiple `where` conditions are combined with `AND`. A `null` condition becomes `IS NULL`.
 - `orderBy` clauses apply in call order. Use `SortOrder.DESC` for descending order. With `limit`, vaxcer appends the primary key to the sort order if it is missing. This breaks ties between rows with equal sort values.
-- `findAll` and `find` return a `Flow`. Collect it inside the transaction block if the read must use that transaction. For composite keys, use SQL or an external ORM.
+- `findAll` and `find` return a `Flow`. Collect it inside the transaction block if the read must use that transaction.
 
 Create tables and constraints through your application's migrations. For native images, register reflection metadata for the primary constructor and properties of models accessed only through reflection. [Native images](../guide/native-image)
+
+### Lock selected rows {#row-locks}
+
+Collect a locking query inside `db.transactional`. Use `forShare()` when several readers may hold the lock, or `forUpdate()` before writing. The database releases the locks at the end of the transaction.
+
+```kotlin
+db.transactional {
+    val book = books.find {
+        where(Book::id, id)
+        forUpdate()
+    }.single()
+    books.update(book.copy(displayName = newName))
+}
+```
+
+A locking flow collected outside an active transaction throws an exception. PostgreSQL uses `FOR SHARE` for shared locks. MySQL and MariaDB use `LOCK IN SHARE MODE`. All three use `FOR UPDATE` for write locks.
 
 ### Combine conditions and aggregate rows {#aggregates}
 
@@ -187,6 +223,8 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
+To declare queries on a Kotlin interface, see [SQL repositories](../guide/data/sql-repositories){#sql-repository}.
+
 ### Bind parameters {#bindings}
 
 For SQL that uses `:id`, bind the value with `.bind("id", id)`. For a driver marker such as `$1` or `?`, [bind by index](#indexed-bindings).
@@ -262,7 +300,9 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 
 Borrow an R2DBC connection with `db.withConnection { connection -> … }` for driver statements or session locks. Inside a transaction, you receive that transaction's connection. Let the outer `transactional` block handle commits and rollbacks.
 
-Outside a transaction, use the callback's `connection` for all operations that require one session. Separate calls to `db.sql` and `db.transactional` can borrow other connections. Release session locks inside the callback. vaxcer returns the connection to the pool when the callback ends.
+Outside a transaction, use the callback's `connection` for all operations that require one session. Separate calls to `db.sql` and `db.transactional` can borrow other connections. Release session locks inside the callback. vaxcer returns the connection to the pool when the callback ends. If only the release fails, `withConnection` throws the release exception. If both the callback and the release fail, it throws the callback exception with the release error in its `suppressed` list.
+
+Use `db.sql(connection, sql)` for named or indexed bindings and result mapping on the borrowed session. It leaves commit, rollback, and close to the owner. Execute queries sequentially and consume each result before the callback returns.
 
 To commit a snapshot one page at a time while holding a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Start with an auto-commit connection. Each call commits on success or rolls back on failure. If cancellation arrives during a commit, the call waits for the driver to finish. The connection stays open for the next page. A nested call on the same bound connection joins the current transaction.
 

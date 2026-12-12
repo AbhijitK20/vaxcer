@@ -1,5 +1,6 @@
 package io.vaxcer.netty
 
+import io.netty.handler.codec.http.HttpVersion
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
@@ -7,6 +8,7 @@ import io.vaxcer.web.http.RequestBodyStream
 
 /** Holds copies of the Netty request data that remain valid after the original ByteBuf is released. */
 internal class NettyHttpRequest(
+    val protocolVersion: HttpVersion,
     override val method: HttpMethod,
     override val path: String,
     override val headers: HttpHeaders,

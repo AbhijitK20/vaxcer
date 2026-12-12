@@ -3,11 +3,11 @@ package io.vaxcer.web.cors
 import io.vaxcer.core.Ordered
 import io.vaxcer.web.filter.FilterChain
 import io.vaxcer.web.filter.WebFilter
-import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.varyBy
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
@@ -41,50 +41,48 @@ public class CorsFilter(private val config: CorsConfig) : WebFilter, Ordered {
     override val order: Int = Ordered.HIGHEST + 100
 
     override suspend fun filter(request: HttpRequest, chain: FilterChain): HttpResponse {
-        val origin = request.headers[ORIGIN] ?: return chain.proceed(request)
-        val allowed = config.anyOrigin || origin in config.allowedOrigins
+        val origin = request.headers[ORIGIN]
+        val allowedOrigin = if (config.anyOrigin) "*" else origin?.takeIf { it in config.allowedOrigins }
 
-        if (request.method == HttpMethod.OPTIONS && REQUEST_METHOD in request.headers) {
-            return preflight(request, origin, allowed)
+        if (origin != null && request.method == HttpMethod.OPTIONS && REQUEST_METHOD in request.headers) {
+            return preflight(request, allowedOrigin).also {
+                it.headers[VARY] = "$ORIGIN, $REQUEST_METHOD, $REQUEST_HEADERS"
+            }
         }
 
         val response = chain.proceed(request)
-        if (allowed) {
-            val headers = response.headers
-            headers[ALLOW_ORIGIN] = allowOriginValue(origin)
+        // A handler can reuse its response across requests with different origins.
+        val headers = response.headers.copy()
+        if (!config.anyOrigin) headers.varyBy(ORIGIN)
+        if (allowedOrigin != null) {
+            headers[ALLOW_ORIGIN] = allowedOrigin
             if (config.allowCredentials) headers[ALLOW_CREDENTIALS] = "true"
             if (config.exposedHeaders.isNotEmpty()) headers[EXPOSE_HEADERS] = config.exposedHeaders.joinToString(", ")
-            if (!config.anyOrigin || config.allowCredentials) headers.add(VARY, ORIGIN)
         }
-        return response
+        return HttpResponse(response.status, headers, response.body, response.stream, response.webSocket)
     }
 
-    private fun preflight(request: HttpRequest, origin: String, allowed: Boolean): HttpResponse {
+    private fun preflight(request: HttpRequest, allowedOrigin: String?): HttpResponse {
         val method = HttpMethod.resolve(request.headers[REQUEST_METHOD].orEmpty())
         val requestedHeaders = request.headers[REQUEST_HEADERS].orEmpty()
             .split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val headersAllowed = config.anyHeader || requestedHeaders.all { it.lowercase() in config.allowedHeadersLower }
 
-        if (!allowed || method == null || method !in config.allowedMethods || !headersAllowed) {
+        if (allowedOrigin == null || method == null || method !in config.allowedMethods || !headersAllowed) {
             return HttpResponse.status(HttpStatus.FORBIDDEN)
         }
 
         val response = HttpResponse.noContent()
         val headers = response.headers
-        headers[ALLOW_ORIGIN] = allowOriginValue(origin)
+        headers[ALLOW_ORIGIN] = allowedOrigin
         headers[ALLOW_METHODS] = config.allowedMethods.sorted().joinToString(", ")
         if (requestedHeaders.isNotEmpty()) {
             headers[ALLOW_HEADERS] = if (config.anyHeader) requestedHeaders.joinToString(", ") else config.allowedHeaders.joinToString(", ")
         }
         if (config.allowCredentials) headers[ALLOW_CREDENTIALS] = "true"
         config.maxAge?.let { headers[MAX_AGE] = it.inWholeSeconds.toString() }
-        headers[VARY] = "$ORIGIN, $REQUEST_METHOD, $REQUEST_HEADERS"
         return response
     }
-
-    /** Returns the wildcard for an unrestricted origin without credentials, or echoes the allowed origin. */
-    private fun allowOriginValue(origin: String): String =
-        if (config.anyOrigin && !config.allowCredentials) "*" else origin
 
     private companion object {
         const val ORIGIN = "Origin"

@@ -35,6 +35,40 @@ class DatabaseClientTest {
     private val client = DatabaseClient(database)
 
     @Nested
+    @DisplayName("When the client borrows a connection")
+    inner class PooledConnection {
+        private val closeFailure = SQLException("Close failed", "08003")
+
+        init {
+            every { factory.create() } returns flowOf(connection).asPublisher()
+            every { connection.close() } returns flow<Void> { throw closeFailure }.asPublisher()
+        }
+
+        @Test
+        fun `it reports a close failure after the block succeeds`() = runBlocking {
+            val thrown = assertFailsWith<SQLException> {
+                client.withConnection { assertSame(connection, it) }
+            }
+
+            assertSame(closeFailure, thrown)
+            verify(exactly = 1) { connection.close() }
+        }
+
+        @Test
+        fun `it preserves the block failure and suppresses a close failure`() = runBlocking {
+            val blockFailure = IllegalStateException("Work failed")
+
+            val thrown = assertFailsWith<IllegalStateException> {
+                client.withConnection { throw blockFailure }
+            }
+
+            assertSame(blockFailure, thrown)
+            assertEquals(listOf(closeFailure), thrown.suppressed.toList())
+            verify(exactly = 1) { connection.close() }
+        }
+    }
+
+    @Nested
     @DisplayName("When the client opens the transaction")
     inner class ClientOwned {
         private val completed = emptyFlow<Void>().asPublisher()

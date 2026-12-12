@@ -1,6 +1,15 @@
+public final class io/vaxcer/data/kafka/projection/ProjectionTopicIdMismatchException : io/vaxcer/data/kafka/InvalidKafkaCheckpointException {
+	public fun <init> (Lorg/apache/kafka/common/TopicPartition;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getBrokerTopicId ()Ljava/lang/String;
+	public final fun getPartition ()Lorg/apache/kafka/common/TopicPartition;
+	public final fun getStoredTopicId ()Ljava/lang/String;
+}
+
 public final class io/vaxcer/data/kafka/projection/SqlKafkaProjection : io/vaxcer/data/kafka/KafkaCheckpointSubscription {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;Lkotlin/jvm/functions/Function3;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;ZLkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;ZLkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILkotlin/jvm/functions/Function3;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCommitOffsetsToKafka ()Z
@@ -11,5 +20,6 @@ public final class io/vaxcer/data/kafka/projection/SqlKafkaProjection : io/vaxce
 	public final fun getVersion ()I
 	public fun handle (Lorg/apache/kafka/clients/consumer/ConsumerRecord;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun nextOffset (Lorg/apache/kafka/common/TopicPartition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun nextOffsets (Ljava/util/Collection;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

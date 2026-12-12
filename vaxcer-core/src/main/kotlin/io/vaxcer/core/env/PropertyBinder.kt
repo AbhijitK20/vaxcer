@@ -10,21 +10,21 @@ import kotlin.reflect.jvm.isAccessible
 /** Converts a property tree to Kotlin types. Errors include the full property path. */
 internal class PropertyBinder(private val environment: Environment) {
 
-    /** Returns null if the node is absent. */
+    /** Returns null for an absent node or an empty non-string scalar lookup. */
     fun bindOrNull(path: String, node: PropertyNode?, type: KType): Any? {
         if (node == null || node.isEmpty) return null
-        return bind(path, node, type)
+        return bind(path, node, type, emptyAsNull = true)
     }
 
     fun bindObject(path: String, node: PropertyNode?, type: KClass<*>): Any = constructObject(path, node, type)
 
-    private fun bind(path: String, node: PropertyNode, type: KType): Any? {
+    private fun bind(path: String, node: PropertyNode, type: KType, emptyAsNull: Boolean = type.isMarkedNullable): Any? {
         val classifier = type.classifier as? KClass<*>
             ?: throw ConfigurationException("Property '$path': cannot bind a type variable")
 
         StringConverters.converterFor(classifier)?.let { converter ->
             val text = scalar(path, node) ?: return null
-            if (text.isEmpty() && classifier != String::class) return null
+            if (emptyAsNull && text.isEmpty() && classifier != String::class) return null
             return convert(path, text, classifier, converter)
         }
 

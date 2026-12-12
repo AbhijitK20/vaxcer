@@ -1,6 +1,5 @@
 package io.vaxcer.data
 
-import kotlinx.coroutines.flow.Flow
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.memberProperties
@@ -9,40 +8,22 @@ import kotlin.reflect.jvm.isAccessible
 
 /** Single-table operations on the supplied client's connection and transaction. */
 public class EntityTable<T : Any, ID : Any> @JvmOverloads @PublishedApi internal constructor(
-    internal val client: DatabaseClient,
+    client: DatabaseClient,
     type: KClass<T>,
     private val idType: KClass<ID>,
     name: String,
     private val id: KProperty1<T, ID?>,
     columns: Map<out KProperty1<T, *>, String>,
     json: JsonColumns<T> = JsonColumns(),
-) {
-    internal val mapping = TableMapping(client.dialect, name, type, id, columns, json.codecs)
-    /** Maps a custom SQL projection with constructor property names and this table's JSON codecs. */
-    public val rowMapper: RowMapper<T> = if (json.codecs.isEmpty()) RowMappers.forType(type)
-        else RowMappers.create(type, json.codecs.mapKeys { it.key.name })
-
+) : MappedTable<T>(client, type, name, listOf(id), columns, json) {
     public suspend fun findById(id: ID): T? =
         client.sql(mapping.selectById).bindColumn("id", id, idType).map(rowMapper).oneOrNull()
-
-    /** Streams all rows in database order. Use an explicit ORDER BY when order matters. */
-    public fun findAll(): Flow<T> = client.sql(mapping.selectAll).map(rowMapper).flow()
-
-    public fun <V> findBy(property: KProperty1<T, V>, value: V): Flow<T> = find { where(property, value) }
 
     public suspend fun count(filter: TableWhere<T>.() -> Unit = {}): Long {
         val where = TableWhere(mapping, client.database).apply(filter)
         val query = client.sql("SELECT COUNT(*) FROM ${mapping.tableSql}" + where.whereSql())
         where.bindConditions(query::bindColumn)
         return query.mapTo<Long>().one()
-    }
-
-    /** Streams rows that match all conditions in [configure]. */
-    public fun find(configure: TableSelect<T>.() -> Unit): Flow<T> {
-        val selection = TableSelect(mapping, client.database).apply(configure)
-        val query = client.sql(selection.sql())
-        selection.bind(query::bindColumn)
-        return query.map(rowMapper).flow()
     }
 
     /** Inserts one row. A null ID requests a database-generated key. Returns the key in either case. */
@@ -82,10 +63,19 @@ internal class TableMapping<T : Any>(
     val dialect: Dialect,
     table: String,
     type: KClass<T>,
-    id: KProperty1<T, *>,
+    primaryKey: List<KProperty1<T, *>>,
     overrides: Map<out KProperty1<T, *>, String>,
     json: Map<KProperty1<T, *>, JsonColumns.Codec> = emptyMap(),
 ) {
+    constructor(
+        dialect: Dialect,
+        table: String,
+        type: KClass<T>,
+        id: KProperty1<T, *>,
+        overrides: Map<out KProperty1<T, *>, String>,
+        json: Map<KProperty1<T, *>, JsonColumns.Codec> = emptyMap(),
+    ) : this(dialect, table, type, listOf(id), overrides, json)
+
     internal class Column<T>(
         val property: KProperty1<T, *>,
         val type: KClass<*>,
@@ -111,7 +101,9 @@ internal class TableMapping<T : Any>(
         }
     }
 
-    val idColumn: String
+    val keys: List<Column<T>>
+    val idColumn: String get() = keys.single().sql
+    val projection: String
     val selectAll: String
     val selectById: String
     val insertGenerated: String
@@ -127,6 +119,8 @@ internal class TableMapping<T : Any>(
         tableSql = table.split('.').joinToString(".") { quote(it, dialect) }
         val properties = type.memberProperties.associateBy { it.name }
         val columnNames = overrides.entries.associate { it.key.name to it.value }
+        require(primaryKey.isNotEmpty() && primaryKey.distinct().size == primaryKey.size) { "Specify distinct primary key properties" }
+        val id = primaryKey.singleOrNull()
         val columns = requireNotNull(type.primaryConstructor).parameters.mapIndexed { index, parameter ->
             val property = properties.getValue(requireNotNull(parameter.name))
             property.isAccessible = true
@@ -144,15 +138,13 @@ internal class TableMapping<T : Any>(
         require(columns.distinctBy { Row.canonical(it.property.name) }.size == columns.size) {
             "Ambiguous result column names in ${type.simpleName}"
         }
-        idColumn = requireNotNull(columns.find { it.property == id }) {
-            "The ID must be a constructor property of ${type.simpleName}"
-        }.sql
         byProperty = columns.associateBy { it.property }
         require(json.keys.all { it in byProperty }) { "JSON codecs must refer to mapped constructor properties" }
-        require(byProperty.getValue(id).storageType != SqlJson::class) { "A JSON property cannot be the table ID" }
-        values = columns.filter { it.property != id }
-        val projection = columns.joinToString { "${it.sql} AS ${quote(it.property.name, dialect)}" }
-        val where = "WHERE $idColumn = :id"
+        keys = primaryKey.map(::column)
+        require(keys.none { it.storageType == SqlJson::class }) { "A JSON property cannot be a primary key" }
+        values = columns.filterNot { it in keys }
+        projection = columns.joinToString { "${it.sql} AS ${quote(it.property.name, dialect)}" }
+        val where = keys.joinToString(" AND ", "WHERE ") { "${it.sql} = :${it.parameter}" }
         selectAll = "SELECT $projection FROM $tableSql"
         selectById = "$selectAll $where"
         deleteById = "DELETE FROM $tableSql $where"
@@ -160,17 +152,16 @@ internal class TableMapping<T : Any>(
             val assignments = values.joinToString { "${it.sql} = :${it.parameter}" }
             "UPDATE $tableSql SET $assignments $where"
         }
-        fun insert(fields: List<Column<T>>): String {
-            val names = fields.joinToString { it.sql }
-            val parameters = fields.joinToString { ":${it.parameter}" }
-            return "INSERT INTO $tableSql ($names) VALUES ($parameters)"
-        }
-        insertAssigned = insert(columns)
-        insertGenerated = when {
-            values.isNotEmpty() -> insert(values)
-            dialect == Dialect.POSTGRESQL -> "INSERT INTO $tableSql DEFAULT VALUES"
-            else -> "INSERT INTO $tableSql () VALUES ()"
-        }
+        insertAssigned = insertSql(columns)
+        insertGenerated = insertSql(values)
+    }
+
+    fun insertSql(fields: Collection<Column<T>>): String {
+        if (fields.isEmpty()) return if (dialect == Dialect.POSTGRESQL) "INSERT INTO $tableSql DEFAULT VALUES"
+            else "INSERT INTO $tableSql () VALUES ()"
+        val names = fields.joinToString { it.sql }
+        val parameters = fields.joinToString { ":${it.parameter}" }
+        return "INSERT INTO $tableSql ($names) VALUES ($parameters)"
     }
 
     fun forEachValue(entity: T, bind: (String, Any?, KClass<*>) -> Unit) {

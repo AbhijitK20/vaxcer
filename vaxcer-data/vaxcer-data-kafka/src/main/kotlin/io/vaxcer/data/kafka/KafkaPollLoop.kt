@@ -15,6 +15,7 @@ import org.apache.kafka.clients.consumer.ConsumerRebalanceListener
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.OffsetAndMetadata
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.Uuid
 import org.slf4j.LoggerFactory
 import java.time.Duration as PollDuration
 import kotlin.coroutines.CoroutineContext
@@ -33,6 +34,7 @@ internal class KafkaPollLoop(
     private val lag: KafkaLag? = null,
     private val retryBackoff: Duration = 1.seconds,
     private val clock: TimeSource = TimeSource.Monotonic,
+    private val topicId: suspend () -> Uuid = { error("No Kafka topic ID lookup configured") },
 ) : ConsumerRebalanceListener {
     private val checkpointSubscription = subscription as? KafkaCheckpointSubscription
     private val retryAt = mutableMapOf<TopicPartition, TimeMark>()
@@ -110,13 +112,13 @@ internal class KafkaPollLoop(
         val external = checkpointSubscription ?: return
         // Check the broker's offset range after the previous owner's last database commit.
         val checkpoints = runBlocking(lifetime) {
-            partitions.associateWith { external.nextOffset(it) }
+            external.nextOffsets(partitions, topicId)
         }
         val beginnings = consumer.beginningOffsets(partitions)
         val ends = consumer.endOffsets(partitions)
-        val positions = checkpoints.mapValues { (partition, checkpoint) ->
+        val positions = partitions.associateWith { partition ->
             val first = beginnings.getValue(partition)
-            val offset = checkpoint ?: first
+            val offset = checkpoints.getValue(partition) ?: first
             if (offset !in first..ends.getValue(partition)) {
                 throw InvalidKafkaCheckpointException("Kafka checkpoint is outside the retained offset range: ${subscription.group} $partition ($offset)")
             }

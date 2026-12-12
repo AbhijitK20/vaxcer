@@ -1,10 +1,46 @@
 ---
-description: Connection timeouts, HTTPS, HTTP/2, response compression, reverse proxies, access logs, and graceful shutdown
+description: Netty transport selection, connection timeouts, HTTPS, HTTP/2, response compression, reverse proxies, access logs, and graceful shutdown
 ---
 
 # Running the server
 
 Server settings go under `[vaxcer.server]` in `application.toml`. The [configuration reference](../reference/configuration#server) lists every key and default.
+
+## Select a Netty transport {#transport}
+
+On the JVM, `vaxcer.server.transport` defaults to `auto`. It selects epoll on Linux or kqueue on macOS when available and otherwise uses NIO. `vaxcer` includes native libraries for x86_64 and aarch64 on both platforms. In a native image, `auto` selects NIO.
+
+To use io_uring on Linux, set `vaxcer.server.transport = "io_uring"` and add the native library for the CPU you deploy to. This Gradle example targets x86_64. Use `linux-aarch_64` for ARM64. Gradle gets the Netty version from the runtime dependencies of `vaxcer`.
+
+```kotlin
+dependencies {
+    runtimeOnly("io.netty:netty-transport-native-io_uring::linux-x86_64")
+}
+```
+
+If an explicitly selected transport is unavailable, the server fails to start. The error gives the reason and lists the required dependency.
+
+On JDK 25, loading Netty's native libraries can produce a `System::load` warning. For a classpath application, add `--enable-native-access=ALL-UNNAMED` to the JVM options to permit native access for the entire classpath. [JDK native access settings](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
+
+For an NIO-only app, set the transport in `application.toml`.
+
+```toml
+[vaxcer.server]
+transport = "nio"
+```
+
+To omit the epoll and kqueue binaries from the distribution, exclude their modules from the Gradle dependency.
+
+```kotlin
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
+        exclude(group = "io.netty", module = "netty-transport-native-epoll")
+        exclude(group = "io.netty", module = "netty-transport-native-kqueue")
+    }
+}
+```
+
+The `vaxcer` module contains the Netty server. Create a server with `runVaxcer` or `vaxcer { }`. `io.vaxcer.netty.NettyHttpServer` is internal. An app that instantiated it directly should replace its `vaxcer-transport-netty` dependency with `vaxcer` and use the `vaxcer { }` builder.
 
 ## Timeouts
 
@@ -13,7 +49,7 @@ On HTTP/1.1, the server limits idle time and the time it takes to read a request
 | Key | Default | Behavior |
 |---|---|---|
 | `idle-timeout` | `60s` | Closes a connection that has no request in progress and no traffic. A running handler or response stream keeps the connection open. |
-| `request-read-timeout` | `30s` | On HTTP/1.1, the headers and any buffered body must arrive within this time after the first byte. This timer does not apply to HTTP/2 streams. |
+| `request-read-timeout`{#request-read-timeout} | `30s` | Limits the time to read HTTP/1.1 request headers and any buffered body. The timer normally starts with the first byte of the request. It does not apply to HTTP/2 streams. |
 | `request-timeout` | `0s` (off) | Cancels a handler that does not produce a response within this time and returns 503. |
 | `body-read-timeout` | `30s` | If no body data arrives for this long, the streaming body reader throws an exception with status 408. The server closes the HTTP/1.1 connection or the affected HTTP/2 stream. |
 
@@ -25,9 +61,10 @@ body-read-timeout = "30s"
 request-timeout = "10s"
 ```
 
-Set a value to `0s` to turn that limit off. The timeouts do not cover these cases:
+Set a value to `0s` to turn that limit off.
 
 - A streaming route stops the `request-read-timeout` timer when its headers arrive and applies `body-read-timeout` to the body. That timer counts only time without data. Time in which the server pauses socket reads because the handler reads slowly does not count.
+- When one HTTP/1.1 read contains the end of a request and only part of the next request's headers, the next `request-read-timeout` starts when more bytes arrive. Until then, `idle-timeout` can close an idle connection. If the same read contains all the next request's headers, the read timer already covers its buffered body.
 - `request-timeout` starts when the filter chain runs and ends when it returns an `HttpResponse`. It does not include the time to send a response stream.
 - `request-timeout` cancels the coroutine. A blocking call in a `@Blocking` handler does not respond to cancellation, so the 503 goes out after the call returns.
 

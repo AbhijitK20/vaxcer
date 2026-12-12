@@ -29,7 +29,8 @@ precompressed = true
 - A request for a directory path, such as `/` or `/docs/`, serves the `index.html` in that directory.
 - The file extension sets `Content-Type`. An unknown extension gets `application/octet-stream`.
 - The server sends `Last-Modified` when the source provides a modification time. When both size and modification time are known, it uses them to generate an `ETag`.
-- A request whose `If-None-Match` matches the `ETag` gets 304. When `If-None-Match` is present, the server ignores `If-Modified-Since`. Without it, the server returns 304 when the modification time is at or before `If-Modified-Since`.
+- The server checks the tags in all `If-None-Match` header lines. If any tag matches the file’s `ETag`, it returns 304. With `If-None-Match: *`, an existing file gets a 304 response even if it has no `ETag`.
+- The server checks `If-Modified-Since` only when `If-None-Match` is absent. It returns 304 if the file was last modified at or before the specified time.
 - The server streams files larger than 1 MiB (1,048,576 bytes) and files of unknown size.
 
 ## Range requests

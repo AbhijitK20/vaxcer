@@ -1,7 +1,7 @@
 package io.vaxcer.web.http
 
 public enum class HttpMethod {
-    GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, TRACE, CONNECT;
+    GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, TRACE, CONNECT, QUERY;
 
     public companion object {
         private val byName = entries.associateBy { it.name }

@@ -1,0 +1,185 @@
+package io.vaxcer.cache
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
+
+class LocalCacheTest {
+    private val clock = TestTimeSource()
+    private val cache = LocalCache<String, Int>(2, 5.seconds, clock)
+
+    @Test
+    fun `the cache view shares active lookups and invalidation with its local cache`() = runTest {
+        val view = cache.asCache()
+        val release = CompletableDeferred<Int>()
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { release.await() } }
+        val second = async(start = UNDISPATCHED) { view.getOrLoad("item") { error("Unexpected load") } }
+        release.complete(7)
+        assertEquals(7, first.await())
+        assertEquals(7, second.await())
+        assertEquals(7, view.get("item"))
+        assertTrue(view.invalidate("item"))
+        assertNull(cache.get("item"))
+    }
+
+    @Test
+    fun `expiry starts when the value is stored and hits do not extend it`() = runTest {
+        assertNull(cache.get("item"))
+        val loaded = cache.getOrLoad("item") {
+            clock += 10.seconds
+            1
+        }
+        assertEquals(1, loaded)
+        clock += 4.seconds
+        assertEquals(1, cache.getOrLoad("item") { error("Unexpected load") })
+        clock += 1.seconds
+        assertNull(cache.get("item"))
+        assertEquals(2, cache.getOrLoad("item") { 2 })
+    }
+
+    @Test
+    fun `inserting at capacity evicts the oldest write even after a hit`() = runTest {
+        cache.getOrLoad("first") { 1 }
+        cache.getOrLoad("second") { 2 }
+        assertEquals(1, cache.get("first"))
+        cache.getOrLoad("third") { 3 }
+        assertNull(cache.get("first"))
+        assertEquals(2, cache.get("second"))
+        assertEquals(3, cache.get("third"))
+    }
+
+    @Test
+    fun `invalidation reports whether a live value was removed`() = runTest {
+        cache.getOrLoad("first") { 1 }
+        cache.getOrLoad("second") { 2 }
+        assertTrue(cache.invalidate("first"))
+        assertNull(cache.get("first"))
+        assertFalse(cache.invalidate("first"))
+        clock += 5.seconds
+        assertFalse(cache.invalidate("second"))
+    }
+
+    @Test
+    fun `a failed load reaches all callers and the next caller can retry`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val first = async(start = UNDISPATCHED) {
+            assertFailsWith<IllegalStateException> {
+                cache.getOrLoad("item") {
+                    release.await()
+                    error("Load failed")
+                }
+            }
+        }
+        val second = async(start = UNDISPATCHED) {
+            assertFailsWith<IllegalStateException> { cache.getOrLoad("item") { error("Unexpected load") } }
+        }
+        release.complete(Unit)
+        assertEquals("Load failed", first.await().message)
+        assertEquals("Load failed", second.await().message)
+        assertNull(cache.get("item"))
+        assertEquals(2, cache.getOrLoad("item") { 2 })
+    }
+
+    @Test
+    fun `same key misses share one load and other keys can load independently`() = runTest {
+        val release = CompletableDeferred<Int>()
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { release.await() } }
+        val second = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        assertEquals(3, cache.getOrLoad("other") { 3 })
+        release.complete(2)
+        assertEquals(2, first.await())
+        assertEquals(2, second.await())
+        assertEquals(2, cache.get("item"))
+    }
+
+    @Test
+    fun `invalidation lets new callers load immediately and preserves their value when an old load ends`() = runTest {
+        val release = CompletableDeferred<Int>()
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { release.await() } }
+        val second = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        assertFalse(cache.invalidate("item"))
+        assertEquals(2, cache.getOrLoad("item") { 2 })
+        release.complete(1)
+        assertEquals(1, first.await())
+        assertEquals(1, second.await())
+        assertEquals(2, cache.get("item"))
+    }
+
+    @Test
+    fun `an invalidated load cannot publish a value or detach a newer load`() = runTest {
+        val oldValue = CompletableDeferred<Int>()
+        val newValue = CompletableDeferred<Int>()
+        val old = async(start = UNDISPATCHED) { cache.getOrLoad("item") { oldValue.await() } }
+        cache.invalidate("item")
+        val fresh = async(start = UNDISPATCHED) { cache.getOrLoad("item") { newValue.await() } }
+        oldValue.complete(1)
+        assertEquals(1, old.await())
+        assertNull(cache.get("item"))
+        val waiter = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        newValue.complete(2)
+        assertEquals(2, fresh.await())
+        assertEquals(2, waiter.await())
+    }
+
+    @Test
+    fun `an invalidated load that fails leaves the newer load running`() = runTest {
+        val oldValue = CompletableDeferred<Int>()
+        val newValue = CompletableDeferred<Int>()
+        val old = async(start = UNDISPATCHED) {
+            assertFailsWith<IllegalStateException> { cache.getOrLoad("item") { oldValue.await() } }
+        }
+        cache.invalidate("item")
+        val fresh = async(start = UNDISPATCHED) { cache.getOrLoad("item") { newValue.await() } }
+        oldValue.completeExceptionally(IllegalStateException("Load failed"))
+        assertEquals("Load failed", old.await().message)
+        val waiter = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        newValue.complete(2)
+        assertEquals(2, fresh.await())
+        assertEquals(2, waiter.await())
+        assertEquals(2, cache.get("item"))
+    }
+
+    @Test
+    fun `cancelling a waiting caller leaves the shared load running`() = runTest {
+        val release = CompletableDeferred<Int>()
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { release.await() } }
+        val cancelled = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        val remaining = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        cancelled.cancelAndJoin()
+        release.complete(1)
+        assertEquals(1, first.await())
+        assertEquals(1, remaining.await())
+        assertEquals(1, cache.get("item"))
+    }
+
+    @Test
+    fun `cancelling the loading caller cancels the shared result and allows retry`() = runTest {
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val waiter = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        first.cancelAndJoin()
+        assertFailsWith<CancellationException> { waiter.await() }
+        assertNull(cache.get("item"))
+        assertEquals(2, cache.getOrLoad("item") { 2 })
+    }
+
+    @Test
+    fun `capacity and duration must be positive and duration must be finite`() {
+        assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(0, 1.seconds) }
+        assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(1, Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(1, (-1).seconds) }
+        assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(1, Duration.INFINITE) }
+    }
+}

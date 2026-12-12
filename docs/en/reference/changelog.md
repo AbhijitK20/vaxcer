@@ -1,0 +1,17 @@
+---
+description: Changes by vaxcer version, including dependency coordinates, Java requirements, and configuration keys to update
+---
+
+# Changelog
+
+If you are upgrading, read the entries for versions newer than the one you use. The latest release on Maven Central is `1.3.0`. [Published versions](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions)
+
+| Version | Main changes |
+|---|---|
+| [Unreleased · 1.4.0-SNAPSHOT](./releases/unreleased){#unreleased} | OpenAPI 3.2, Flyway migrations, and HTTP parameter validation |
+| [1.3.0](./releases/v1-3-0){#v1-3-0} | Java 25 is required. Configuration keys and module names changed. |
+| [1.2.1](./releases/v1-2-1){#v1-2-1} | The Maven group changed to `io.github.vaxcer`. Java 21 is still supported. |
+| [1.2.0](./releases/v1-2-0){#v1-2-0} | Configuration files changed from YAML to TOML. This release added Kafka, JWT, and Prometheus modules. |
+| [1.1.0](./releases/v1-1-0){#v1-1-0} | The DI factory annotation changed from `@Bean` to `@Vaxel`. |
+| [1.0.1](./releases/v1-0-1){#v1-0-1} | Fixes for component scanning on Java 21 and database transaction sharing. |
+| [1.0.0](./releases/v1-0-0){#v1-0-0} | First release with the coroutine HTTP server, R2DBC, Redis, and KSP. |

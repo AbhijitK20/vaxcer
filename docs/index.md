@@ -19,7 +19,7 @@ vaxcer는 Kotlin과 Netty로 HTTP 서버를 만드는 웹 프레임워크입니�
 <header>HelloController.kt</header>
 
 ```kotlin
-@RestController
+@Controller
 class HelloController {
     @GetMapping("/hello/{name}")
     suspend fun hello(
@@ -49,9 +49,9 @@ class HelloController {
 
 ## 데이터와 메시징
 
-[SQL 데이터 접근](/guide/data/), [Redis 연산](/guide/redis), [Kafka 발행·구독](/guide/messaging)에 필요한 모듈을 선택하세요.
+앱에 필요한 [데이터 모듈을 선택하세요](/guide/data/).
 
-[Kafka에서 SQL 조회 모델 만들기](/guide/kafka-projection)
+[관계형 데이터베이스 (RDB)](/guide/data/rdb/) · [Redis](/guide/redis) · [Kafka](/guide/data/kafka/)
 
 </div>
 <div>
@@ -65,6 +65,6 @@ class HelloController {
 </div>
 </div>
 
-이 문서는 항상 `main` 브랜치를 기준으로 합니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다.
+이 문서는 항상 `main` 브랜치를 기준으로 합니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다. 업그레이드하기 전에 [버전별 변경 사항](/reference/changelog)을 확인하세요.
 
 AI 도구에서 읽을 수 있는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt)도 제공합니다.

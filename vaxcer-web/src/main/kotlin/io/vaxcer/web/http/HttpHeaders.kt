@@ -67,3 +67,14 @@ public class HttpHeaders private constructor(
             HttpHeaders().apply { pairs.forEach { (k, v) -> add(k, v) } }
     }
 }
+
+/** Adds a field to Vary unless an existing line already covers it. */
+internal fun HttpHeaders.varyBy(name: String) {
+    val covered = getAll(HttpHeader.VARY).any { line ->
+        line.split(',').any { token ->
+            val field = token.trim()
+            field == "*" || field.equals(name, ignoreCase = true)
+        }
+    }
+    if (!covered) add(HttpHeader.VARY, name)
+}

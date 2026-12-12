@@ -1,5 +1,6 @@
 package io.vaxcer.web.client
 
+import io.vaxcer.web.http.HttpMethod
 import java.io.IOException
 import java.net.http.HttpClient
 import java.net.http.HttpHeaders
@@ -20,14 +21,19 @@ class LimitedBodyTest {
         override fun cancel() { cancelled = true }
     }
 
-    private fun subscriber(limit: Long, contentLength: Long? = null): Pair<HttpResponse.BodySubscriber<ByteArray>, Subscription> {
+    private fun subscriber(
+        limit: Long,
+        contentLength: Long? = null,
+        method: HttpMethod = HttpMethod.GET,
+        status: Int = 200,
+    ): Pair<HttpResponse.BodySubscriber<ByteArray>, Subscription> {
         val headers = HttpHeaders.of(contentLength?.let { mapOf("Content-Length" to listOf(it.toString())) } ?: emptyMap()) { _, _ -> true }
         val info = object : HttpResponse.ResponseInfo {
-            override fun statusCode() = 200
+            override fun statusCode() = status
             override fun headers() = headers
             override fun version() = HttpClient.Version.HTTP_1_1
         }
-        val subscriber = limitedBody(limit).apply(info)
+        val subscriber = limitedBody(limit, method).apply(info)
         return subscriber to Subscription().also(subscriber::onSubscribe)
     }
 
@@ -58,5 +64,14 @@ class LimitedBodyTest {
         val (subscriber, subscription) = subscriber(limit = 4, contentLength = 5)
         assertTrue(subscription.cancelled)
         assertIs<IOException>(failure(subscriber))
+    }
+
+    @Test
+    fun `HEAD and 304 responses accept a representation larger than the buffer limit`() {
+        for ((method, status) in listOf(HttpMethod.HEAD to 200, HttpMethod.GET to 304)) {
+            val (subscriber, _) = subscriber(limit = 4, contentLength = 5, method = method, status = status)
+            subscriber.onComplete()
+            assertContentEquals(byteArrayOf(), subscriber.body.toCompletableFuture().get())
+        }
     }
 }

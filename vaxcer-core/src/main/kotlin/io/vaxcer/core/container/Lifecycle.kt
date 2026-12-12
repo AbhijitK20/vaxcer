@@ -21,9 +21,11 @@ internal object Lifecycle {
         val destroy = ArrayList<() -> Unit>()
         functions.filter { it.hasAnnotation<PreDestroy>() }.forEach { function ->
             validate(definition, function, "@PreDestroy")
-            destroy += { invokeNoArg(definition, function, instance, "@PreDestroy") }
+            if (instance !is AutoCloseable || function.name != "close") {
+                destroy += { invokeNoArg(definition, function, instance, "@PreDestroy") }
+            }
         }
-        if (instance is AutoCloseable && destroy.isEmpty()) destroy += { instance.close() }
+        if (instance is AutoCloseable) destroy += instance::close
         return destroy
     }
 

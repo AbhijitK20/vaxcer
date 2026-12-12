@@ -3,7 +3,8 @@ package io.vaxcer.netty
 import io.netty.buffer.ByteBuf
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInboundHandlerAdapter
-import io.netty.handler.codec.http.FullHttpRequest
+import io.netty.handler.codec.http.HttpRequest
+import io.netty.handler.codec.http.LastHttpContent
 import io.netty.handler.codec.http2.Http2FrameCodec
 import io.netty.handler.timeout.IdleStateEvent
 import org.slf4j.LoggerFactory
@@ -15,18 +16,17 @@ import java.util.concurrent.TimeUnit
  *
  * [start] runs before the TLS and HTTP decoders. It arms the timer when bytes arrive and no request is in progress,
  * so the limit also covers a slow TLS handshake and slowly sent headers.
- * [end] runs after the aggregator. It disarms the timer when a buffered request is complete
+ * [end] runs before the aggregator. It disarms the timer when a buffered request is complete
  * or when the headers of a streaming request arrive.
  * Each connection has its own instance. Only the connection's event loop uses it.
  */
 internal class RequestReadTimer(private val timeoutNanos: Long) {
     private var task: ScheduledFuture<*>? = null
+    private var streaming = false
 
     val start: ChannelInboundHandlerAdapter = object : ChannelInboundHandlerAdapter() {
         override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
-            if (task == null && msg is ByteBuf && msg.isReadable) {
-                task = ctx.executor().schedule({ expire(ctx) }, timeoutNanos, TimeUnit.NANOSECONDS)
-            }
+            if (!streaming && msg is ByteBuf && msg.isReadable) arm(ctx)
             ctx.fireChannelRead(msg)
         }
 
@@ -40,9 +40,25 @@ internal class RequestReadTimer(private val timeoutNanos: Long) {
 
     val end: ChannelInboundHandlerAdapter = object : ChannelInboundHandlerAdapter() {
         override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
-            if (msg is FullHttpRequest || msg is StreamingRequest) cancel()
+            when (msg) {
+                is StreamingRequest -> {
+                    streaming = true
+                    cancel()
+                }
+                is LastHttpContent -> cancel()
+                // Headers can follow the previous request in the same socket read.
+                is HttpRequest -> arm(ctx)
+            }
             ctx.fireChannelRead(msg)
         }
+    }
+
+    fun streamingBodyComplete() {
+        streaming = false
+    }
+
+    private fun arm(ctx: ChannelHandlerContext) {
+        if (task == null) task = ctx.executor().schedule({ expire(ctx) }, timeoutNanos, TimeUnit.NANOSECONDS)
     }
 
     private fun expire(ctx: ChannelHandlerContext) {

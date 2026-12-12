@@ -34,7 +34,7 @@ class SignupService(private val users: UserClient)
 
 - 인터페이스의 요청 메서드는 모두 `suspend`로 선언하세요. 선언이 잘못되면 애플리케이션 시작 시 오류가 발생합니다.
 - 함수마다 매핑 어노테이션을 하나만 붙이세요. `@RequestMapping`에는 `methods = [HttpMethod.GET]`처럼 HTTP 메서드 하나를 지정하세요.
-- 헤더 이름은 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 enum으로도 지정할 수 있습니다.
+- `@RequestHeader`에서 이름을 생략하면 파라미터 `xRevision`은 `x-revision` 헤더로 전송됩니다. 하이픈 없는 이름이 필요하면 `@RequestHeader("xRevision")`을 쓰세요. 표준 헤더는 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 지정할 수 있습니다.
 - `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
 
 응답 본문이 크기 제한 안에 있으면 반환 타입에 따라 다음과 같이 처리합니다.
@@ -73,6 +73,25 @@ class PaymentGateway(webClient: WebClient) {
 - 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
 - `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
 
+## NDJSON 응답을 스트림으로 읽기 {#ndjson}
+
+서버가 응답 한 줄에 JSON 값 하나를 보내면 `retrieveNdjson<T>()`로 한 줄씩 읽으세요. 다음 함수는 [주문 내보내기 API](./streaming)에서 주문을 최대 10개 읽습니다.
+
+```kotlin
+import io.vaxcer.web.client.WebClient
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+suspend fun firstOrders(client: WebClient): List<Order> =
+    client.get("/orders/export").retrieveNdjson<Order>().take(10).toList()
+```
+
+클라이언트는 `Flow`를 수집할 때마다 새 요청을 보냅니다. 요청에 `Accept` 헤더가 없으면 `Accept: application/x-ndjson`을 붙입니다. 위 예제에서는 주문 10개를 받으면 `take(10)`이 HTTP 본문 구독을 취소합니다. 수집을 직접 취소한 경우에도 구독은 끝납니다.
+
+클라이언트는 LF와 CRLF로 줄을 구분하고 빈 줄은 건너뜁니다. 마지막 줄은 줄바꿈 없이 끝나도 읽습니다. 2xx 응답에서 `max-response-size`는 줄바꿈을 제외한 한 줄의 바이트 수를 제한합니다. 그 밖의 상태 코드에서는 오류 본문 전체에 같은 한도를 적용합니다.
+
+요청 인터셉터도 수집할 때마다 실행됩니다. 2xx 응답에서는 헤더를 받는 즉시 상태 코드와 헤더를 확인할 수 있습니다. `response.isStreaming`이 `true`일 때 인터셉터에서 `response.body`를 읽으면 `IllegalStateException`이 발생합니다. 본문은 `Flow`에서 읽으세요.
+
 ## 인터셉터
 
 모든 호출에 헤더를 붙이거나 호출 시간을 재려면 `ClientInterceptor`를 Vaxel로 등록하세요. 기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시에 적용됩니다. 여러 개면 `@Order` 순서대로 실행하며, 먼저 실행하는 인터셉터가 바깥쪽에서 감쌉니다.
@@ -104,9 +123,9 @@ max-response-size = "10MB"
 
 `@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 별도의 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요.
 
-`max-response-size`는 응답 하나당 허용하는 크기입니다. 기본값은 `10MB`(10,485,760바이트)입니다. 코드에서 설정할 때는 `WebClientOptions.maxResponseSize`에 바이트 단위의 양수를 지정하세요.
+응답 본문을 버퍼에 담을 때 `max-response-size`의 기본 한도는 응답당 `10MB`(10,485,760바이트)입니다. 코드에서 설정하려면 `WebClientOptions.maxResponseSize`에 바이트 단위의 양수를 지정하세요.
 
-클라이언트는 먼저 `Content-Length`를 확인하고, 본문을 읽으면서 받은 바이트 수도 확인합니다. 어느 쪽이든 한도를 넘으면 `WebClientRequestException`이 발생합니다. 이 검사는 상태 코드 처리보다 먼저 실행됩니다. 그래서 404 본문이 한도를 넘으면 `retrieveOrNull()`도 예외를 던집니다. 본문이 없는 HEAD 또는 304 응답도 `Content-Length`가 한도를 넘으면 실패합니다.
+클라이언트는 `Content-Length`와 실제로 읽은 바이트 수를 확인합니다. `HEAD` 요청의 응답과 `304 Not Modified` 응답에서는 `Content-Length`가 전송할 본문 크기를 뜻하지 않으므로 실제로 읽은 바이트만 셉니다. 한도를 넘으면 상태 코드를 처리하기 전에 `WebClientRequestException`을 던집니다. 예를 들어 404 응답 본문이 한도를 넘으면 `retrieveOrNull()`도 예외를 던집니다.
 
 `read-timeout`은 요청을 보낼 때부터 적용됩니다. JDK 버전에 따라 제한 시간을 재는 구간이 다릅니다.
 

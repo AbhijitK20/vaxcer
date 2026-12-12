@@ -55,6 +55,33 @@
       "allPublicFields": true
     },
     {
+      "type": "io.vaxcer.openapi.ApiHeader",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "type": "io.vaxcer.openapi.ApiContent",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
+      "type": "io.vaxcer.openapi.ApiExample",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
       "type": "io.vaxcer.openapi.Schema",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,

@@ -1,11 +1,36 @@
+public abstract interface annotation class io/vaxcer/openapi/ApiContent : java/lang/annotation/Annotation {
+	public abstract fun examples ()[Lio/vaxcer/openapi/ApiExample;
+	public abstract fun mediaType ()Ljava/lang/String;
+	public abstract fun ref ()Ljava/lang/String;
+	public abstract fun type ()Ljava/lang/Class;
+}
+
+public abstract interface annotation class io/vaxcer/openapi/ApiExample : java/lang/annotation/Annotation {
+	public abstract fun description ()Ljava/lang/String;
+	public abstract fun name ()Ljava/lang/String;
+	public abstract fun summary ()Ljava/lang/String;
+	public abstract fun value ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/openapi/ApiHeader : java/lang/annotation/Annotation {
+	public abstract fun description ()Ljava/lang/String;
+	public abstract fun name ()Ljava/lang/String;
+	public abstract fun required ()Z
+	public abstract fun type ()Ljava/lang/Class;
+}
+
 public abstract interface annotation class io/vaxcer/openapi/ApiOperation : java/lang/annotation/Annotation {
 	public abstract fun description ()Ljava/lang/String;
+	public abstract fun requestBodyRef ()Ljava/lang/String;
 	public abstract fun summary ()Ljava/lang/String;
 	public abstract fun tags ()[Ljava/lang/String;
 }
 
 public abstract interface annotation class io/vaxcer/openapi/ApiResponse : java/lang/annotation/Annotation {
+	public abstract fun content ()[Lio/vaxcer/openapi/ApiContent;
 	public abstract fun description ()Ljava/lang/String;
+	public abstract fun headers ()[Lio/vaxcer/openapi/ApiHeader;
+	public abstract fun ref ()Ljava/lang/String;
 	public abstract fun status ()I
 	public abstract fun type ()Ljava/lang/Class;
 }
@@ -14,11 +39,30 @@ public abstract interface annotation class io/vaxcer/openapi/ApiResponse$Contain
 	public abstract fun value ()[Lio/vaxcer/openapi/ApiResponse;
 }
 
+public final class io/vaxcer/openapi/OpenApiDocument {
+	public final fun append ([Ljava/lang/String;Ljava/lang/Object;)V
+	public final fun get ([Ljava/lang/String;)Ljava/lang/Object;
+	public final fun getSpecVersion ()Ljava/lang/String;
+	public final fun merge ([Ljava/lang/String;Ljava/util/Map;)V
+	public final fun operation (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public final fun remove ([Ljava/lang/String;)V
+	public final fun replace ([Ljava/lang/String;Ljava/lang/Object;)V
+	public final fun schema (Ljava/lang/String;Ljava/util/Map;)V
+}
+
+public abstract interface class io/vaxcer/openapi/OpenApiDocumentCustomizer {
+	public abstract fun customize (Lio/vaxcer/openapi/OpenApiDocument;)V
+}
+
 public final class io/vaxcer/openapi/OpenApiGenerator {
 	public fun <init> ()V
 	public fun <init> (Lio/vaxcer/openapi/OpenApiInfo;)V
 	public synthetic fun <init> (Lio/vaxcer/openapi/OpenApiInfo;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lio/vaxcer/openapi/OpenApiInfo;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/vaxcer/openapi/OpenApiInfo;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun generate (Ljava/util/List;Ljava/util/List;Ljava/util/Set;)Ljava/util/Map;
 	public final fun generate (Ljava/util/List;Ljava/util/Set;)Ljava/util/Map;
+	public static synthetic fun generate$default (Lio/vaxcer/openapi/OpenApiGenerator;Ljava/util/List;Ljava/util/List;Ljava/util/Set;ILjava/lang/Object;)Ljava/util/Map;
 	public static synthetic fun generate$default (Lio/vaxcer/openapi/OpenApiGenerator;Ljava/util/List;Ljava/util/Set;ILjava/lang/Object;)Ljava/util/Map;
 }
 

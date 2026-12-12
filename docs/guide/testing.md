@@ -62,7 +62,7 @@ client.post("/events") {
 
 ## 폼, 파일, 쿠키
 
-`form`은 `application/x-www-form-urlencoded` 본문을, `multipart`는 `multipart/form-data` 본문을 만듭니다. `cookie`는 `Cookie` 헤더에 값을 더합니다.
+`form`은 `application/x-www-form-urlencoded` 본문을, `multipart`는 `multipart/form-data` 본문을 만듭니다. `cookie`는 `Cookie` 헤더에 값을 더합니다. [폼과 파일 업로드 처리](./forms-and-uploads)
 
 ```kotlin
 client.post("/login") { form("user" to "kim", "password" to "secret") }

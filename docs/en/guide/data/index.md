@@ -1,27 +1,41 @@
 ---
-description: Select a SQL database, Redis cache, or Kafka messaging module for a vaxcer application
+description: Choose the vaxcer modules for a relational database, Redis, or Kafka
 ---
 
-# Data {#databases}
+# Data modules {#databases}
 
-## SQL databases {#connect-to-a-database}
+`vaxcer-data` manages an R2DBC connection pool for relational databases. Set `vaxcer.data.datasource.url` to make `Database` and `DatabaseClient` available for injection.
 
-Select a database name for its connection settings. Select an API in the same row for dependencies and query examples.
+For Redis or Kafka messaging alone, add just the corresponding module. The Kafka projection and outbox modules each include both `vaxcer-data-kafka` and `vaxcer-data`.
 
-| <span id="external-orms">Database</span> | vaxcer | <span id="exposed">Exposed</span> | <span id="komapper">Komapper</span> |
-| --- | --- | --- | --- |
-| [PostgreSQL](./postgresql/) | [SQL and table mapping](./postgresql/vaxcer) | [Table DSL](./postgresql/exposed) | [KSP entity mapping](./postgresql/komapper) |
-| [MySQL / MariaDB](./mysql-mariadb/) | [SQL and table mapping](./mysql-mariadb/vaxcer) | [Table DSL](./mysql-mariadb/exposed) | [KSP entity mapping](./mysql-mariadb/komapper) |
+<!-- Show the new destination when a reader follows an old section link. -->
+<div class="data-bookmarks">
+  <a id="connect-to-a-database" href="./rdb/#connect-to-a-database" aria-label="Database connections"></a>
+  <a id="external-orms" href="./rdb/#external-orms" aria-label="ORM adapters"></a>
+  <a id="exposed" href="./rdb/#exposed" aria-label="Exposed"></a>
+  <a id="komapper" href="./rdb/#komapper" aria-label="Komapper"></a>
+  <a id="flyway" href="flyway" aria-label="Run Flyway migrations"></a>
+  <a id="vaxcer-data-api" href="../../reference/data-access" aria-label="vaxcer-data API"></a>
+  <a id="crud-with-data-classes" href="../../reference/data-access#table-mapping" aria-label="CRUD"></a>
+  <a id="map-tables-and-columns" href="../../reference/data-access#columns" aria-label="Column names"></a>
+  <a id="writes-and-return-values" href="../../reference/data-access#writes" aria-label="Write results"></a>
+  <a id="filter-and-sort-rows" href="../../reference/data-access#filtering" aria-label="Filtering and sorting"></a>
+  <a id="combine-conditions-and-aggregate-rows" href="../../reference/data-access#aggregates" aria-label="Aggregates"></a>
+  <a id="join-two-tables" href="../../reference/data-access#joins" aria-label="Joins"></a>
+  <a id="json-columns" href="../../reference/data-access#json" aria-label="JSON columns"></a>
+  <a id="query-with-sql" href="../../reference/data-access#sql" aria-label="SQL queries"></a>
+  <a id="bind-parameters" href="../../reference/data-access#bindings" aria-label="Parameter binding"></a>
+  <a id="map-results" href="../../reference/data-access#results" aria-label="Result mapping"></a>
+  <a id="modify-rows" href="../../reference/data-access#modify-rows" aria-label="Updates and generated keys"></a>
+  <a id="transactions" href="../../reference/data-access#transactions" aria-label="Transactions"></a>
+  <a id="use-an-r2dbc-connection-directly" href="../../reference/data-access#connections" aria-label="Borrowed connections"></a>
+  <a id="share-a-transaction-between-an-orm-and-vaxcer" href="../../reference/data-access#orm-transactions" aria-label="ORM transactions"></a>
+</div>
 
-## Redis and Kafka
-
-- [Redis](../redis) uses `vaxcer-data-redis` for cache and key operations.
-- [Kafka messaging](../messaging) uses `vaxcer-data-kafka` to publish and consume messages.
-- [Build a SQL read model from Kafka events](../kafka-projection) with `vaxcer-data-kafka-projection`. The module commits the model changes and the next offset in one database transaction.
-
-## vaxcer-data API
-
-- [CRUD](../../reference/data-access#table-mapping){#crud-with-data-classes} · [Column names](../../reference/data-access#columns){#map-tables-and-columns} · [Write results](../../reference/data-access#writes){#writes-and-return-values} · [Filtering and sorting](../../reference/data-access#filtering){#filter-and-sort-rows}
-- [Aggregates](../../reference/data-access#aggregates){#combine-conditions-and-aggregate-rows} · [Joins](../../reference/data-access#joins){#join-two-tables} · [JSON columns](../../reference/data-access#json){#json-columns}
-- [SQL queries](../../reference/data-access#sql){#query-with-sql} · [Parameter binding](../../reference/data-access#bindings){#bind-parameters} · [Result mapping](../../reference/data-access#results){#map-results} · [Updates and generated keys](../../reference/data-access#modify-rows){#modify-rows}
-- [Transactions](../../reference/data-access#transactions){#transactions} · [Borrowed connections](../../reference/data-access#connections){#use-an-r2dbc-connection-directly} · [ORM transactions](../../reference/data-access#orm-transactions){#share-a-transaction-between-an-orm-and-vaxcer}
+| What the application needs | Module |
+| --- | --- |
+| [Access a relational database](./rdb/) | [`vaxcer-data`](../../reference/data-access) |
+| <span id="redis-and-kafka"></span>[Read and write Redis keys](../redis) | `vaxcer-data-redis` |
+| [Publish or consume Kafka messages](./kafka/) | `vaxcer-data-kafka` |
+| [Maintain a SQL read model from Kafka events](../kafka-projection) | `vaxcer-data-kafka-projection` |
+| [Publish a Kafka event after a SQL change commits](../kafka-outbox) | `vaxcer-data-kafka-outbox` |

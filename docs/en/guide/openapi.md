@@ -1,77 +1,85 @@
 ---
-description: Generate an OpenAPI 3.1 document from registered routes, add descriptions, examples, and security schemes, and view it in Swagger UI
+description: Serve a classpath JSON contract or generate an OpenAPI 3.1 or 3.2 document from routes and view it in Swagger UI
 ---
 
 # OpenAPI documents
 
-The `vaxcer-openapi` module reads the registered routes and serves an OpenAPI 3.1 document. It works without annotations. Add annotations to describe operations and give examples.
+Add the `vaxcer-openapi` dependency and set `enabled = true`. At startup, the module generates the document from the registered routes and caches it for subsequent requests.
 
 ```kotlin
 implementation("io.github.vaxcer:vaxcer-openapi:1.4.0-SNAPSHOT")
 ```
 
+Set `spec-version` in `application.toml` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.
+
 ```toml
 [vaxcer.openapi]
 enabled = true
+spec-version = "3.2.1"
 title = "Orders API"
 version = "1.4.0"
 servers = ["https://api.example.com"]
+exclude-paths = ["/health", "/health/live", "/health/ready", "/metrics"]
 ui = true
 ```
 
-The document is at `GET /openapi.json`. With `ui = true`, Swagger UI is at `GET /swagger-ui`.
+With these settings, `GET /openapi.json` returns `"3.2.1"` in `openapi` and `"1.4.0"` in `info.version`. Swagger UI is at `GET /swagger-ui`.
+
+List each registered path pattern exactly as written in `exclude-paths`. Specify `/health` and `/health/live` separately. A match removes all HTTP methods for that path from the generated document and Swagger UI. The route still serves requests. Vaxcer automatically excludes the document path and the enabled UI path.
+
+When Vaxcer omits 3.2-only entries from a 3.1.0 document, it logs their locations in one `WARN` before the server starts listening. For example, a registered `QUERY` route still handles requests when the 3.1.0 document omits its operation. Set `spec-version` to `"3.2.0"` or `"3.2.1"` to include it.
+
+## Serve an existing JSON contract
+
+Put the JSON document in `src/main/resources/contracts/orders.json` and set its classpath location in `application.toml`.
+
+```toml
+[vaxcer.openapi]
+enabled = true
+source = "classpath:/contracts/orders.json"
+path = "/v3/api-docs"
+ui = true
+```
+
+`GET /v3/api-docs` returns the file unchanged with `Content-Type: application/json`. Swagger UI loads the same URL. Setting `source` bypasses `spec-version`, `exclude-paths`, document customizers, and version filtering. Edit the JSON file to change the published paths, API title, version, servers, or security schemes.
+
+Clients resolve relative references. For example, if a 3.2 document has no `$self`, a `"$ref": "orders-path.json"` under `paths` resolves to `/v3/orders-path.json`. If the document sets `$self`, clients use that URI as the base. Serve the referenced file where clients will look for it. [OpenAPI base URI rules](https://spec.openapis.org/oas/v3.2.1.html#establishing-the-base-uri)
+
+Vaxcer reads the file once during startup and checks that it contains a single JSON object. A missing file or invalid JSON stops startup. For a native image, include the resource in the application's reachability metadata. Omit `source` to generate the document from the registered routes.
 
 ## What the document contains
 
 | Source | Document content |
 |---|---|
-| `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, and unannotated scalar parameters | Path parameters are always required. Other parameters are required if they have no default and their type is non-nullable. |
+| `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, and unannotated scalar parameters | Path parameters are always required. Other scalar parameters are required if they have no default and their type is non-nullable. |
 | `@RequestBody` | Objects use JSON, strings use plain text, and byte arrays use binary. A `Flow<T>` of objects uses NDJSON. |
 | `@FormField` | A `multipart/form-data` schema if a field is a file, otherwise `application/x-www-form-urlencoded` |
 | Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. |
 | Data classes | `components.schemas`, with Jackson `@JsonProperty` and `@JsonIgnore`, nullability, enums, and generic type arguments |
 
-A controller function gets the `operationId` `Controller.function` and a tag with the controller name. A lambda route contributes only its path variables.
+List and set parameters in the query or headers, and collection-valued form fields, are optional by default. For example, omitting `@RequestParam tags: List<String>` gives the handler an empty list. Adding `@Size(min = 1)` in the default validation group marks this parameter as required. For a nullable query parameter such as `List<String>?` that receives `null` when omitted, `@Size` alone leaves the parameter optional.
 
-## Descriptions and examples
+Jackson's `ObjectNode` describes a JSON object with arbitrary keys. `ArrayNode` describes an array. Scalar nodes use their Jackson JSON representation. For example, a `BinaryNode` is a Base64 string. `JsonNode` accepts objects, arrays, and scalar values.
 
-Use annotations from `io.vaxcer.openapi` to document a controller. This example assumes the application provides an `OrderService` with `get(id)` and `save(order)` methods.
+For a DTO that accepts a value through a `@JsonSetter` method or field, the schema uses the Jackson input name. A property used only for input has `writeOnly: true`. For example, the `avatarUrl` property in `AvatarPatch` accepts both omission and an explicit `null`. [PATCH request example](./json#patch-fields)
 
-```kotlin
-@Schema(description = "An order")
-data class Order(
-    @param:Schema(description = "Order number", example = "A-1001") val id: String,
-    @param:Schema(example = "3") val quantity: Int,
-)
+The generator reads default-group Jakarta Validation constraints on DTO properties and handler parameters. It maps numeric bounds and signs, `@Size` for strings, arrays, or maps, and simple portable `@Pattern` expressions without flags. For sealed types with Jackson name-based type IDs stored in a property, it generates `oneOf` and `discriminator` when it can resolve the subtype names. Use a document customizer for other validation groups, serialization rules, or schema keywords.
 
-data class Problem(val message: String)
+In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
 
-@RestController
-@RequestMapping("/orders")
-class OrderController(private val orders: OrderService) {
-    @GetMapping("/{id}")
-    @ApiOperation(summary = "Get an order", description = "Returns cancelled orders too.", tags = ["orders"])
-    @ApiResponse(status = 404, description = "No such order", type = Problem::class)
-    fun get(@PathVariable @Schema(description = "Order number", example = "A-1001") id: String): Order = orders.get(id)
+The generator infers response formats from the element type of a `Flow<T>`. For an ordinary stream it lists the default format, SSE, and NDJSON. For `Flow<ServerSentEvent<T>>` it lists only SSE. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
 
-    @Deprecated("Use PUT /orders/{id}")
-    @PostMapping("/{id}")
-    fun update(@PathVariable id: String, @RequestBody order: Order): Order = orders.save(order.copy(id = id))
-}
-```
+A controller function gets the `operationId` `Controller.function` and a tag with the controller name. A lambda route contributes only its path variables automatically.
 
-| Annotation | Target | Document content |
-|---|---|---|
-| `@ApiOperation` | Controller function | `summary` and `description`. `tags` replace the default tag, the controller name. |
-| `@ApiResponse` | Controller function | One response. Repeat it for each status. `type` is the JSON body type, and the default `Unit::class` means no body. A response for the function's own status replaces the one built from the return type. |
-| `@Schema` | Class, property, field, constructor parameter, handler parameter | A class contributes its `description`. Property examples appear in `examples`. Path, query, header, and cookie parameter examples appear in `example`. |
-| `@Deprecated` | Controller function | `deprecated: true` |
+## Customize the generated document
 
-Write `example` as a string. If the schema type is integer, number, or boolean, the value is converted to that type. If it cannot be converted, it stays a string. For a primary constructor property, use `@param:Schema`, `@property:Schema`, or `@field:Schema`.
+- <span id="descriptions-and-examples"></span>[Add descriptions and response examples to a controller](./openapi-customization#annotations)
+- <span id="reuse-a-schema-for-a-request-and-response"></span>[Reference a shared schema in a request and response](./openapi-customization#schema-references)
+- <span id="edit-the-generated-document-in-kotlin"></span>[Edit document fields in Kotlin](./openapi-customization#document-customizers)
 
 ## Security schemes
 
-With the [security module](./security) enabled (`vaxcer.security.enabled = true`), the document declares a JWT bearer scheme.
+With the [security module](./security) enabled (`vaxcer.security.enabled = true`), the generated document declares a JWT bearer scheme.
 
 - `components.securitySchemes.bearerAuth` declares a `type: http`, `scheme: bearer` scheme, and the document requires it everywhere.
 - A route with a `PUBLIC` policy in `vaxcer.security.routes` gets `security: []`, which marks it as callable without authentication.
@@ -86,7 +94,8 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## Limitations
 
-- The document is built once, on the first request, with reflection. In a native image, the module provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
+- For a contract that targets both 3.1 and 3.2, use absolute URIs for external references that depend on the 3.2 `$self` base URI, or set them per version in the customizer. When preparing 3.1 output, Vaxcer can inline a reusable media type from the same document. An external media type reference leaves the media type without a schema.
+- The route-based generator uses reflection. In a native image, the module provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
 - For a controller function with parameters, the document lists a 400 response alongside the normal response. Describe error body schemas with `@ApiResponse`.
-- The Swagger UI page loads its scripts from the jsDelivr CDN. Without external network access, the UI does not load. `/openapi.json` still works.
+- Swagger UI loads its scripts from the jsDelivr CDN. If the CDN is unreachable, read the JSON document directly at the configured `vaxcer.openapi.path`.
 - With the security module enabled, add access rules for both paths. Decide whether to expose the document in production.

@@ -5,6 +5,8 @@ import io.mockk.mockk
 import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
+import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.error.BindingException
 import io.vaxcer.web.http.FilePart
 import io.vaxcer.web.http.Form
@@ -20,7 +22,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class ParameterBindingTest {
-    private val resolver = BuiltinArgumentResolver(mockk(), null)
+    private val resolver = BuiltinArgumentResolver(mockk())
 
     @Suppress("UNUSED_PARAMETER")
     private fun cookies(@CookieValue session: String, @CookieValue("theme") color: String = "light") {}
@@ -28,9 +30,78 @@ class ParameterBindingTest {
     @Suppress("UNUSED_PARAMETER")
     private fun fields(@FormField count: Int, @FormField file: FilePart?, @FormField tags: List<String>) {}
 
+    private enum class Format { PLAIN_TEXT, JSON }
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun strict(
+        @PathVariable(strict = true) id: Long,
+        @RequestParam(strict = true) formats: Set<Format>,
+        @RequestParam(strict = true) count: Byte? = 1,
+        @RequestParam format: Format,
+        @RequestParam(strict = true) optionalFormat: Format?,
+        @RequestParam optionalCount: Byte? = 1,
+    ) {}
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun unsupported(@RequestParam(strict = true) flag: Boolean) {}
+
     private fun binder(function: KFunction<*>, name: String): ArgumentBinder {
         val parameter = function.valueParameters.single { it.name == name }
         return requireNotNull(resolver.binderFor(MethodParameter(parameter, function.name)))
+    }
+
+    @Test
+    fun `strict integers accept signed decimal digits within the declared range`() = runTest {
+        val id = binder(::strict, "id")
+        val request = mockk<HttpRequest>()
+        for ((text, value) in mapOf("57" to 57L, "+0057" to 57L, "-1" to -1L)) {
+            every { request.pathVariables } returns mapOf("id" to text)
+            assertEquals(value, id.bind(request))
+        }
+        for (text in listOf(" 57", "57 ", "５７", "5.7", "0x39", "9223372036854775808")) {
+            every { request.pathVariables } returns mapOf("id" to text)
+            assertFailsWith<BindingException> { id.bind(request) }
+        }
+        val count = binder(::strict, "count")
+        every { request.queryParameter("count") } returns "128"
+        assertFailsWith<BindingException> { count.bind(request) }
+        every { request.queryParameter("count") } returns null
+        assertSame(ArgumentBinder.Missing, count.bind(request))
+    }
+
+    @Test
+    fun `strict scalars reject empty input and keep Kotlin defaults for absent parameters`() = runTest {
+        val request = mockk<HttpRequest>()
+        val count = binder(::strict, "count")
+        val format = binder(::strict, "optionalFormat")
+        val optionalCount = binder(::strict, "optionalCount")
+        every { request.queryParameter(any()) } returns ""
+        assertFailsWith<BindingException> { count.bind(request) }
+        assertFailsWith<BindingException> { format.bind(request) }
+        assertSame(ArgumentBinder.Missing, optionalCount.bind(request))
+
+        every { request.queryParameter(any()) } returns null
+        assertSame(ArgumentBinder.Missing, count.bind(request))
+        assertNull(format.bind(request))
+    }
+
+    @Test
+    fun `strict enum collections check the spelling of every supplied value`() = runTest {
+        val formats = binder(::strict, "formats")
+        val request = mockk<HttpRequest>()
+        every { request.queryParameters } returns mapOf("formats" to listOf("PLAIN_TEXT", "JSON", "JSON"))
+        assertEquals(setOf(Format.PLAIN_TEXT, Format.JSON), formats.bind(request))
+        for (text in listOf("json", " PLAIN_TEXT", "PLAIN-TEXT", "PLAINTEXT", "")) {
+            every { request.queryParameters } returns mapOf("formats" to listOf("JSON", text))
+            assertFailsWith<BindingException> { formats.bind(request) }
+        }
+        every { request.queryParameter("format") } returns "plain-text"
+        assertEquals(Format.PLAIN_TEXT, binder(::strict, "format").bind(request))
+    }
+
+    @Test
+    fun `strict binding rejects unsupported parameter types during registration`() {
+        assertFailsWith<IllegalStateException> { binder(::unsupported, "flag") }
     }
 
     @Test

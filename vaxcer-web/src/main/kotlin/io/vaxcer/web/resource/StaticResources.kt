@@ -130,10 +130,13 @@ public class StaticResources(
     }
 
     private fun notModified(request: HttpRequest, etag: String?, modified: Instant?): Boolean {
-        val noneMatch = request.headers["If-None-Match"]
-        if (noneMatch != null) {
+        val noneMatch = request.headers.getAll("If-None-Match")
+        if (noneMatch.isNotEmpty()) {
+            if (noneMatch.singleOrNull()?.trim() == "*") return true
             // Weak comparison (RFC 9110 13.1.2): ignore the W/ prefix.
-            return etag != null && noneMatch.split(',').map { it.trim().removePrefix("W/") }.any { it == "*" || it == etag }
+            return etag != null && noneMatch.any { line ->
+                line.split(',').any { it.trim().removePrefix("W/") == etag }
+            }
         }
         val since = request.headers["If-Modified-Since"]?.let(::parseDate) ?: return false
         return modified != null && !modified.truncatedTo(ChronoUnit.SECONDS).isAfter(since)

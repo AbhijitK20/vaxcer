@@ -1,5 +1,6 @@
 package io.vaxcer.data
 
+import io.r2dbc.spi.ConnectionFactoryOptions
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -23,7 +24,21 @@ public data class DatabaseProperties(
     val pool: PoolProperties = PoolProperties(),
     /** Checks the connection on startup and aborts startup if the check fails. */
     val failFast: Boolean = true,
-)
+) {
+    /** Parses the datasource URL and applies the configured username and password over URL credentials. */
+    public fun connectionOptions(): ConnectionFactoryOptions {
+        val normalized = if (url.startsWith("jdbc:")) "r2dbc:" + url.removePrefix("jdbc:") else url
+        return try {
+            ConnectionFactoryOptions.parse(normalized).mutate().apply {
+                username?.let { option(ConnectionFactoryOptions.USER, it) }
+                password?.let { option(ConnectionFactoryOptions.PASSWORD, it) }
+            }.build()
+        } catch (_: IllegalArgumentException) {
+            // Parser exceptions can include URL credentials.
+            throw IllegalArgumentException("Invalid vaxcer.data.datasource.url (example: r2dbc:postgresql://localhost:5432/app)")
+        }
+    }
+}
 
 public data class PoolProperties(
     val initialSize: Int = 2,

@@ -64,30 +64,10 @@ suspend fun audit() {
 - 클라이언트가 연결을 끊으면 처리 중인 핸들러 코루틴이 취소됩니다.
 - HEAD 요청을 처리할 핸들러가 없으면 GET 핸들러를 실행하고 응답 본문을 생략합니다.
 
-## 전송 계층
+서버에서 사용할 전송 방식과 필요한 라이브러리는 [Netty 전송 방식 선택](./server#transport){#전송-계층}을 참고하세요.
 
-`vaxcer` 모듈에 Netty 서버 구현이 들어 있습니다. 서버는 `runVaxcer`나 `vaxcer { }`로 만드세요. `io.vaxcer.netty.NettyHttpServer`는 내부 클래스입니다. 이 클래스를 직접 생성하던 앱은 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸고 `vaxcer { }` 빌더를 사용하세요.
+## 백그라운드 작업 {#fixed-delay-jobs}
 
-JVM에서 `vaxcer.server.transport`의 기본값은 `auto`입니다. Linux에서는 epoll, macOS에서는 kqueue를 사용할 수 있으면 선택하고, 그 밖에는 NIO를 사용합니다. `vaxcer`는 두 운영체제의 x86_64·aarch64용 네이티브 라이브러리를 함께 가져옵니다.
+<span id="cron-jobs"></span>
 
-io_uring을 쓰려면 `vaxcer.server.transport = "io_uring"`을 지정하고 `io.netty:netty-transport-native-io_uring`을 추가하세요. 지정한 전송 방식을 쓸 수 없으면 시작할 때 오류 메시지에 이유와 필요한 의존성이 표시됩니다.
-
-JDK 25에서 Netty가 네이티브 라이브러리를 로드할 때 `System::load` 경고가 표시될 수 있습니다. 클래스패스로 실행하는 앱에서 네이티브 접근을 허용하려면 JVM 옵션에 `--enable-native-access=ALL-UNNAMED`를 추가하세요. 이 권한은 클래스패스 전체에 적용됩니다. [JDK 네이티브 접근 설정](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
-
-NIO만 쓰는 앱은 `application.toml`에 전송 방식을 지정하세요.
-
-```toml
-[vaxcer.server]
-transport = "nio"
-```
-
-배포 파일에서 epoll과 kqueue용 바이너리도 빼려면 Gradle 의존성에서 두 모듈을 제외하세요.
-
-```kotlin
-dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
-        exclude(group = "io.netty", module = "netty-transport-native-epoll")
-        exclude(group = "io.netty", module = "netty-transport-native-kqueue")
-    }
-}
-```
+반복 작업을 등록하려면 [작업이 끝난 뒤 일정 시간 기다리기](./background-jobs#fixed-delay-jobs) 또는 [지정한 시각에 실행하기](./background-jobs#cron-jobs)를 참고하세요.

@@ -6,6 +6,16 @@ description: Server, static file, health, data, metrics, tracing, OpenAPI, and s
 
 All framework configuration keys start with `vaxcer.`.
 
+## vaxcer.env {#env}
+
+In a TOML file, each entry under `[vaxcer.env]` binds a property path to an environment variable. [Bind a named environment variable](../guide/configuration#env-bindings)
+
+| Option | Default | Description |
+|---|---|---|
+| `name` | Required | Exact environment variable name |
+| `literal` | `false` | Read the variable verbatim, including `${...}` |
+| `ignore-blank` | `false` | Treat an empty or whitespace-only variable as absent |
+
 ## vaxcer.server {#server}
 
 | Key | Default | Description |
@@ -13,13 +23,13 @@ All framework configuration keys start with `vaxcer.`.
 | `vaxcer.server.host` | `0.0.0.0` | Bind address |
 | `vaxcer.server.port` | `8080` | Set to `0` to select an available port |
 | `vaxcer.server.io-threads` | `0` | Number of event loop threads. `0` uses twice the number of cores |
-| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, or `io_uring`. In native images, `auto` selects `nio` |
+| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, or `io_uring`. In native images, `auto` selects `nio`. [Select a transport](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | Maximum buffered request body size. Larger bodies receive 413 |
 | `vaxcer.server.max-streaming-content-length` | Unlimited | Maximum streaming request body size |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: wait for in-flight requests before stopping. `immediate`: close connections at once |
 | `vaxcer.server.shutdown-grace-period` | `10s` | Longest wait for in-flight requests in a `graceful` shutdown |
 | `vaxcer.server.idle-timeout` | `60s` | Closes a connection with no request in progress and no traffic. `0s` turns it off |
-| `vaxcer.server.request-read-timeout` | `30s` | On HTTP/1.1, time from the first byte until the request headers and any buffered body arrive. `0s` turns it off |
+| `vaxcer.server.request-read-timeout` | `30s` | Time limit for reading HTTP/1.1 request headers and any buffered body. `0s` turns it off. [When the read timer starts](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
 | `vaxcer.server.body-read-timeout` | `30s` | If no data arrives for this long, the streaming body reader throws an exception with status 408. The server closes the HTTP/1.1 connection or the affected HTTP/2 stream. Time paused for backpressure does not count. `0s` turns it off |
 | `vaxcer.server.ssl.enabled` | `false` | Enable HTTPS |
@@ -41,7 +51,7 @@ All framework configuration keys start with `vaxcer.`.
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | Largest WebSocket frame |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | Largest WebSocket message after its fragments are joined |
 | `vaxcer.server.websocket.compression` | `false` | Accept the permessage-deflate extension (RFC 7692) when the client offers it |
-| `vaxcer.server.multipart.max-file-size` | `10MB` | Largest uploaded file. A larger one returns 413 |
+| `vaxcer.server.multipart.max-file-size` | `10MB` | Largest uploaded file. A larger one returns 413. [Upload limits and temporary files](../guide/forms-and-uploads#file-limits) |
 | `vaxcer.server.multipart.max-request-size` | `10MB` | Largest form body. A larger one returns 413 |
 | `vaxcer.server.multipart.file-size-threshold` | `256KB` | Largest file kept in memory during a streaming upload. A smaller file can go to disk if keeping it would exceed the request's memory limit |
 | `vaxcer.server.multipart.location` | None | Directory for temporary files. Defaults to `java.io.tmpdir` |
@@ -91,7 +101,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.http.client.read-timeout` | `30s` | Timeout starting when the request is sent. On JDK 25 it ends when the headers arrive. On JDK 26 or later it covers the entire response body |
 | `vaxcer.http.client.propagate-request-id` | `true` | Forward `X-Request-Id` during request handling |
 | `vaxcer.http.client.follow-redirects` | `true` | Follow redirects according to the JDK's `NORMAL` policy |
-| `vaxcer.http.client.max-response-size` | `10MB` | Positive size limit per response. If `Content-Length` or the byte count exceeds it, the client throws `WebClientRequestException` |
+| `vaxcer.http.client.max-response-size` | `10MB` | Must be positive. For buffered responses, the client throws `WebClientRequestException` if the declared or actual body size exceeds the limit. For responses to `HEAD` and for 304 responses, only received bytes count. For 2xx responses read with [`retrieveNdjson<T>()`](../guide/http-client#ndjson), the limit applies to each line, excluding its line ending |
 
 ## vaxcer.data {#data}
 
@@ -116,6 +126,20 @@ Set connection details only for modules your application uses. Use these names w
 | `vaxcer.data.datasource.pool.max-idle-time` | `30m` | Maximum time to retain an idle connection |
 | `vaxcer.data.datasource.pool.max-acquire-time` | `5s` | Maximum time to wait for a pooled connection |
 | `vaxcer.data.datasource.pool.validation-query` | None | SQL used to validate connections. If empty, use the driver's validation |
+
+### vaxcer.data.flyway (vaxcer-data-flyway) {#data-flyway}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.data.flyway.enabled` | `false` | Run pending migrations during `runVaxcer` startup |
+| `vaxcer.data.flyway.jdbc-url` | Derived from a plain datasource URL | JDBC URL for migrations. Set this explicitly for TLS, failover, or query options. JDBC and R2DBC drivers use different option names. |
+| `vaxcer.data.flyway.username`, `vaxcer.data.flyway.password` | Resolved datasource credentials | Override each value independently to use a migration account. Keep credentials in these settings when specifying a JDBC URL. |
+| `vaxcer.data.flyway.default-schema` | Driver default | Default schema for migrations and Flyway's schema history table |
+| `vaxcer.data.flyway.locations` | `["classpath:db/migration"]` | Locations to scan for migration files |
+
+For a plain datasource URL, Flyway connects to the database name resolved by R2DBC. For example, `r2dbc:postgresql://db/orders+archive` selects the database named `orders+archive`. If a PostgreSQL URL omits the database name, Flyway uses the datasource username as the database name, even when you configure a separate migration account. For MariaDB, specify the JDBC target explicitly if the database name contains `?`.
+
+[Install Flyway and add a migration](../guide/data/flyway)
 
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 
@@ -155,12 +179,17 @@ For producer acknowledgments and offset handling in managed subscriptions, see [
 
 ## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
 
+When you set `source`, the JSON file supplies the document content. In this mode, `title` sets only the browser tab title for Swagger UI.
+
 | Key | Default | Description |
 |---|---|---|
 | `vaxcer.openapi.enabled` | `false` | Register the [OpenAPI document](../guide/openapi) path |
 | `vaxcer.openapi.path` | `/openapi.json` | Document path |
-| `vaxcer.openapi.title` | `API` | `info.title` |
-| `vaxcer.openapi.version` | `1.0.0` | `info.version` |
+| `vaxcer.openapi.exclude-paths` | `[]` | Paths to omit from a generated document. Use the registered pattern, such as `/orders/{id}`, to omit all its HTTP methods. Has no effect on a file served with `source`. |
+| `vaxcer.openapi.source` | None | Classpath JSON document, such as `classpath:/contracts/orders.json`. Vaxcer serves the file as supplied. Omit to generate and customize the document at startup. |
+| `vaxcer.openapi.spec-version` | `3.1.0` | The `openapi` field in a generated document. Accepts `"3.1.0"`, `"3.2.0"`, or `"3.2.1"`. Any other value stops startup when generating from routes. Vaxcer skips this setting when `source` supplies the document. |
+| `vaxcer.openapi.title` | `API` | `info.title` in a generated document and the browser tab title for Swagger UI |
+| `vaxcer.openapi.version` | `1.0.0` | Application API version in `info.version` |
 | `vaxcer.openapi.description` | None | `info.description` |
 | `vaxcer.openapi.servers` | `[]` | URLs for `servers` |
 | `vaxcer.openapi.ui` | `false` | Register the Swagger UI page |

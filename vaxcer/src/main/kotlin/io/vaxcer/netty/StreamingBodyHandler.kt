@@ -33,6 +33,7 @@ internal class StreamingBodyHandler(
     private val webHandler: WebHandler,
     private val maxStreamingContentLength: Long,
     private val bodyReadTimeoutNanos: Long = 0,
+    private val requestReadTimer: RequestReadTimer? = null,
 ) : ChannelInboundHandlerAdapter() {
     private var current: NettyBodyStream? = null
     private var watchdog: ScheduledFuture<*>? = null
@@ -68,6 +69,7 @@ internal class StreamingBodyHandler(
                 if (!content.decoderResult().isSuccess) stream.fail(IOException("Failed to decode the request body", content.decoderResult().cause()))
                 else stream.complete()
                 current = null
+                requestReadTimer?.streamingBodyComplete()
                 stopWatching()
             }
         } finally {

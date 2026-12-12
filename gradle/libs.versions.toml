@@ -1,8 +1,8 @@
 [versions]
 kotlin = "2.5.0"
 coroutines = "1.11.0"
-netty = "4.2.21.Final"
-slf4j = "2.0.19"
+netty = "4.2.22.Final"
+slf4j = "2.0.20"
 logback = "1.6.8"
 junit = "6.1.3"
 mockk = "1.14.13"
@@ -11,10 +11,13 @@ tomlj = "2.2.0"
 r2dbc-spi = "1.0.0.RELEASE"
 r2dbc-pool = "1.0.2.RELEASE"
 exposed = "1.6.1"
+flyway = "13.14.0"
 komapper = "7.0.0"
 lettuce = "7.9.0.RELEASE"
 jackson = "3.3.0"
+jakarta-el = "6.0.1"
 jakarta-validation = "3.1.1"
+hibernate-validator = "9.2.0.Final"
 ktor = "3.6.2"
 ksp = "2.3.15"
 graalvm-buildtools = "1.1.20"
@@ -30,6 +33,7 @@ opentelemetry = "1.68.0"
 [libraries]
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 exposed-r2dbc = { module = "org.jetbrains.exposed:exposed-r2dbc", version.ref = "exposed" }
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 komapper-r2dbc = { module = "org.komapper:komapper-r2dbc", version.ref = "komapper" }
 komapper-annotation = { module = "org.komapper:komapper-annotation", version.ref = "komapper" }
 komapper-tx-r2dbc = { module = "org.komapper:komapper-tx-r2dbc", version.ref = "komapper" }
@@ -59,6 +63,8 @@ classgraph = { module = "io.github.classgraph:classgraph", version.ref = "classg
 jackson-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
+hibernate-validator = { module = "org.hibernate.validator:hibernate-validator", version.ref = "hibernate-validator" }
+jakarta-el-api = { module = "jakarta.el:jakarta.el-api", version.ref = "jakarta-el" }
 jakarta-validation-api = { module = "jakarta.validation:jakarta.validation-api", version.ref = "jakarta-validation" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-slf4j = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j", version.ref = "coroutines" }

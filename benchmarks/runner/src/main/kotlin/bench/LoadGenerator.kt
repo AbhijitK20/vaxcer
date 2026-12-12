@@ -62,6 +62,7 @@ data class LoadResult(
     val errors: Long,
     val seconds: Double,
     val latency: Histogram,
+    val serverCpuSeconds: Double,
     val errorCauses: Map<String, Int> = emptyMap(),
 ) {
     val rps: Double get() = requests / seconds
@@ -74,7 +75,7 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
     private val all = java.util.concurrent.CopyOnWriteArrayList<Histogram>()
     private val causes = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-    fun run(host: String, port: Int, path: String, connections: Int, seconds: Int): LoadResult {
+    fun run(host: String, port: Int, path: String, connections: Int, seconds: Int, readServerCpuSeconds: () -> Double = { 0.0 }): LoadResult {
         all.clear()
         causes.clear()
         val errors = AtomicLong()
@@ -134,8 +135,11 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
             causes.merge("Connection failed: ${channels.first { !it.isSuccess }.cause()?.message}", failed, Int::plus)
             errors.addAndGet(failed.toLong())
         }
+        // Sample CPU only during the timed load. Opening and draining connections also use server CPU.
+        val cpuStart = readServerCpuSeconds()
         measurementStart.set(System.nanoTime())
         Thread.sleep(seconds * 1_000L)
+        val serverCpuSeconds = readServerCpuSeconds() - cpuStart
         // Wait for responses to outstanding requests before closing the connections.
         val drainDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         for (connection in channels) {
@@ -149,7 +153,7 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
 
         val merged = Histogram()
         all.forEach { merged.merge(it) }
-        return LoadResult(merged.count, errors.get(), seconds.toDouble(), merged, causes.toMap())
+        return LoadResult(merged.count, errors.get(), seconds.toDouble(), merged, serverCpuSeconds, causes.toMap())
     }
 
     override fun close() {

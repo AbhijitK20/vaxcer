@@ -123,6 +123,21 @@ class RouterTest {
     }
 
     @Test
+    fun `when routes share a variable prefix then each handler receives its declared names`() {
+        val router = Router()
+        router.add(POST, "/orders/{orderId}/items/{itemId}", ok)
+        router.add(GET, "/orders/{id}", ok)
+        router.add(GET, "/orders/{order}/history", ok)
+
+        assertEquals(mapOf("id" to "42"),
+            assertIs<RouteMatch.Found>(router.match(GET, "/orders/42")).pathVariables)
+        assertEquals(mapOf("orderId" to "42", "itemId" to "7"),
+            assertIs<RouteMatch.Found>(router.match(POST, "/orders/42/items/7")).pathVariables)
+        assertEquals(mapOf("order" to "42"),
+            assertIs<RouteMatch.Found>(router.match(GET, "/orders/42/history")).pathVariables)
+    }
+
+    @Test
     fun `when a registration would duplicate or conflict with a route then the router rejects it`() {
         val router = Router()
         router.add(GET, "/users/{id}", ok)

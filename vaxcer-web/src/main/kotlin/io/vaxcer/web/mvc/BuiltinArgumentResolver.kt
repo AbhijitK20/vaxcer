@@ -18,14 +18,13 @@ import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.RequestBodyStream
+import io.vaxcer.web.http.bodyLines
+import io.vaxcer.web.http.isNdjson
+import io.vaxcer.web.json.JsonCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import io.vaxcer.web.json.JsonCodec
-import io.vaxcer.web.validation.BodyValidator
-import io.vaxcer.web.validation.FieldError
-import io.vaxcer.web.validation.ValidationException
+import java.math.BigInteger
 import kotlin.reflect.KClass
 import kotlin.reflect.jvm.javaType
 
@@ -41,21 +40,20 @@ import kotlin.reflect.jvm.javaType
  */
 internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
-    private val validator: BodyValidator?,
-) : ArgumentResolver {
+) {
 
-    override fun binderFor(parameter: MethodParameter): ArgumentBinder? {
+    fun binderFor(parameter: MethodParameter): ArgumentBinder? {
         val type = parameter.classifier ?: return null
 
         parameter.annotation<PathVariable>()?.let { annotation ->
             val name = annotation.name.ifBlank { parameter.name }
-            return single(parameter, type, "path variable '$name'") { it.pathVariables[name] }
+            return single(parameter, type, "path variable '$name'", annotation.strict) { it.pathVariables[name] }
         }
         parameter.annotation<RequestParam>()?.let { annotation ->
-            return requestParam(parameter, type, annotation.name.ifBlank { parameter.name })
+            return requestParam(parameter, type, annotation.name.ifBlank { parameter.name }, annotation.strict)
         }
         parameter.annotation<RequestHeader>()?.let { annotation ->
-            val name = annotation.resolveName { toHeaderName(parameter.name) }
+            val name = annotation.resolveName(parameter.name)
             return if (type in COLLECTIONS) {
                 multiple(parameter, "header '$name'") { it.headers.getAll(name) }
             } else {
@@ -83,11 +81,11 @@ internal class BuiltinArgumentResolver(
         return null
     }
 
-    private fun requestParam(parameter: MethodParameter, type: KClass<*>, name: String): ArgumentBinder =
+    private fun requestParam(parameter: MethodParameter, type: KClass<*>, name: String, strict: Boolean = false): ArgumentBinder =
         if (type in COLLECTIONS) {
-            multiple(parameter, "query parameter '$name'") { it.queryParameters[name].orEmpty() }
+            multiple(parameter, "query parameter '$name'", strict) { it.queryParameters[name].orEmpty() }
         } else {
-            single(parameter, type, "query parameter '$name'") { it.queryParameter(name) }
+            single(parameter, type, "query parameter '$name'", strict) { it.queryParameter(name) }
         }
 
     private fun formField(parameter: MethodParameter, type: KClass<*>, name: String): ArgumentBinder {
@@ -126,14 +124,14 @@ internal class BuiltinArgumentResolver(
         parameter: MethodParameter,
         type: KClass<*>,
         description: String,
+        strict: Boolean = false,
         read: (HttpRequest) -> String?,
     ): ArgumentBinder {
-        val converter = StringConverters.converterFor(type)
-            ?: throw IllegalStateException("$parameter: cannot convert a string to ${type.simpleName}")
-        val isString = type == String::class
+        val converter = converterFor(parameter, type, strict)
+        val emptyIsMissing = !strict && type != String::class
         return ArgumentBinder { request ->
             val raw = read(request)
-            if (raw == null || (raw.isEmpty() && !isString)) {
+            if (raw == null || (emptyIsMissing && raw.isEmpty())) {
                 missing(parameter, description)
             } else {
                 convert(converter, raw, type, description)
@@ -141,11 +139,15 @@ internal class BuiltinArgumentResolver(
         }
     }
 
-    private fun multiple(parameter: MethodParameter, description: String, read: (HttpRequest) -> List<String>): ArgumentBinder {
+    private fun multiple(
+        parameter: MethodParameter,
+        description: String,
+        strict: Boolean = false,
+        read: (HttpRequest) -> List<String>,
+    ): ArgumentBinder {
         val element = elementType(parameter)
             ?: throw IllegalStateException("$parameter: cannot determine the collection element type")
-        val converter = StringConverters.converterFor(element)
-            ?: throw IllegalStateException("$parameter: cannot convert a string to ${element.simpleName}")
+        val converter = converterFor(parameter, element, strict)
         val asSet = parameter.classifier == Set::class
         return ArgumentBinder { request ->
             val raw = read(request)
@@ -158,6 +160,21 @@ internal class BuiltinArgumentResolver(
         }
     }
 
+    private fun converterFor(parameter: MethodParameter, type: KClass<*>, strict: Boolean): (String) -> Any {
+        if (strict && type.java.isEnum) {
+            val constants = type.java.enumConstants.associateBy { (it as Enum<*>).name }
+            return { value -> constants[value] ?: throw IllegalArgumentException("Expected an exact enum name") }
+        }
+        val converter = StringConverters.converterFor(type)
+            ?: throw IllegalStateException("$parameter: cannot convert a string to ${type.simpleName}")
+        if (!strict) return converter
+        check(type in STRICT_INTEGERS) { "$parameter: strict conversion requires an integer or enum type" }
+        return { value ->
+            require(DECIMAL_INTEGER.matches(value)) { "Expected a decimal integer" }
+            converter(value)
+        }
+    }
+
     private fun body(parameter: MethodParameter, type: KClass<*>): ArgumentBinder {
         when (type) {
             RequestBodyStream::class -> return ArgumentBinder { streamOf(it) }
@@ -166,23 +183,14 @@ internal class BuiltinArgumentResolver(
             ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
         val javaType = parameter.type.javaType
-        val validate = parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID }
-        if (validate && validator == null) {
-            throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
-        }
         return ArgumentBinder { request ->
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) {
                 throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Content-Type: $contentType")
             }
-            val value = codec.read(request.body, javaType)
-                ?: return@ArgumentBinder if (parameter.isNullable) null else throw BindingException("Request body is required")
-            if (validate) {
-                val errors = validator!!.validate(value)
-                if (errors.isNotEmpty()) throw ValidationException(errors)
-            }
-            value
+            codec.read(request.body, javaType)
+                ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
         }
     }
 
@@ -207,54 +215,25 @@ internal class BuiltinArgumentResolver(
         if (elementClass == String::class) return ArgumentBinder { request -> lines(streamOf(request)).map { it.toString(Charsets.UTF_8) } }
 
         val javaType = element.javaType
-        val validate = parameter.parameter.annotations.any { it.annotationClass.qualifiedName == VALID }
-        if (validate && validator == null) {
-            throw IllegalStateException("$parameter: add the hibernate-validator dependency to use @Valid")
-        }
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
-            if (contentType != null && contentType.substringBefore(';').trim().lowercase() !in NDJSON_TYPES) {
+            if (contentType != null && !isNdjson(contentType)) {
                 throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected Content-Type application/x-ndjson for newline-delimited JSON, got $contentType")
             }
             var line = 0
             lines(streamOf(request)).map { bytes ->
                 line++
-                val value = try {
+                try {
                     codec.read(bytes, javaType)
                 } catch (e: BindingException) {
                     throw BindingException("Request body line $line: ${e.message}", e)
                 } ?: throw BindingException("Null JSON value on request body line $line")
-                if (validate) {
-                    val errors = validator!!.validate(value)
-                    if (errors.isNotEmpty()) throw ValidationException(errors.map { FieldError("[$line].${it.field}", it.message) })
-                }
-                value
             }
         }
     }
 
-    /** Splits byte chunks into lines, skipping empty lines and stripping trailing carriage returns. A line longer than [MAX_LINE] bytes yields 413. */
-    private fun lines(source: Flow<ByteArray>): Flow<ByteArray> = flow {
-        val current = java.io.ByteArrayOutputStream()
-        suspend fun flushLine() {
-            var bytes = current.toByteArray()
-            current.reset()
-            if (bytes.isNotEmpty() && bytes.last() == '\r'.code.toByte()) bytes = bytes.copyOf(bytes.size - 1)
-            if (bytes.any { it != ' '.code.toByte() && it != '\t'.code.toByte() }) emit(bytes)
-        }
-        source.collect { chunk ->
-            var start = 0
-            for (i in chunk.indices) {
-                if (chunk[i] == '\n'.code.toByte()) {
-                    current.write(chunk, start, i - start)
-                    flushLine()
-                    start = i + 1
-                }
-            }
-            current.write(chunk, start, chunk.size - start)
-            if (current.size() > MAX_LINE) throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Request body line exceeds $MAX_LINE bytes")
-        }
-        flushLine()
+    private fun lines(source: Flow<ByteArray>): Flow<ByteArray> = source.bodyLines(MAX_LINE.toLong()) {
+        ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Request body line exceeds $MAX_LINE bytes")
     }
 
     private fun missing(parameter: MethodParameter, description: String): Any? = when {
@@ -275,12 +254,9 @@ internal class BuiltinArgumentResolver(
         parameter.type.arguments.singleOrNull()?.type?.classifier as? KClass<*>
 
     private companion object {
-        const val VALID = "jakarta.validation.Valid"
+        val STRICT_INTEGERS = setOf(Byte::class, Short::class, Int::class, Long::class, BigInteger::class)
+        val DECIMAL_INTEGER = Regex("[+-]?[0-9]+")
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
-        val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
         const val MAX_LINE = 10 * 1024 * 1024
-
-        /** Converts `userAgent` to `user-agent`. Header names are case-insensitive. */
-        fun toHeaderName(name: String): String = name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
     }
 }

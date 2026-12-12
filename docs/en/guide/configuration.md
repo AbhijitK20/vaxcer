@@ -39,6 +39,21 @@ Replace path separators (`.`) with underscores (`_`), remove hyphens, and conver
 | `VAXCER_SERVER_MAXCONTENTLENGTH` | `vaxcer.server.max-content-length` |
 | `VAXCER_SERVER_MAX_CONTENT_LENGTH` | `vaxcer.server.max.content.length` |
 
+### Bind a named environment variable {#env-bindings}
+
+In `application.toml` or a profile file, use `[vaxcer.env]` to choose the environment variable for a property. Quote the full property path.
+
+```toml
+[vaxcer.env]
+"vaxcer.data.datasource.password" = { name = "DB_PASSWORD", literal = true, ignore-blank = true }
+```
+
+With this binding, a password such as `x${EXAMPLE}y` keeps its exact text, including when another property references the password. If you omit `literal`, placeholders expand as usual.
+
+An absent `DB_PASSWORD` leaves the property at its file or constructor default. Reading a required property with no value fails. `ignore-blank = true` also treats empty and whitespace-only values as absent. By default the binding preserves them.
+
+The named variable replaces the automatically derived environment variable for this property. Code and JVM system properties still take precedence. If several files declare a binding for the same property, the highest-priority file supplies the whole binding.
+
 ### TOML lists and indices
 
 For strings, use `hosts = ["a", "b"]`. For objects, add one `[[servers]]` table per element. Read the first object's host with `servers[0].host`.

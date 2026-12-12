@@ -3,6 +3,7 @@ package io.vaxcer.data.kafka
 import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.messaging.MessageObserver
 import io.vaxcer.messaging.SubscriptionLagObserver
+import io.vaxcer.messaging.SubscriptionStoppedObserver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,12 +18,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.apache.kafka.clients.consumer.CloseOptions
-import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.InvalidOffsetException
+import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.common.Uuid
 import org.apache.kafka.common.config.ConfigException
 import org.apache.kafka.common.errors.AuthenticationException
 import org.apache.kafka.common.errors.AuthorizationException
 import org.apache.kafka.common.errors.FencedInstanceIdException
+import org.apache.kafka.common.errors.InvalidTopicException
 import org.apache.kafka.common.errors.UnsupportedVersionException
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.slf4j.LoggerFactory
@@ -34,10 +38,15 @@ internal class KafkaConsumers(
     private val subscriptions: List<KafkaSubscription>,
     private val observers: List<MessageObserver>,
     private val lagObservers: List<SubscriptionLagObserver>,
+    private val stoppedObservers: List<SubscriptionStoppedObserver>,
+    private val topicId: suspend (String) -> Uuid,
+    private val createConsumer: (KafkaSubscription) -> Consumer<ByteArray, ByteArray> = { sub ->
+        KafkaConsumer(properties.consumerSettings(sub), ByteArrayDeserializer(), ByteArrayDeserializer())
+    },
 ) : ApplicationWorker {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = mutableListOf<Job>()
-    private val clients = ConcurrentHashMap.newKeySet<KafkaConsumer<ByteArray, ByteArray>>()
+    private val clients = ConcurrentHashMap.newKeySet<Consumer<ByteArray, ByteArray>>()
     @Volatile private var stopping = false
 
     init {
@@ -53,22 +62,29 @@ internal class KafkaConsumers(
             // Report invalid client settings during application startup.
             val first = consumer(sub)
             jobs += scope.launch {
-                var next: KafkaConsumer<ByteArray, ByteArray>? = first
+                var next: Consumer<ByteArray, ByteArray>? = first
                 do {
                     try {
                         val client = next ?: consumer(sub)
                         next = null
-                        try {
+                        AutoCloseable { close(client) }.use {
                             val lag = if (lagObservers.isEmpty()) null else KafkaLag(client, sub, lagObservers)
-                            KafkaPollLoop(client, sub, observers, lag, properties.retryBackoff).run { stopping }
-                        } finally {
-                            close(client)
+                            KafkaPollLoop(client, sub, observers, lag, properties.retryBackoff, topicId = { topicId(sub.topic) })
+                                .run { stopping }
                         }
                     } catch (e: Exception) {
                         currentCoroutineContext().ensureActive()
                         if (stopping) break
-                        if (isFatalConsumerError(e)) {
+                        val cause = fatalConsumerError(e)
+                        if (cause != null) {
                             log.error("Stopping Kafka subscription for topic {} and group {}", sub.topic, sub.group, e)
+                            for (observer in stoppedObservers) {
+                                try {
+                                    observer.stopped(sub.group, sub.topic, cause)
+                                } catch (failure: Exception) {
+                                    log.warn("Could not report the stopped Kafka subscription for topic {} and group {}", sub.topic, sub.group, failure)
+                                }
+                            }
                             break
                         }
                         log.error("Reconnecting Kafka subscription for topic {} and group {}", sub.topic, sub.group, e)
@@ -79,10 +95,9 @@ internal class KafkaConsumers(
         }
     }
 
-    private fun consumer(sub: KafkaSubscription): KafkaConsumer<ByteArray, ByteArray> =
-        KafkaConsumer(properties.consumerSettings(sub), ByteArrayDeserializer(), ByteArrayDeserializer()).also(clients::add)
+    private fun consumer(sub: KafkaSubscription): Consumer<ByteArray, ByteArray> = createConsumer(sub).also(clients::add)
 
-    private fun close(client: KafkaConsumer<ByteArray, ByteArray>) {
+    private fun close(client: Consumer<ByteArray, ByteArray>) {
         try {
             client.close(CloseOptions.timeout(properties.shutdownTimeout.toJavaDuration()))
         } finally {
@@ -112,9 +127,9 @@ internal class KafkaConsumers(
     }
 }
 
-internal fun isFatalConsumerError(failure: Exception): Boolean =
-    generateSequence<Throwable>(failure) { it.cause }.any {
+internal fun fatalConsumerError(failure: Exception): Throwable? =
+    generateSequence<Throwable>(failure) { it.cause }.firstOrNull {
         it is InvalidKafkaCheckpointException || it is InvalidOffsetException || it is ConfigException ||
-            it is AuthenticationException || it is AuthorizationException ||
+            it is InvalidTopicException || it is AuthenticationException || it is AuthorizationException ||
             it is FencedInstanceIdException || it is UnsupportedVersionException
     }

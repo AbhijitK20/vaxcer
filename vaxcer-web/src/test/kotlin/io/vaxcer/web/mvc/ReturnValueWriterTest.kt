@@ -1,0 +1,98 @@
+package io.vaxcer.web.mvc
+
+import io.mockk.every
+import io.mockk.mockk
+import io.vaxcer.web.http.HttpHeaders
+import io.vaxcer.web.http.HttpRequest
+import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.ResponseEntity
+import io.vaxcer.web.http.ServerSentEvent
+import io.vaxcer.web.json.JacksonJsonCodec
+import io.vaxcer.web.json.defaultJsonMapper
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+import kotlin.reflect.typeOf
+import kotlin.test.assertEquals
+
+class ReturnValueWriterTest {
+    private val codec = JacksonJsonCodec(defaultJsonMapper())
+
+    private inline fun <reified T> write(
+        elements: Flow<T>,
+        headers: HttpHeaders = HttpHeaders(),
+        vararg accept: String,
+    ): HttpResponse {
+        val requestHeaders = HttpHeaders().apply { accept.forEach { add(HttpHeaders.ACCEPT, it) } }
+        val request = mockk<HttpRequest> { every { this@mockk.headers } returns requestHeaders }
+        val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ResponseEntity<Flow<T>>>())
+        return writer.write(ResponseEntity(elements, headers = headers), request)
+    }
+
+    private suspend fun HttpResponse.text() = stream!!.toList().joinToString("") { it.decodeToString() }
+
+    @Test
+    fun `the response content type determines the stream encoding`() = runTest {
+        val cases = mapOf(
+            "application/x-ndjson; charset=UTF-8" to "1\n2\n",
+            "application/json" to "[1,2]",
+            "text/event-stream" to "data:1\n\ndata:2\n\n",
+        )
+        for ((type, body) in cases) {
+            val response = write(flowOf(1, 2), HttpHeaders.of("Content-Type" to type), "application/json", "text/event-stream")
+            assertEquals(type, response.headers["Content-Type"])
+            assertEquals(body, response.text())
+            assertEquals(emptyList(), response.headers.getAll("Vary"))
+        }
+    }
+
+    @Test
+    fun `accepted stream types use exact names and quality across header lines`() = runTest {
+        val cases = listOf(
+            listOf("text/event-stream;q=0, application/json") to "application/json",
+            listOf("application/x-ndjson-extra") to "application/json",
+            listOf("application/example;profile=\"one,text/event-stream;q=1,two\"", "application/json") to "application/json",
+            listOf("text/event-stream;q=0.1", "APPLICATION/X-NDJSON;Q=0.9") to "application/x-ndjson",
+            listOf("application/x-ndjson, text/event-stream") to "application/x-ndjson",
+            listOf("text/event-stream, application/x-ndjson") to "text/event-stream",
+        )
+        for ((accept, expected) in cases) {
+            val response = write(flowOf(1, 2), HttpHeaders(), *accept.toTypedArray())
+            assertEquals(expected, response.headers["Content-Type"], accept.toString())
+            assertEquals("Accept", response.headers["Vary"])
+        }
+    }
+
+    @Test
+    fun `a negotiated stream preserves existing Vary fields on the default response`() {
+        for ((vary, expected) in listOf("Origin" to listOf("Origin", "Accept"), "*" to listOf("*"), "Origin, accept" to listOf("Origin, accept"))) {
+            val headers = HttpHeaders.of("Vary" to vary)
+            val response = write(flowOf(1), headers)
+            assertEquals("application/json", response.headers["Content-Type"])
+            assertEquals(expected, response.headers.getAll("Vary"))
+            assertEquals(listOf(vary), headers.getAll("Vary"))
+        }
+    }
+
+    @Test
+    fun `an event stream and a custom byte stream keep their fixed formats`() = runTest {
+        val event = write(flowOf(ServerSentEvent("ready")), HttpHeaders(), "application/json")
+        assertEquals("text/event-stream", event.headers["Content-Type"])
+        assertEquals("data:ready\n\n", event.text())
+        assertEquals(emptyList(), event.headers.getAll("Vary"))
+        val bytes = write(flowOf("abc".encodeToByteArray()), HttpHeaders.of("Content-Type" to "application/pdf"), "text/event-stream")
+        assertEquals("application/pdf", bytes.headers["Content-Type"])
+        assertEquals("abc", bytes.text())
+    }
+
+    @Test
+    fun `an explicit SSE response keeps the handler's cache and buffering headers`() {
+        val headers = HttpHeaders.of("Content-Type" to "text/event-stream", "Cache-Control" to "no-store", "X-Accel-Buffering" to "yes")
+        val response = write(flowOf("ready"), headers)
+        assertEquals("no-store", response.headers["Cache-Control"])
+        assertEquals("yes", response.headers["X-Accel-Buffering"])
+    }
+}

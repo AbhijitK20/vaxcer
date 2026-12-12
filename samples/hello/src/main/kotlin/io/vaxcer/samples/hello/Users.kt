@@ -3,6 +3,7 @@ package io.vaxcer.samples.hello
 import io.vaxcer.core.Repository
 import io.vaxcer.core.Service
 import io.vaxcer.web.annotation.Blocking
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.DeleteMapping
 import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.PathVariable
@@ -11,7 +12,6 @@ import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestMapping
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.ResponseStatus
-import io.vaxcer.web.annotation.RestController
 import io.vaxcer.web.error.ResponseStatusException
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.StandardHttpStatus
@@ -44,7 +44,7 @@ class UserService(private val repository: UserRepository) {
     }
 }
 
-@RestController
+@Controller
 @RequestMapping("/users")
 class UserController(private val userService: UserService) {
 

@@ -6,6 +6,7 @@ import io.vaxcer.messaging.MessageSubscription
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.Uuid
 
 /** A subscription that needs the partition, offset, or timestamp of each Kafka record. */
 public interface KafkaSubscription {
@@ -27,10 +28,17 @@ public interface KafkaCheckpointSubscription : KafkaSubscription {
      * subscription. After repairing the checkpoint, restart the application to resume consumption.
      */
     public suspend fun nextOffset(partition: TopicPartition): Long?
+
+    /**
+     * Restores one assignment before any seeks or Kafka commits. Return an entry for each partition.
+     * Call [topicId] to obtain the current broker topic ID when the checkpoint store verifies topic identity.
+     */
+    public suspend fun nextOffsets(partitions: Collection<TopicPartition>, topicId: suspend () -> Uuid): Map<TopicPartition, Long?> =
+        partitions.associateWith { nextOffset(it) }
 }
 
 /** Signals that [KafkaCheckpointSubscription.nextOffset] cannot safely resume from a stored checkpoint. */
-public class InvalidKafkaCheckpointException(message: String) : IllegalStateException(message)
+public open class InvalidKafkaCheckpointException(message: String) : IllegalStateException(message)
 
 /** The external store rejected a write from the previous owner. The consumer rejoins the group and reloads the checkpoint. */
 public class KafkaPartitionOwnershipException(message: String) : IllegalStateException(message)

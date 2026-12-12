@@ -35,31 +35,50 @@ public class EnvironmentLoader(
         val high = listOf(
             PropertySource("overrides", overrides, literalOverrideKeys),
             PropertySource("system properties", systemProperties),
-            PropertySource("environment variables", mapEnvironment()),
         )
         val base = configFiles("application.toml")
 
-        val probe = Environment(high + base.asReversed(), emptyList(), environmentVariables)
+        fun environment(files: List<ConfigFile>, active: List<String>): Environment {
+            val bindings = buildMap { files.forEach { putAll(it.bindings) } }
+            val sources = high + mapEnvironment(bindings) + files.asReversed().map { it.source }
+            // A placeholder must not revive a missing binding through an exact environment name.
+            val fallback = if (bindings.isEmpty()) environmentVariables else {
+                environmentVariables.filterKeys { PropertyKeys.canonical(it) !in bindings }
+            }
+            return Environment(sources, active, fallback)
+        }
+        val probe = environment(base, emptyList())
         val configured = probe.property<List<String>>(PROFILES_KEY).orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
         val active = (profiles + configured).distinct()
 
         val profileFiles = active.flatMap { configFiles("application-$it.toml") }
-        val sources = high + profileFiles.asReversed() + base.asReversed()
-        val loaded = (base + profileFiles).map { it.name }
+        val files = base + profileFiles
+        val loaded = files.map { it.source.name }
         log.info("Configuration files: {}, active profiles: {}", loaded.ifEmpty { listOf("none") }, active.ifEmpty { listOf("none") })
-        return Environment(sources, active, environmentVariables)
+        return environment(files, active)
     }
 
-    private fun mapEnvironment(): Map<String, String> {
+    private data class EnvBinding(val key: String, val name: String, val literal: Boolean, val ignoreBlank: Boolean)
+    private data class ConfigFile(val source: PropertySource, val bindings: Map<String, EnvBinding>)
+
+    private fun mapEnvironment(bindings: Map<String, EnvBinding>): PropertySource {
         val result = LinkedHashMap<String, String>()
+        val literalKeys = mutableSetOf<String>()
         for ((name, value) in environmentVariables) {
-            PropertyKeys.fromEnvironmentVariable(name)?.let { result[it] = value }
+            val key = PropertyKeys.fromEnvironmentVariable(name) ?: continue
+            if (PropertyKeys.canonical(key) !in bindings) result[key] = value
         }
-        return result
+        for (binding in bindings.values) {
+            val value = environmentVariables[binding.name] ?: continue
+            if (binding.ignoreBlank && value.isBlank()) continue
+            result[binding.key] = value
+            if (binding.literal) literalKeys += binding.key
+        }
+        return PropertySource("environment variables", result, literalKeys)
     }
 
     /** Returns sources in ascending order of priority. */
-    private fun configFiles(name: String): List<PropertySource> = buildList {
+    private fun configFiles(name: String): List<ConfigFile> = buildList {
         classLoader.getResourceAsStream(name)?.use { add(parse("classpath:$name", it)) }
         for (directory in listOf(workingDirectory, workingDirectory.resolve("config"))) {
             val file = directory.resolve(name)
@@ -67,19 +86,32 @@ public class EnvironmentLoader(
         }
     }
 
-    private fun parse(name: String, input: InputStream): PropertySource {
+    private fun parse(name: String, input: InputStream): ConfigFile {
         val properties = LinkedHashMap<String, String>()
         try {
             val document = Toml.parse(input)
             require(!document.hasErrors()) { document.errors().joinToString("\n") }
             flatten("", document, properties)
+            return ConfigFile(PropertySource(name, properties), parseBindings(document.getTable(ENV_BINDINGS)))
         } catch (e: Exception) {
             throw ConfigurationException("Cannot read configuration file '$name': ${e.message}", e)
         }
-        return PropertySource(name, properties)
+    }
+
+    private fun parseBindings(table: TomlTable?): Map<String, EnvBinding> = buildMap {
+        for ((key, options) in table?.entrySet().orEmpty()) {
+            require(key.isNotBlank() && options is TomlTable) { "Expected a binding table for property '$key' under $ENV_BINDINGS" }
+            val unknown = options.keySet() - setOf("name", "literal", "ignore-blank")
+            require(unknown.isEmpty()) { "Unknown environment binding options for property '$key': ${unknown.joinToString()}" }
+            val name = options.getString("name")
+            require(!name.isNullOrBlank()) { "Environment binding for property '$key' requires a variable name" }
+            val binding = EnvBinding(key, name, options.getBoolean("literal") ?: false, options.getBoolean("ignore-blank") ?: false)
+            require(put(PropertyKeys.canonical(key), binding) == null) { "Duplicate environment binding for property '$key'" }
+        }
     }
 
     private fun flatten(prefix: String, value: Any, into: MutableMap<String, String>) {
+        if (prefix == ENV_BINDINGS) return
         when (value) {
             is TomlTable -> for ((key, item) in value.entrySet()) {
                 // Preserve TOML keys with path separators as single map keys.
@@ -101,6 +133,7 @@ public class EnvironmentLoader(
 
     public companion object {
         public const val PROFILES_KEY: String = "vaxcer.profiles.active"
+        private const val ENV_BINDINGS = "vaxcer.env"
         private val log = LoggerFactory.getLogger(EnvironmentLoader::class.java)
     }
 }

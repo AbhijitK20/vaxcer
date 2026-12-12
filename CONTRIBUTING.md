@@ -49,6 +49,10 @@ If the ABI check reports a difference, review the affected declaration. If the c
 
 Review the changes to `api/*.api`, run `./gradlew build` again, and commit the updated files with the code change.
 
+## Update documentation
+
+Write the README, guides, and API reference for `main`. Update the Korean and English examples together when an API changes. Use `releaseVersion` from [gradle.properties](gradle.properties) for vaxcer dependencies. Release notes describe the version named on each page.
+
 ## Open a pull request
 
 Describe what changed and how you checked it. Use the [security policy](SECURITY.md) to report a vulnerability privately.

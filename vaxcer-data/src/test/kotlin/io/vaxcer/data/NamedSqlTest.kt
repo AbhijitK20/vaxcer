@@ -4,10 +4,33 @@ import io.vaxcer.data.NamedSql.Binding
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class NamedSqlTest {
     private fun render(sql: String, dialect: Dialect, vararg values: Pair<String, Any>) =
         NamedSql(sql, dialect).render(values.associate { (k, v) -> k to Binding.Value(v) })
+
+    @Test
+    fun `repository selects allow one query with quoted semicolons and surrounding comments`() {
+        for (dialect in Dialect.entries) {
+            NamedSql("/* first ; */ -- more ;\n SeLeCt ';' AS value, :id; /* done */", dialect, "Roles.list")
+                .requireBindings(setOf("id"))
+            val marker = if (dialect == Dialect.POSTGRESQL) "$1" else "?"
+            val positional = assertFailsWith<IllegalArgumentException> { NamedSql("SELECT $marker", dialect, "Roles.list") }
+            assertTrue("Roles.list" in positional.message.orEmpty())
+            NamedSql("SELECT '$marker'", dialect, "Roles.list").requireBindings(emptySet())
+            for (sql in listOf("/* empty */", "DELETE FROM roles", "WITH r AS (SELECT 1) SELECT * FROM r",
+                "SELECTED", "SELECT 1; /* done */ DELETE FROM roles", "SELECT 1; ;")) {
+                val failure = assertFailsWith<IllegalArgumentException> { NamedSql(sql, dialect, "Roles.list") }
+                assertTrue("Roles.list" in failure.message.orEmpty())
+                NamedSql(sql, dialect)
+            }
+        }
+        NamedSql("SELECT $$;:ignored$$; -- trailing", Dialect.POSTGRESQL, "Roles.list").requireBindings(emptySet())
+        for (comment in listOf("/*! special */", "/*M! special */")) {
+            assertFailsWith<IllegalArgumentException> { NamedSql("$comment SELECT 1", Dialect.MARIADB, "Roles.list") }
+        }
+    }
 
     @Test
     fun `when the SQL dialect changes then placeholders use its parameter syntax`() {

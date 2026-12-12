@@ -8,7 +8,22 @@ public enum class SortOrder { ASC, DESC }
 /** Builds a SELECT with mapped conditions, ordering, and pagination. */
 public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>, database: Database? = null) :
     TableWhere<T>(mapping, database) {
-    private val page = SelectPage(mapping.idColumn)
+    private val page = SelectPage(*mapping.keys.map { it.sql }.toTypedArray())
+    private var lockClause = ""
+    internal val locked: Boolean get() = lockClause.isNotEmpty()
+
+    /** Holds a shared row lock until the collecting transaction ends. */
+    public fun forShare() {
+        lock(if (mapping.dialect == Dialect.POSTGRESQL) " FOR SHARE" else " LOCK IN SHARE MODE")
+    }
+
+    /** Holds an exclusive row lock until the collecting transaction ends. */
+    public fun forUpdate() { lock(" FOR UPDATE") }
+
+    private fun lock(clause: String) {
+        require(lockClause.isEmpty() || lockClause == clause) { "Specify one row lock mode per query" }
+        lockClause = clause
+    }
 
     /** Adds a sort column. Earlier columns have higher precedence. */
     public fun orderBy(property: KProperty1<T, *>, order: SortOrder = SortOrder.ASC) {
@@ -20,7 +35,7 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
         page.limit(size, offset)
     }
 
-    internal fun sql(): String = mapping.selectAll + whereSql() + page.sql()
+    internal fun sql(): String = mapping.selectAll + whereSql() + page.sql() + lockClause
 
     internal fun bind(bind: (String, Any?, KClass<*>) -> Unit) {
         bindConditions(bind)

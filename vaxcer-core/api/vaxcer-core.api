@@ -1,3 +1,17 @@
+public abstract interface class io/vaxcer/cache/Cache {
+	public abstract fun get (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getOrLoad (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun invalidate (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/cache/LocalCache {
+	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun asCache ()Lio/vaxcer/cache/Cache;
+	public final fun get (Ljava/lang/Object;)Ljava/lang/Object;
+	public final fun getOrLoad (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun invalidate (Ljava/lang/Object;)Z
+}
+
 public abstract interface class io/vaxcer/core/ApplicationWorker {
 	public fun beginShutdown ()V
 	public abstract fun start ()V
@@ -322,5 +336,9 @@ public abstract interface class io/vaxcer/messaging/MessageSubscription {
 
 public abstract interface class io/vaxcer/messaging/SubscriptionLagObserver {
 	public abstract fun lag (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Long;)V
+}
+
+public abstract interface class io/vaxcer/messaging/SubscriptionStoppedObserver {
+	public abstract fun stopped (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 }
 

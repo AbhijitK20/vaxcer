@@ -20,6 +20,10 @@ public final class io/vaxcer/data/redis/RedisOperations {
 	public fun <init> (Lio/vaxcer/data/redis/Redis;)V
 	public final fun addScored (Ljava/lang/String;Ljava/lang/String;DLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun addToSet (Ljava/lang/String;[Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun cache-5qebJ5I (Ljava/lang/String;JJ)Lio/vaxcer/cache/Cache;
+	public static synthetic fun cache-5qebJ5I$default (Lio/vaxcer/data/redis/RedisOperations;Ljava/lang/String;JJILjava/lang/Object;)Lio/vaxcer/cache/Cache;
+	public final fun cache-yB38o-w (Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;J)Lio/vaxcer/cache/Cache;
+	public static synthetic fun cache-yB38o-w$default (Lio/vaxcer/data/redis/RedisOperations;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;JILjava/lang/Object;)Lio/vaxcer/cache/Cache;
 	public final fun decrement (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun decrement$default (Lio/vaxcer/data/redis/RedisOperations;Ljava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun delete ([Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -28,6 +32,7 @@ public final class io/vaxcer/data/redis/RedisOperations {
 	public final fun get (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getAndDelete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getMany ([Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getOrLoad-dWUq8MI (Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun hashDelete (Ljava/lang/String;[Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun hashGet (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun hashGetAll (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -37,6 +42,7 @@ public final class io/vaxcer/data/redis/RedisOperations {
 	public final fun hashSet (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun increment (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun increment$default (Lio/vaxcer/data/redis/RedisOperations;Ljava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun invalidate (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun isMember (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun listLength (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun members (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -1,0 +1,17 @@
+---
+description: vaxcer 버전별 주요 변경 사항과 업그레이드할 때 바꿔야 할 의존성, Java 버전, 설정 키
+---
+
+# 버전별 변경 사항
+
+설치한 버전보다 높은 항목에서 앱에 필요한 변경을 확인하세요. Maven Central에 배포된 최신 릴리스는 `1.3.0`입니다. [배포된 버전 목록](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions)
+
+| 버전 | 주요 변경 사항 |
+|---|---|
+| [미출시 · 1.4.0-SNAPSHOT](./releases/unreleased){#unreleased} | OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증 |
+| [1.3.0](./releases/v1-3-0){#v1-3-0} | 최소 Java 버전이 25로 올라가고 설정 키와 모듈 이름이 바뀌었습니다. |
+| [1.2.1](./releases/v1-2-1){#v1-2-1} | Maven 그룹이 `io.github.vaxcer`로 바뀌었습니다. Java 21을 계속 사용할 수 있습니다. |
+| [1.2.0](./releases/v1-2-0){#v1-2-0} | 설정 파일이 YAML에서 TOML로 바뀌었습니다. Kafka, JWT, Prometheus 모듈을 추가했습니다. |
+| [1.1.0](./releases/v1-1-0){#v1-1-0} | DI 팩토리 어노테이션이 `@Bean`에서 `@Vaxel`로 바뀌었습니다. |
+| [1.0.1](./releases/v1-0-1){#v1-0-1} | Java 21의 컴포넌트 스캔과 데이터베이스 트랜잭션 공유 문제를 수정했습니다. |
+| [1.0.0](./releases/v1-0-0){#v1-0-0} | 첫 릴리스. 코루틴 HTTP 서버, R2DBC, Redis, KSP를 제공합니다. |

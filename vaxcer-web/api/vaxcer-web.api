@@ -32,6 +32,10 @@ public abstract interface class io/vaxcer/web/WebHandler$NotFoundHandler {
 public abstract interface annotation class io/vaxcer/web/annotation/Blocking : java/lang/annotation/Annotation {
 }
 
+public abstract interface annotation class io/vaxcer/web/annotation/Controller : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
 public abstract interface annotation class io/vaxcer/web/annotation/ControllerAdvice : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
 }
@@ -62,6 +66,7 @@ public abstract interface annotation class io/vaxcer/web/annotation/PatchMapping
 
 public abstract interface annotation class io/vaxcer/web/annotation/PathVariable : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
+	public abstract fun strict ()Z
 }
 
 public abstract interface annotation class io/vaxcer/web/annotation/PostMapping : java/lang/annotation/Annotation {
@@ -70,6 +75,12 @@ public abstract interface annotation class io/vaxcer/web/annotation/PostMapping 
 
 public abstract interface annotation class io/vaxcer/web/annotation/PutMapping : java/lang/annotation/Annotation {
 	public abstract fun path ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/web/annotation/RateLimit : java/lang/annotation/Annotation {
+	public abstract fun maxKeys ()I
+	public abstract fun requests ()I
+	public abstract fun windowSeconds ()I
 }
 
 public abstract interface annotation class io/vaxcer/web/annotation/RequestBody : java/lang/annotation/Annotation {
@@ -88,6 +99,7 @@ public abstract interface annotation class io/vaxcer/web/annotation/RequestMappi
 
 public abstract interface annotation class io/vaxcer/web/annotation/RequestParam : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
+	public abstract fun strict ()Z
 }
 
 public abstract interface annotation class io/vaxcer/web/annotation/ResponseStatus : java/lang/annotation/Annotation {
@@ -118,6 +130,7 @@ public final class io/vaxcer/web/client/ClientRequest {
 	public final fun headerValue (Ljava/lang/String;)Ljava/lang/String;
 	public final fun query (Ljava/lang/String;Ljava/lang/Object;)Lio/vaxcer/web/client/ClientRequest;
 	public final fun retrieve (Ljava/lang/reflect/Type;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun retrieveNdjson (Ljava/lang/reflect/Type;)Lkotlinx/coroutines/flow/Flow;
 	public final fun retrieveOrNull (Ljava/lang/reflect/Type;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun textBody (Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/web/client/ClientRequest;
 	public static synthetic fun textBody$default (Lio/vaxcer/web/client/ClientRequest;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/vaxcer/web/client/ClientRequest;
@@ -133,6 +146,7 @@ public final class io/vaxcer/web/client/ClientResponse {
 	public final fun getMethod ()Lio/vaxcer/web/http/HttpMethod;
 	public final fun getStatus ()Lio/vaxcer/web/http/HttpStatus;
 	public final fun getUri ()Ljava/net/URI;
+	public final fun isStreaming ()Z
 	public final fun isSuccess ()Z
 	public final fun requireSuccess ()Lio/vaxcer/web/client/ClientResponse;
 	public fun toString ()Ljava/lang/String;
@@ -283,6 +297,18 @@ public final class io/vaxcer/web/filter/ForwardedHeadersFilter$Companion {
 	public final fun getDEFAULT_TRUSTED_PROXIES ()Ljava/util/List;
 }
 
+public final class io/vaxcer/web/filter/RateLimitFilter : io/vaxcer/web/filter/WebFilter {
+	public static final field Companion Lio/vaxcer/web/filter/RateLimitFilter$Companion;
+	public static final field DEFAULT_MAX_KEYS I
+	public synthetic fun <init> (IJILkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJILkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun filter (Lio/vaxcer/web/http/HttpRequest;Lio/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun rejectIfLimited (Lio/vaxcer/web/http/HttpRequest;)Lio/vaxcer/web/http/HttpResponse;
+}
+
+public final class io/vaxcer/web/filter/RateLimitFilter$Companion {
+}
+
 public abstract interface class io/vaxcer/web/filter/WebFilter {
 	public abstract fun filter (Lio/vaxcer/web/http/HttpRequest;Lio/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -422,6 +448,7 @@ public final class io/vaxcer/web/http/HttpMethod : java/lang/Enum {
 	public static final field PATCH Lio/vaxcer/web/http/HttpMethod;
 	public static final field POST Lio/vaxcer/web/http/HttpMethod;
 	public static final field PUT Lio/vaxcer/web/http/HttpMethod;
+	public static final field QUERY Lio/vaxcer/web/http/HttpMethod;
 	public static final field TRACE Lio/vaxcer/web/http/HttpMethod;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/web/http/HttpMethod;
@@ -744,6 +771,10 @@ public final class io/vaxcer/web/mvc/HandlerInterceptor$DefaultImpls {
 	public static fun appliesTo (Lio/vaxcer/web/mvc/HandlerInterceptor;Lio/vaxcer/web/mvc/HandlerInfo;)Z
 }
 
+public final class io/vaxcer/web/mvc/JakartaParameterValidationKt {
+	public static final fun validateParametersWith (Lio/vaxcer/web/mvc/ControllerRegistrar;Ljakarta/validation/Validator;)V
+}
+
 public final class io/vaxcer/web/mvc/MethodParameter {
 	public final fun getClassifier ()Lkotlin/reflect/KClass;
 	public final fun getHandlerDescription ()Ljava/lang/String;
@@ -793,7 +824,12 @@ public abstract interface class io/vaxcer/web/routing/RouteAccess {
 }
 
 public abstract interface class io/vaxcer/web/routing/RouteContributor {
+	public fun afterRoutesRegistered ()V
 	public abstract fun register (Lio/vaxcer/web/routing/RoutesBuilder;)V
+}
+
+public final class io/vaxcer/web/routing/RouteContributor$DefaultImpls {
+	public static fun afterRoutesRegistered (Lio/vaxcer/web/routing/RouteContributor;)V
 }
 
 public abstract interface class io/vaxcer/web/routing/RouteHandler {
@@ -951,14 +987,16 @@ public final class io/vaxcer/web/validation/FieldError {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/web/validation/JakartaBodyValidator : io/vaxcer/web/validation/BodyValidator {
+public final class io/vaxcer/web/validation/JakartaBodyValidator : io/vaxcer/web/validation/BodyValidator, java/lang/AutoCloseable {
 	public static final field Companion Lio/vaxcer/web/validation/JakartaBodyValidator$Companion;
 	public fun <init> (Ljakarta/validation/Validator;)V
+	public fun close ()V
 	public fun validate (Ljava/lang/Object;)Ljava/util/List;
 }
 
 public final class io/vaxcer/web/validation/JakartaBodyValidator$Companion {
 	public final fun createDefault ()Lio/vaxcer/web/validation/JakartaBodyValidator;
+	public final fun createDefaultValidator ()Ljakarta/validation/Validator;
 }
 
 public final class io/vaxcer/web/validation/ValidationException : io/vaxcer/web/error/ResponseStatusException {

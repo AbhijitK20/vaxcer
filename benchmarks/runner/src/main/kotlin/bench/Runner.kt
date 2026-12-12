@@ -7,14 +7,14 @@ import java.net.URI
 import java.time.LocalDate
 import java.util.Locale
 
-data class Target(val name: String, val app: String)
+data class Target(val key: String, val name: String, val app: String)
 data class Scenario(val name: String, val path: String, val connections: Int)
 data class Row(val target: String, val scenario: Scenario, val result: LoadResult, val cpuMicrosPerRequest: Double)
 
 private val TARGETS = listOf(
-    Target("vaxcer", "vaxcer-app"),
-    Target("Ktor (Netty)", "ktor-app"),
-    Target("Spring WebFlux", "webflux-app"),
+    Target("vaxcer", "vaxcer", "vaxcer-app"),
+    Target("ktor", "Ktor (Netty)", "ktor-app"),
+    Target("spring", "Spring WebFlux", "webflux-app"),
 )
 
 private val SCENARIOS = listOf(
@@ -25,16 +25,23 @@ private val SCENARIOS = listOf(
 )
 
 /**
- * Arguments: `--duration 10 --warmup 5 --threads 4 --targets vaxcer,ktor --out docs/reference/benchmarks.md`
+ * Arguments: `--duration 10 --warmup 5 --threads 4 --targets vaxcer,ksp --out build/benchmarks/ksp.md`
  */
 fun main(args: Array<String>) {
     val options = args.toList().chunked(2).associate { (k, v) -> k.removePrefix("--") to v }
     val duration = options["duration"]?.toInt() ?: 10
     val warmup = options["warmup"]?.toInt() ?: 5
     val threads = options["threads"]?.toInt() ?: 6
-    val selected = options["targets"]?.split(",")?.map { it.lowercase() }
-    val out = File(options["out"] ?: "docs/reference/benchmarks.md")
-    val targets = TARGETS.filter { t -> selected == null || selected.any { t.name.lowercase().startsWith(it) } }
+    require(duration > 0 && warmup >= 0 && threads > 0) { "Duration and threads must be positive. Warm-up must be nonnegative." }
+    val out = File(options["out"] ?: "build/benchmarks/run-${System.currentTimeMillis()}.md")
+    val scenarios = options["path"]?.let { path ->
+        listOf(SCENARIOS.singleOrNull { it.path == path } ?: error("Unknown benchmark path '$path'. Select one of ${SCENARIOS.joinToString { it.path }}."))
+    } ?: SCENARIOS
+    val targets = options["targets"]?.split(",")?.map { key ->
+        if (key.equals("ksp", ignoreCase = true)) Target("ksp", "vaxcer (KSP)", "vaxcer-ksp-app")
+        else TARGETS.singleOrNull { it.name.startsWith(key, ignoreCase = true) }
+            ?: error("Unknown benchmark target '$key'. Use vaxcer, ksp, ktor, or spring.")
+    }?.distinct() ?: TARGETS
 
     val rows = mutableListOf<Row>()
     val startup = mutableMapOf<String, Long>()
@@ -58,11 +65,11 @@ fun main(args: Array<String>) {
                 waitUntilUp(port)
                 startup[target.name] = (System.nanoTime() - began) / 1_000_000
                 println("== ${target.name} (port $port, startup ${startup[target.name]} ms)")
-                for (scenario in SCENARIOS) {
-                    load.run("127.0.0.1", port, scenario.path, scenario.connections, warmup)
-                    val cpuBefore = cpuSeconds(process.pid())
-                    val result = load.run("127.0.0.1", port, scenario.path, scenario.connections, duration)
-                    val cpuPerRequest = (cpuSeconds(process.pid()) - cpuBefore) * 1e6 / result.requests
+                for (scenario in scenarios) {
+                    if (warmup > 0) load.run("127.0.0.1", port, scenario.path, scenario.connections, warmup)
+                    val result = load.run("127.0.0.1", port, scenario.path, scenario.connections, duration) { cpuSeconds(process.pid()) }
+                    check(result.requests > 0) { "No requests completed for ${target.name} ${scenario.path}. Errors: ${result.errorCauses}" }
+                    val cpuPerRequest = result.serverCpuSeconds * 1e6 / result.requests
                     rows += Row(target.name, scenario, result, cpuPerRequest)
                     println(String.format(Locale.ROOT, "  %-22s %10.0f req/s  p50 %6.2fms  p99 %7.2fms  p99.9 %7.2fms  cpu %5.1fus/req  errors %d",
                         scenario.name, result.rps, result.latency.percentile(0.5), result.latency.percentile(0.99),
@@ -77,7 +84,7 @@ fun main(args: Array<String>) {
         }
     }
     out.parentFile?.mkdirs()
-    out.writeText(report(rows, startup, memory, duration, warmup, threads))
+    out.writeText(report(targets, rows, startup, memory, duration, warmup, threads))
     println("Results: ${out.path}")
 }
 
@@ -95,7 +102,7 @@ private fun waitUntilUp(port: Int) {
     error("Server on port $port did not start within 60 seconds")
 }
 
-/** CPU time used by the process in seconds (user + system). The format of `ps -o time=` is [[dd-]hh:]mm:ss.ss. */
+/** Accumulated user and system CPU time. ps uses [[dd-]hh:]mm:ss.ss. */
 private fun cpuSeconds(pid: Long): Double {
     val text = ProcessBuilder("ps", "-o", "time=", "-p", pid.toString()).start().inputStream.bufferedReader().readText().trim()
     val (days, rest) = if ("-" in text) text.substringBefore("-").toDouble() to text.substringAfter("-") else 0.0 to text
@@ -108,7 +115,7 @@ private fun rssKb(pid: Long): Long =
 private fun command(vararg cmd: String): String =
     runCatching { ProcessBuilder(*cmd).redirectErrorStream(true).start().inputStream.bufferedReader().readText().trim() }.getOrDefault("?")
 
-private fun report(rows: List<Row>, startup: Map<String, Long>, memory: Map<String, Long>, duration: Int, warmup: Int, threads: Int): String {
+private fun report(targets: List<Target>, rows: List<Row>, startup: Map<String, Long>, memory: Map<String, Long>, duration: Int, warmup: Int, threads: Int): String {
     val cpu = command("sysctl", "-n", "machdep.cpu.brand_string").ifEmpty { System.getProperty("os.arch") }
     val cores = Runtime.getRuntime().availableProcessors()
     val sb = StringBuilder()
@@ -118,16 +125,27 @@ private fun report(rows: List<Row>, startup: Map<String, Long>, memory: Map<Stri
     sb.appendLine()
     sb.appendLine("# Benchmarks")
     sb.appendLine()
-    sb.appendLine("Run `./gradlew :benchmarks:runner:bench` to reproduce these results. Measurement date: ${LocalDate.now()}.")
+    val keys = targets.joinToString(",") { it.key }
+    val probeBody = System.getenv("VAXCER_BENCH_PROBE_BODY")?.takeIf { it == "buffered" || it == "streaming" }
+    val prefix = probeBody?.let { "VAXCER_BENCH_PROBE_BODY=$it " }.orEmpty()
+    val scenarios = rows.map { it.scenario }.distinct()
+    val pathOption = scenarios.singleOrNull()?.let { " --path '${it.path}'" }.orEmpty()
+    sb.appendLine("Measured on ${LocalDate.now()}. To repeat the run, set `JAVA_HOME` to JDK ${System.getProperty("java.version")} and run these commands from the repository root.")
+    sb.appendLine()
+    sb.appendLine("```sh")
+    sb.appendLine("./gradlew :benchmarks:runner:installDist " + targets.joinToString(" ") { ":benchmarks:${it.app}:installDist" })
+    sb.appendLine("${prefix}benchmarks/runner/build/install/runner/bin/runner --targets $keys --warmup $warmup --duration $duration --threads $threads$pathOption")
+    sb.appendLine("```")
     sb.appendLine()
     sb.appendLine("- Environment: $cpu ($cores cores), ${System.getProperty("os.name")} ${System.getProperty("os.version")}, JDK ${System.getProperty("java.version")}")
     sb.appendLine("- Server JVM: `-Xms1g -Xmx1g` with each framework's defaults. The load generator and server share the same CPUs.")
     sb.appendLine("- Load: a Netty client ($threads threads) sends the next request on each keep-alive connection after receiving the response. Warm-up: ${warmup}s. Measurement: ${duration}s.")
-    sb.appendLine("- Vaxcer and WebFlux use annotated controllers. Ktor uses its routing DSL. All three use Jackson for JSON.")
-    sb.appendLine("- The Ktor JSON benchmark uses `ContentNegotiation` with Jackson. Results may differ with kotlinx.serialization.")
-    sb.appendLine("- Server CPU per request is user and system CPU time, including GC, divided by completed requests. The load generator shares the machine and can limit throughput.")
+    if (targets.any { it.key == "vaxcer" }) sb.appendLine("- The vaxcer target uses reflection for dependency injection and controller calls.")
+    if (targets.any { it.key == "ksp" }) sb.appendLine("- The ksp target builds the same Vaxcer controllers with KSP and requires generated definitions.")
+    if (targets.any { it.key == "ktor" }) sb.appendLine("- Ktor uses its routing DSL and `ContentNegotiation` with Jackson. Results may differ with kotlinx.serialization.")
+    sb.appendLine("- Server CPU per request is the process CPU time sampled after all connection attempts and before draining, divided by requests sent and completed during the timed window. It includes GC. The load generator shares the machine and can limit throughput.")
     sb.appendLine()
-    for (scenario in SCENARIOS) {
+    for (scenario in scenarios) {
         sb.appendLine("## ${scenario.name} (`GET ${scenario.path}`, ${scenario.connections} connections)")
         sb.appendLine()
         sb.appendLine("| Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |")
@@ -144,7 +162,7 @@ private fun report(rows: List<Row>, startup: Map<String, Long>, memory: Map<Stri
     sb.appendLine("| Framework | Time to first response | RSS after measurement |")
     sb.appendLine("|---|---:|---:|")
     for (name in startup.keys) {
-        sb.appendLine("| $name | ${startup[name]} ms | ${(memory[name] ?: 0) / 1024} MB |")
+        sb.appendLine("| $name | ${startup[name]} ms | ${(memory[name] ?: 0) / 1024} MiB |")
     }
     sb.appendLine()
     sb.appendLine("Startup time runs from process launch to the first HTTP 200 response and includes JVM startup.")

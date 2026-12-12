@@ -226,6 +226,42 @@ class VaxelContainerTest {
         assertEquals(listOf("first:init", "second:init", "second:close", "first:destroy"), events.log)
     }
 
+    class FailingFlush(private val events: Events) : AutoCloseable {
+        @PreDestroy
+        fun flush() {
+            events.log += "flush"
+            error("Flush failed")
+        }
+
+        override fun close() { events.log += "close" }
+    }
+
+    @Test
+    fun `when a pre-destroy hook fails then the resource still closes`() {
+        val c = container(Events::class, FailingFlush::class)
+        val events = c.get<Events>()
+        c.close()
+        assertEquals(listOf("flush", "close"), events.log)
+    }
+
+    open class CloseableResource(protected val events: Events) : AutoCloseable {
+        @PreDestroy
+        override fun close() { events.log += "close" }
+    }
+
+    class BufferedResource(events: Events) : CloseableResource(events) {
+        @PreDestroy
+        fun flush() { events.log += "flush" }
+    }
+
+    @Test
+    fun `when an annotated close method is inherited then it runs once after the other hook`() {
+        val c = container(Events::class, BufferedResource::class)
+        val events = c.get<Events>()
+        c.close()
+        assertEquals(listOf("flush", "close"), events.log)
+    }
+
     class Exploding {
         init { error("boom") }
     }

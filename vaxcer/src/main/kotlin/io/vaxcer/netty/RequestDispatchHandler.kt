@@ -11,10 +11,11 @@ import io.netty.handler.codec.http.DefaultFullHttpRequest
 import io.netty.handler.codec.http.DefaultFullHttpResponse
 import io.netty.handler.codec.http.DefaultHttpContent
 import io.netty.handler.codec.http.DefaultHttpHeaders
-import io.netty.handler.codec.http.DefaultHttpResponse
 import io.netty.handler.codec.http.FullHttpRequest
 import io.netty.handler.codec.http.HttpHeaderNames
+import io.netty.handler.codec.http.HttpHeaderValues
 import io.netty.handler.codec.http.HttpMethod as NettyHttpMethod
+import io.netty.handler.codec.http.HttpResponse as NettyHttpResponse
 import io.netty.handler.codec.http.HttpResponseStatus
 import io.netty.handler.codec.http.HttpUtil
 import io.netty.handler.codec.http.HttpVersion
@@ -138,17 +139,18 @@ internal class RequestDispatchHandler(
     private fun process(ctx: ChannelHandlerContext, msg: FullHttpRequest) {
         val keepAlive = HttpUtil.isKeepAlive(msg)
         if (!msg.decoderResult().isSuccess) {
-            respond(ctx, HttpResponse.status(HttpStatus.BAD_REQUEST), keepAlive = false, head = false, body = null)
+            respond(ctx, HttpResponse.status(HttpStatus.BAD_REQUEST), msg.protocolVersion(), keepAlive = false, head = false, body = null)
             return
         }
         val method = HttpMethod.resolve(msg.method().name())
         if (method == null) {
-            respond(ctx, HttpResponse.status(HttpStatus.NOT_IMPLEMENTED), keepAlive, head = false, body = null)
+            respond(ctx, HttpResponse.status(HttpStatus.NOT_IMPLEMENTED), msg.protocolVersion(), keepAlive, head = false, body = null)
             return
         }
         val query = QueryStringDecoder(msg.uri())
         // Copy the required data before Netty releases the message on return.
         val request = NettyHttpRequest(
+            protocolVersion = msg.protocolVersion(),
             method = method,
             path = query.rawPath(),
             headers = copyHeaders(msg),
@@ -158,7 +160,7 @@ internal class RequestDispatchHandler(
             remoteAddress = remoteAddress,
             scheme = scheme,
         )
-        dispatch(ctx, request, keepAlive, head = method == HttpMethod.HEAD, body = null, uri = msg.uri())
+        dispatch(ctx, request, keepAlive, body = null, uri = msg.uri())
     }
 
     /** Starts the handler with the headers while chunks continue arriving through [StreamingRequest.body]. */
@@ -166,6 +168,7 @@ internal class RequestDispatchHandler(
         val head = msg.request
         val query = QueryStringDecoder(head.uri())
         val request = NettyHttpRequest(
+            protocolVersion = head.protocolVersion(),
             method = HttpMethod.resolve(head.method().name())!!,
             path = query.rawPath(),
             headers = copyHeaders(head),
@@ -176,10 +179,10 @@ internal class RequestDispatchHandler(
             remoteAddress = remoteAddress,
             scheme = scheme,
         )
-        dispatch(ctx, request, HttpUtil.isKeepAlive(head), head = false, body = msg.body, uri = head.uri())
+        dispatch(ctx, request, HttpUtil.isKeepAlive(head), body = msg.body, uri = head.uri())
     }
 
-    private fun dispatch(ctx: ChannelHandlerContext, request: NettyHttpRequest, keepAlive: Boolean, head: Boolean, body: NettyBodyStream?, uri: String) {
+    private fun dispatch(ctx: ChannelHandlerContext, request: NettyHttpRequest, keepAlive: Boolean, body: NettyBodyStream?, uri: String) {
         val requestId = request.headers[REQUEST_ID_HEADER]?.takeIf { it.isValidRequestId() } ?: runtime.nextRequestId()
         val baseContext = runtime.requestContext(ctx.channel().eventLoop(), requestId)
         // Always present so that filters such as tracing can read the matched route.
@@ -203,10 +206,11 @@ internal class RequestDispatchHandler(
                 if (REQUEST_ID_HEADER !in response.headers) response.headers[REQUEST_ID_HEADER] = requestId
                 val stream = response.stream
                 val webSocket = response.webSocket
+                val head = request.method == HttpMethod.HEAD
                 when {
                     webSocket != null -> upgrade(ctx, request, uri, response, webSocket, baseContext, keepAlive)
-                    stream == null -> respond(ctx, response, keepAlive, head, body)
-                    else -> respondStreaming(ctx, response, stream, keepAlive, head, body)
+                    stream == null -> respond(ctx, response, request.protocolVersion, keepAlive, head, body)
+                    else -> respondStreaming(ctx, response, stream, request.protocolVersion, keepAlive, head, body)
                 }
             }
         }
@@ -237,7 +241,7 @@ internal class RequestDispatchHandler(
         if (!channel.isActive) return
         if (channel is Http2StreamChannel || request.method != HttpMethod.GET || !isWebSocketUpgrade(request)) {
             exchange?.status = HttpStatus.BAD_REQUEST.code
-            respond(ctx, HttpResponse.text("A WebSocket upgrade requires an HTTP/1.1 GET request with Upgrade: websocket", HttpStatus.BAD_REQUEST), keepAlive, head = false, body = null)
+            respond(ctx, HttpResponse.text("A WebSocket upgrade requires an HTTP/1.1 GET request with Upgrade: websocket", HttpStatus.BAD_REQUEST), request.protocolVersion, keepAlive, head = false, body = null)
             return
         }
         val handshakeRequest = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, NettyHttpMethod.GET, uri, Unpooled.EMPTY_BUFFER)
@@ -314,7 +318,7 @@ internal class RequestDispatchHandler(
         return false
     }
 
-    private fun respond(ctx: ChannelHandlerContext, response: HttpResponse, keepAlive: Boolean, head: Boolean, body: NettyBodyStream?) {
+    private fun respond(ctx: ChannelHandlerContext, response: HttpResponse, version: HttpVersion, keepAlive: Boolean, head: Boolean, body: NettyBodyStream?) {
         val channel = ctx.channel()
         if (!channel.isActive) return
         val keep = keepAliveAfter(keepAlive, body) && !draining
@@ -329,12 +333,25 @@ internal class RequestDispatchHandler(
             // RFC 9110 8.6: no Content-Length on 204. On 304 only the length of the 200 body, so keep what the handler set.
             204 -> headers.remove(HttpHeaderNames.CONTENT_LENGTH)
             304 -> Unit
-            // Send the same Content-Length as GET on a HEAD response, even though HEAD has no body.
-            else -> headers.set(HttpHeaderNames.CONTENT_LENGTH, response.body.size)
+            else -> {
+                // A HEAD handler can supply the GET length without constructing the body.
+                val declared = if (head && response.body.isEmpty()) headers.get(HttpHeaderNames.CONTENT_LENGTH) else null
+                val length = declared?.takeIf { it.isNotEmpty() && it.all { ch -> ch in '0'..'9' } }
+                headers.set(HttpHeaderNames.CONTENT_LENGTH, length ?: response.body.size)
+            }
         }
-        HttpUtil.setKeepAlive(nettyResponse, keep)
+        setConnection(nettyResponse, version, keep)
 
         ctx.writeAndFlush(nettyResponse).addListener(written(ctx, keep))
+    }
+
+    private fun setConnection(response: NettyHttpResponse, requestVersion: HttpVersion, keep: Boolean) {
+        if (requestVersion == HttpVersion.HTTP_1_0) {
+            response.headers().remove(HttpHeaderNames.TRANSFER_ENCODING)
+            response.headers().set(HttpHeaderNames.CONNECTION, if (keep) HttpHeaderValues.KEEP_ALIVE else HttpHeaderValues.CLOSE)
+        } else {
+            HttpUtil.setKeepAlive(response, keep)
+        }
     }
 
     private fun reportExchange(completed: Boolean) {
@@ -366,6 +383,7 @@ internal class RequestDispatchHandler(
         ctx: ChannelHandlerContext,
         response: HttpResponse,
         stream: Flow<ByteArray>,
+        version: HttpVersion,
         keepAlive: Boolean,
         head: Boolean,
         body: NettyBodyStream?,
@@ -374,16 +392,16 @@ internal class RequestDispatchHandler(
         if (!channel.isActive) return
         // The response stream can consume the request body, for example while processing an upload.
         // Check for unread request data after the response stream finishes.
-        val reuse = keepAlive && !draining
-        val start = DefaultHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(response.status.code, response.status.reason))
+        val start = StreamingHttpResponse(version, HttpResponseStatus.valueOf(response.status.code, response.status.reason))
         response.headers.forEach { name, value -> start.headers().add(name, value) }
-        // Keep a Content-Length that the handler set, for example for a file. Otherwise use chunked encoding.
+        // HTTP/1.0 uses connection close to delimit a stream with no declared length.
         val declared = response.headers[HttpHeaderNames.CONTENT_LENGTH.toString()]?.toLongOrNull()?.takeIf { it >= 0 }
+        val reuse = keepAlive && !draining && (declared != null || version != HttpVersion.HTTP_1_0)
         if (declared == null) {
             start.headers().remove(HttpHeaderNames.CONTENT_LENGTH)
-            HttpUtil.setTransferEncodingChunked(start, true)
+            if (version != HttpVersion.HTTP_1_0) HttpUtil.setTransferEncodingChunked(start, true)
         }
-        HttpUtil.setKeepAlive(start, reuse)
+        setConnection(start, version, reuse)
         if (head) {
             ctx.write(start)
             finish(ctx, reuse, body)
@@ -410,7 +428,7 @@ internal class RequestDispatchHandler(
         finish(ctx, reuse, body)
     }
 
-    /** Finishes the chunked response and checks whether the connection can be reused. */
+    /** Flushes the end of the stream and checks whether the connection can be reused. */
     private fun finish(ctx: ChannelHandlerContext, keepAlive: Boolean, body: NettyBodyStream?) {
         val keep = keepAliveAfter(keepAlive, body)
         val future = ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT)

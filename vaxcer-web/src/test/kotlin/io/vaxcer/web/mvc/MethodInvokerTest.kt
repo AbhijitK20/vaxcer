@@ -3,46 +3,75 @@ package io.vaxcer.web.mvc
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Test
-import kotlin.reflect.full.memberFunctions
+import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class MethodInvokerTest {
-    open class Base {
-        open fun page(index: Int = 1): String = "base"
+    interface Paged {
+        fun page(limit: Int = 10): String
     }
 
-    class Controller : Base() {
-        override fun page(index: Int): String = "page $index"
+    class Pages : Paged {
+        override fun page(limit: Int): String = "limit=$limit"
     }
 
-    interface Lookup<T> {
-        suspend fun find(value: T? = null): String
-        suspend fun find(value: Int = 2): String = "number $value"
+    interface GenericLookup<T> {
+        fun key(value: T? = null): String
     }
 
-    class StringLookup : Lookup<String> {
-        override suspend fun find(value: String?): String {
+    interface TextLookup : GenericLookup<String> {
+        override fun key(value: String?): String
+    }
+
+    class Keys : TextLookup {
+        override fun key(value: String?): String = value ?: "all"
+    }
+
+    private abstract class Search {
+        protected abstract suspend fun search(query: String, page: Int = 2): String
+    }
+
+    private class SearchHandler : Search() {
+        override suspend fun search(query: String, page: Int): String {
             yield()
-            return value ?: "no value"
+            require(query.isNotEmpty()) { "Empty query" }
+            return "$query/$page"
         }
     }
 
     @Test
-    fun `an override uses its parent default and dispatches to the child`() = runTest {
-        val invoker = MethodInvoker(Controller(), Controller::page, false)
-
-        assertEquals("page 1", invoker.invoke(arrayOf(ArgumentBinder.Missing)))
-        assertEquals("page 3", invoker.invoke(arrayOf(3)))
+    fun `when an interface declares a default then the override uses it for missing arguments`() = runTest {
+        var generatedCalls = 0
+        val direct = GeneratedInvoker { target, args ->
+            generatedCalls++
+            val pages = target as Pages
+            if (args[0] === ArgumentBinder.Missing) pages.page() else pages.page(args[0] as Int)
+        }
+        for (generated in listOf(null, direct)) {
+            val invoker = MethodInvoker(Pages(), Pages::page, false, generated)
+            assertEquals("limit=10", invoker.invoke(arrayOf(ArgumentBinder.Missing)))
+            assertEquals("limit=4", invoker.invoke(arrayOf(4)))
+        }
+        assertEquals(2, generatedCalls)
     }
 
     @Test
-    fun `a suspend override uses the default from its specialized interface method`() = runTest {
-        val function = StringLookup::class.memberFunctions.single {
-            it.name == "find" && it.parameters[1].type.classifier == String::class
-        }
-        val invoker = MethodInvoker(StringLookup(), function, false)
+    fun `when an override specializes a generic parameter then it uses the original default declaration`() = runTest {
+        val invoker = MethodInvoker(Keys(), Keys::key, false)
+        assertEquals("all", invoker.invoke(arrayOf(ArgumentBinder.Missing)))
+        assertEquals("name", invoker.invoke(arrayOf("name")))
+    }
 
-        assertEquals("no value", invoker.invoke(arrayOf(ArgumentBinder.Missing)))
-        assertEquals("explicit", invoker.invoke(arrayOf("explicit")))
+    @Test
+    fun `when a suspend override inherits a default then it resumes with the result or handler failure`() = runTest {
+        val function = SearchHandler::class.declaredMemberFunctions.single { it.name == "search" }
+        val invoker = MethodInvoker(SearchHandler(), function, false)
+        assertEquals("shoes/2", invoker.invoke(arrayOf("shoes", ArgumentBinder.Missing)))
+        assertEquals("shoes/5", invoker.invoke(arrayOf("shoes", 5)))
+        val failure = assertFailsWith<IllegalArgumentException> {
+            invoker.invoke(arrayOf("", ArgumentBinder.Missing))
+        }
+        assertEquals("Empty query", failure.message)
     }
 }

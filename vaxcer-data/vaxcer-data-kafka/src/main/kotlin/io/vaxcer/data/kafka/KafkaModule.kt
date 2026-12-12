@@ -7,6 +7,7 @@ import io.vaxcer.messaging.MessageObserver
 import io.vaxcer.messaging.MessagePublisher
 import io.vaxcer.messaging.MessageSubscription
 import io.vaxcer.messaging.SubscriptionLagObserver
+import io.vaxcer.messaging.SubscriptionStoppedObserver
 
 public class KafkaModule : VaxcerModule {
     override val name: String = "kafka"
@@ -17,9 +18,16 @@ public class KafkaModule : VaxcerModule {
         container.register(VaxelDefinition("kafkaPublisher", KafkaPublisher::class, fallbackFor = MessagePublisher::class, source = "vaxcer-data-kafka") {
             KafkaPublisher(properties)
         })
+        container.register(VaxelDefinition("kafkaTopicInspector", KafkaTopicInspector::class, source = "vaxcer-data-kafka") {
+            KafkaTopicInspector(properties)
+        })
         container.register(VaxelDefinition("kafkaConsumers", KafkaConsumers::class, source = "vaxcer-data-kafka") {
             val subscriptions = container.getAll<KafkaSubscription>() + container.getAll<MessageSubscription>().map(::MessageListener)
-            KafkaConsumers(properties, subscriptions, container.getAll<MessageObserver>(), container.getAll<SubscriptionLagObserver>())
+            KafkaConsumers(
+                properties, subscriptions, container.getAll<MessageObserver>(),
+                container.getAll<SubscriptionLagObserver>(), container.getAll<SubscriptionStoppedObserver>(),
+                container.get<KafkaTopicInspector>()::topicId,
+            )
         })
     }
 }

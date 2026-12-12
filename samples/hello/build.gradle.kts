@@ -7,7 +7,6 @@ plugins {
 dependencies {
     implementation(project(":vaxcer"))
     ksp(project(":vaxcer-ksp")) // Generate Vaxel definitions at compile time (optional).
-    runtimeOnly(libs.logback.classic)
 }
 
 application {

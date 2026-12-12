@@ -1,0 +1,24 @@
+---
+description: Connect to PostgreSQL, MySQL, or MariaDB and choose a SQL API for your application
+---
+
+# Relational databases (RDB)
+
+## Connections and query APIs {#connect-to-a-database}
+
+Select a database name for its connection settings. Select an API in the same row for dependencies and query examples.
+
+| <span id="external-orms">Database</span> | vaxcer | <span id="exposed">Exposed</span> | <span id="komapper">Komapper</span> |
+| --- | --- | --- | --- |
+| [PostgreSQL](../postgresql/) | [SQL and table mapping](../postgresql/vaxcer) | [Table DSL](../postgresql/exposed) | [KSP entity mapping](../postgresql/komapper) |
+| [MySQL / MariaDB](../mysql-mariadb/) | [SQL and table mapping](../mysql-mariadb/vaxcer) | [Table DSL](../mysql-mariadb/exposed) | [KSP entity mapping](../mysql-mariadb/komapper) |
+
+- [Run Flyway migrations](../flyway) to apply schema changes before the server starts.
+- [Declare a SQL repository](../sql-repositories) to generate an implementation for queries on a Kotlin interface.
+
+## vaxcer-data API
+
+- [CRUD](../../../reference/data-access#table-mapping) · [Column names](../../../reference/data-access#columns) · [Write results](../../../reference/data-access#writes) · [Filtering and sorting](../../../reference/data-access#filtering)
+- [Aggregates](../../../reference/data-access#aggregates) · [Joins](../../../reference/data-access#joins) · [JSON columns](../../../reference/data-access#json)
+- [SQL queries](../../../reference/data-access#sql) · [Parameter binding](../../../reference/data-access#bindings) · [Result mapping](../../../reference/data-access#results) · [Updates and generated keys](../../../reference/data-access#modify-rows)
+- [Transactions](../../../reference/data-access#transactions) · [Borrowed connections](../../../reference/data-access#connections) · [ORM transactions](../../../reference/data-access#orm-transactions)

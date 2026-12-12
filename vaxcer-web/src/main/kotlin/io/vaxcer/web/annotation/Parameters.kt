@@ -2,29 +2,31 @@ package io.vaxcer.web.annotation
 
 import io.vaxcer.web.http.HttpHeader
 
-/** Uses the parameter name when no name is specified. */
+/** Binds a path variable. Set [strict] to require decimal integer input or an exact enum name. */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
-public annotation class PathVariable(val name: String = "")
+public annotation class PathVariable(val name: String = "", val strict: Boolean = false)
 
 /**
  * Binds a query parameter. A nullable parameter or one with a default value is optional.
- * The Kotlin declaration determines whether a value is required.
+ * Set [strict] to require decimal integer input or an exact enum name for each value.
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
-public annotation class RequestParam(val name: String = "")
+public annotation class RequestParam(val name: String = "", val strict: Boolean = false)
 
-/** Binds a header by its string name or [HttpHeader]. Omit both to derive the header name from the parameter. */
+/** Binds a header by its string name or [HttpHeader]. Omit both to infer a name such as `x-revision` from `xRevision`. */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
 public annotation class RequestHeader(val name: String = "", val header: HttpHeader = HttpHeader.PARAMETER_NAME)
 
-internal inline fun RequestHeader.resolveName(inferredName: () -> String): String {
-    if (header == HttpHeader.PARAMETER_NAME) return name.ifBlank(inferredName)
+private val HEADER_WORD_BOUNDARY = Regex("([a-z0-9])([A-Z])")
+
+internal fun RequestHeader.resolveName(parameterName: String): String {
+    if (header == HttpHeader.PARAMETER_NAME) return name.ifBlank { parameterName.replace(HEADER_WORD_BOUNDARY, "$1-$2").lowercase() }
     require(name.isEmpty()) { "Specify only one of name and header in @RequestHeader" }
     return header.fieldName
 }

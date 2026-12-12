@@ -58,6 +58,42 @@ class ConnectionTimeoutsTest {
     }
 
     @Test
+    fun `when a stream receives body bytes then only the next request has a read deadline`() {
+        val timer = RequestReadTimer(TimeUnit.SECONDS.toNanos(1))
+        val channel = EmbeddedChannel(timer.start, timer.end).also { it.freezeTime() }
+        channel.writeInbound(Unpooled.wrappedBuffer(byteArrayOf(1)))
+        val request = DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, "/upload")
+        channel.writeInbound(StreamingRequest(request, NettyBodyStream(channel, null, -1)))
+        channel.writeInbound(Unpooled.wrappedBuffer(byteArrayOf(2)))
+        channel.advanceTimeBy(2, TimeUnit.SECONDS)
+        channel.runScheduledPendingTasks()
+        assertTrue(channel.isActive)
+
+        timer.streamingBodyComplete()
+        channel.advanceTimeBy(2, TimeUnit.SECONDS)
+        channel.runScheduledPendingTasks()
+        assertTrue(channel.isActive)
+
+        channel.writeInbound(Unpooled.wrappedBuffer(byteArrayOf(3)))
+        channel.advanceTimeBy(1, TimeUnit.SECONDS)
+        channel.runScheduledPendingTasks()
+        assertFalse(channel.isActive)
+        channel.finishAndReleaseAll()
+    }
+
+    @Test
+    fun `when a buffered request follows a complete one in the same read then its body has a fresh deadline`() {
+        val channel = timedChannel()
+        channel.writeInbound(Unpooled.wrappedBuffer(byteArrayOf(1)))
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/"))
+        channel.writeInbound(DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, "/orders"))
+        channel.advanceTimeBy(1, TimeUnit.SECONDS)
+        channel.runScheduledPendingTasks()
+        assertFalse(channel.isActive)
+        channel.finishAndReleaseAll()
+    }
+
+    @Test
     fun `when an empty buffer arrives then the read deadline stays disarmed`() {
         val channel = timedChannel()
         channel.writeInbound(Unpooled.EMPTY_BUFFER)

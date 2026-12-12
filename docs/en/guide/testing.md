@@ -62,7 +62,7 @@ client.post("/events") {
 
 ## Forms, files, and cookies
 
-`form` builds an `application/x-www-form-urlencoded` body, and `multipart` builds a `multipart/form-data` body. `cookie` adds a value to the `Cookie` header.
+`form` builds an `application/x-www-form-urlencoded` body, and `multipart` builds a `multipart/form-data` body. `cookie` adds a value to the `Cookie` header. [Handle forms and file uploads](./forms-and-uploads)
 
 ```kotlin
 client.post("/login") { form("user" to "kim", "password" to "secret") }

@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // Exercise the legacy controller marker in the native image.
+
 package io.vaxcer.samples.nativecheck
 
 import io.vaxcer.web.annotation.GetMapping

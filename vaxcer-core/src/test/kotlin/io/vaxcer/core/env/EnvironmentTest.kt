@@ -185,6 +185,31 @@ class EnvironmentTest {
     }
 
     @Test
+    fun `when a numeric constructor field is empty then binding reports its path`() {
+        val env = Environment.of("pool.size" to "")
+        val error = assertFailsWith<ConfigurationException> { env.bind<Pool>("pool") }
+        assertEquals("Cannot convert property 'pool.size' to Int", error.message)
+    }
+
+    @Test
+    fun `when a non-null list element is empty then binding reports its index`() {
+        val env = Environment.of("ports[0]" to "")
+        val error = assertFailsWith<ConfigurationException> { env.property<List<Int>>("ports") }
+        assertEquals("Cannot convert property 'ports[0]' to Int", error.message)
+        assertEquals(listOf(null), env.property<List<Int?>>("ports"))
+        assertEquals(listOf(""), env.property<List<String>>("ports"))
+    }
+
+    @Test
+    fun `when a non-null map value is empty then binding reports its key`() {
+        val env = Environment.of("limits.read" to "")
+        val error = assertFailsWith<ConfigurationException> { env.property<Map<String, Int>>("limits") }
+        assertEquals("Cannot convert property 'limits.read' to Int", error.message)
+        assertEquals(mapOf("read" to null), env.property<Map<String, Int?>>("limits"))
+        assertNull(env.property<Int>("limits.read"))
+    }
+
+    @Test
     fun `when a typed property is requested then lookup converts available values and returns null for missing keys`() {
         val env = Environment.of("a.port" to "8080", "a.list[0]" to "1", "a.list[1]" to "2")
         assertEquals(8080, env.property<Int>("a.port"))

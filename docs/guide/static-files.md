@@ -29,7 +29,8 @@ precompressed = true
 - `/`나 `/docs/`처럼 디렉터리 경로를 요청하면 그 디렉터리의 `index.html`을 제공합니다.
 - `Content-Type`은 파일 확장자로 정합니다. 모르는 확장자는 `application/octet-stream`입니다.
 - 파일의 수정 시각을 알 수 있으면 `Last-Modified`를 보냅니다. 파일 크기까지 알 수 있으면 `ETag`도 보냅니다.
-- 요청의 `If-None-Match`가 `ETag`와 맞으면 304로 응답합니다. `If-None-Match`가 있으면 `If-Modified-Since`는 보지 않습니다. `If-None-Match`가 없을 때는 수정 시각이 `If-Modified-Since`와 같거나 이전이면 304로 응답합니다.
+- `If-None-Match` 헤더가 여러 줄이면 그중 하나의 태그라도 파일의 `ETag`와 일치할 때 304를 반환합니다. `If-None-Match: *`이면 파일에 `ETag`가 없어도 파일이 존재하면 304를 반환합니다.
+- `If-None-Match`가 없을 때만 `If-Modified-Since`를 확인합니다. 파일 수정 시각이 지정한 시각과 같거나 이전이면 304를 반환합니다.
 - 크기가 1MiB(1,048,576바이트)를 넘거나 크기를 알 수 없는 파일은 나눠 보냅니다.
 
 ## 범위 요청

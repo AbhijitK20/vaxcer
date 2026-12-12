@@ -41,17 +41,53 @@ class BookRepository(db: DatabaseClient) {
 
 ### 쓰기와 반환값 {#writes}
 
-- `insert`에 ID를 넘기면 그 값을 저장합니다. ID가 `null`이면 해당 열을 생략하고 DB에서 생성한 키를 드라이버로 받습니다. 두 경우 모두 ID를 반환합니다. 원래 객체에도 ID가 필요하면 `book.copy(id = id)`로 복사하세요.
+- `books.insert(book)`은 저장한 행의 ID를 반환합니다. `book.id`가 있으면 그 값을 저장하고, `null`이면 DB가 생성한 키를 받습니다. ID를 채운 객체가 필요하면 `book.copy(id = id)`로 복사하세요.
 - `update`는 ID로 행을 찾아 키를 제외한 매핑 열을 모두 수정합니다. `null`도 저장합니다. `update`와 `deleteById`의 반환값은 드라이버가 보고한 변경 행 수입니다.
 - `updateById`는 지정한 열 하나만 수정합니다. `books.updateById(id, Book::subtitle, null)`처럼 값을 지울 수 있습니다.
+
+단일 키와 복합 키 테이블 모두 `insert { ... }`로 열을 지정해 행을 추가할 수 있습니다. 반환값은 영향받은 행 수입니다. 생략한 열에는 DB의 기본값이 적용됩니다. SQL `NULL`을 저장하려면 nullable 프로퍼티에 `null`을 지정하세요. 키가 중복되면 DB가 오류를 반환하고 기존 행은 유지됩니다.
+
+다음 예제는 `project_id`와 `name`을 복합 기본 키로 사용합니다. `table`에 두 키의 프로퍼티를 모두 전달하세요. [예제 테이블을 만드는 SQL](../guide/data/flyway#migration-script)
+
+```kotlin
+data class Role(val projectId: Long, val name: String, val description: String?)
+
+val roles = db.table("project_roles", primaryKey = listOf(Role::projectId, Role::name))
+val inserted = roles.insert {
+    set(Role::projectId, 7L)
+    set(Role::name, "editor")
+}
+val deleted = roles.deleteByKey {
+    set(Role::projectId, 7L)
+    set(Role::name, "editor")
+}
+```
+
+`deleteByKey`에는 각 키 프로퍼티를 한 번씩 지정하세요. 반환값은 영향받은 행 수이며 해당 키의 행이 없으면 0입니다. 페이지 정렬값이 같으면 모든 키 열로 순서를 정합니다. PostgreSQL에서 키가 중복될 때 지정한 열을 갱신하고 행을 반환하려면 `upsertReturning`을 사용하세요. [복합 키 upsert](../guide/data/postgresql/vaxcer#upsert)
 
 ### 조회와 정렬 {#filtering}
 
 - `find`에서 여러 `where` 조건은 `AND`로 묶습니다. `null` 조건은 `IS NULL`로 변환합니다.
 - `orderBy`는 호출 순서대로 적용합니다. 내림차순은 `SortOrder.DESC`로 지정하세요. `limit`을 쓸 때 정렬 조건에 기본 키가 없으면 마지막에 기본 키를 추가합니다. 다른 정렬값이 같은 행도 순서가 정해집니다.
-- `findAll`과 `find`는 `Flow`를 반환합니다. 트랜잭션 안에서 읽으려면 블록 안에서 수집하세요. 복합 키 작업에는 직접 SQL이나 외부 ORM을 쓸 수 있습니다.
+- `findAll`과 `find`는 `Flow`를 반환합니다. 트랜잭션 안에서 읽으려면 블록 안에서 수집하세요.
 
 테이블과 제약 조건은 앱이 사용하는 마이그레이션으로 만드세요. 네이티브 이미지를 빌드할 때 리플렉션으로만 접근하는 모델은 주 생성자와 프로퍼티의 리플렉션 메타데이터도 등록해야 합니다. [네이티브 이미지](../guide/native-image)
+
+### 조회한 행 잠그기 {#row-locks}
+
+잠금이 필요한 조회는 `db.transactional` 안에서 수집하세요. 여러 트랜잭션이 공유 잠금을 함께 보유해도 되면 `forShare()`, 변경할 행을 잠글 때는 `forUpdate()`를 호출하세요. 트랜잭션이 끝나면 DB가 잠금을 해제합니다.
+
+```kotlin
+db.transactional {
+    val book = books.find {
+        where(Book::id, id)
+        forUpdate()
+    }.single()
+    books.update(book.copy(displayName = newName))
+}
+```
+
+활성 트랜잭션 밖에서 잠금 조회를 수집하면 예외가 발생합니다. 공유 잠금은 PostgreSQL에서 `FOR SHARE`, MySQL과 MariaDB에서 `LOCK IN SHARE MODE`를 사용합니다. 쓰기 잠금은 세 DB 모두 `FOR UPDATE`를 사용합니다.
 
 ### 복합 조건과 집계 {#aggregates}
 
@@ -187,6 +223,8 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
+Kotlin 인터페이스에 쿼리를 선언하려면 [SQL 저장소](../guide/data/sql-repositories){#sql-repository}를 참고하세요.
+
 ### 파라미터 바인딩 {#bindings}
 
 SQL에 `:id`를 쓰면 `.bind("id", id)`로 값을 전달하세요. 드라이버의 `$1`이나 `?`를 쓰면 [위치로 바인딩](#indexed-bindings)하세요.
@@ -262,7 +300,9 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 
 드라이버의 statement API나 세션 잠금이 필요하면 `db.withConnection { connection -> … }`으로 R2DBC 연결을 빌리세요. 트랜잭션 안에서는 그 트랜잭션의 연결을 받습니다. 커밋과 롤백은 바깥 `transactional` 블록에 맡기세요.
 
-트랜잭션 밖에서 여러 작업에 같은 세션이 필요하면 콜백이 받은 `connection`으로 모든 작업을 실행하세요. 별도로 호출한 `db.sql`과 `db.transactional`은 풀에서 다른 연결을 빌릴 수 있습니다. 세션 잠금은 콜백 안에서 해제하세요. 콜백이 끝나면 프레임워크가 연결을 풀에 반환합니다.
+트랜잭션 밖에서 여러 작업에 같은 세션이 필요하면 콜백이 받은 `connection`으로 모든 작업을 실행하세요. 별도로 호출한 `db.sql`과 `db.transactional`은 풀에서 다른 연결을 빌릴 수 있습니다. 세션 잠금은 콜백 안에서 해제하세요. 콜백이 끝나면 프레임워크가 연결을 풀에 반환합니다. 연결 반납만 실패하면 `withConnection`이 그 예외를 던집니다. 콜백과 반납이 모두 실패하면 콜백 예외를 던지며, 그 예외의 `suppressed` 목록에 반납 오류가 들어갑니다.
+
+빌린 세션에서 이름·위치 바인딩과 결과 매핑을 쓰려면 `db.sql(connection, sql)`을 호출하세요. 커밋, 롤백, 연결 반환은 소유자가 담당합니다. 쿼리를 순서대로 실행하고 콜백이 끝나기 전에 결과를 수집하세요.
 
 세션 잠금을 유지하면서 스냅샷을 한 페이지씩 커밋하려면 `withConnection` 안에서 페이지마다 `db.transactional(connection) { … }`을 호출하세요. 처음에는 자동 커밋 상태인 연결을 전달하세요. 각 호출은 성공하면 커밋하고 실패하면 롤백합니다. 커밋 도중 코루틴이 취소되면 드라이버가 커밋을 마칠 때까지 기다립니다. 다음 페이지에서도 같은 연결을 사용할 수 있습니다. 이미 이 연결에서 실행 중인 Vaxcer 트랜잭션이 있으면 그 트랜잭션에 참여합니다.
 

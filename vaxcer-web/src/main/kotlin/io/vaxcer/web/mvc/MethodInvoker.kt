@@ -8,22 +8,14 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
-import kotlin.reflect.KType
-import kotlin.reflect.KTypeParameter
-import kotlin.reflect.full.allSupertypes
-import kotlin.reflect.full.createType
-import kotlin.reflect.full.declaredMemberFunctions
-import kotlin.reflect.full.valueParameters
-import kotlin.reflect.full.withNullability
 import kotlin.reflect.jvm.javaMethod
-import kotlin.reflect.jvm.jvmErasure
 
 /**
  * Invokes handler methods. When `vaxcer-ksp` supplies a [GeneratedInvoker], it calls the handler directly.
  * Otherwise it invokes the Java [Method]. Both paths avoid kotlin-reflect during request processing.
  *
  * - Suspend functions receive the current continuation as their final [Continuation] parameter.
- * - For [ArgumentBinder.Missing], the invoker calls the compiler-generated `name$default` static method with a bit mask.
+ * - For [ArgumentBinder.Missing], the reflective path invokes the compiler's `name$default` method on the declaration that supplies the defaults.
  * - When [offload] is true, invocation runs on the blocking worker pool.
  */
 internal class MethodInvoker(
@@ -39,7 +31,7 @@ internal class MethodInvoker(
     private val isSuspend = function.isSuspend
     private val valueParameterCount = function.parameters.count { it.kind == KParameter.Kind.VALUE }
     private val defaultsMethod: Method? =
-        if (generated == null && function.parameters.any { it.isOptional }) findDefaultsMethod(function) else null
+        if (generated == null && function.parameters.any { it.isOptional }) findDefaultsMethod() else null
 
     init {
         method.isAccessible = true
@@ -74,13 +66,13 @@ internal class MethodInvoker(
         val defaults = defaultsMethod ?: throw IllegalStateException("${method.name}: default argument method not found")
         val maskCount = (valueParameterCount + 31) / 32
         val masks = IntArray(maskCount)
-        val parameterTypes = defaults.parameterTypes
+        val parameterTypes = method.parameterTypes
         val callArgs = arrayOfNulls<Any?>(1 + args.size + (if (continuation != null) 1 else 0) + maskCount + 1)
         callArgs[0] = target
         for (i in args.indices) {
             if (args[i] === ArgumentBinder.Missing) {
                 masks[i / 32] = masks[i / 32] or (1 shl (i % 32))
-                callArgs[1 + i] = zeroValue(parameterTypes[1 + i])
+                callArgs[1 + i] = zeroValue(parameterTypes[i])
             } else {
                 callArgs[1 + i] = args[i]
             }
@@ -92,58 +84,38 @@ internal class MethodInvoker(
         return defaults.invoke(null, *callArgs)
     }
 
-    private fun findDefaultsMethod(function: KFunction<*>): Method {
+    private fun findDefaultsMethod(): Method {
+        // Use the declaration's JVM types: an inherited generic parameter can be erased to Object.
         defaultBridge(method)?.let { return it }
-        // Kotlin emits the default bridge on the declaration that supplies the defaults.
-        // Calling that bridge still dispatches the handler on the concrete controller.
-        val expected = function.valueParameters.map { it.type }
-        for (supertype in method.declaringClass.kotlin.allSupertypes) {
-            val owner = supertype.jvmErasure
-            val bindings = owner.typeParameters.zip(supertype.arguments.map { it.type }).toMap()
-            for (parent in owner.declaredMemberFunctions) {
-                if (parent.name != function.name || parent.isFinal || parent.isSuspend != isSuspend) continue
-                val declaration = parent.javaMethod ?: continue
-                if (declaration.name != method.name || declaration.parameterCount != method.parameterCount) continue
-                if (parent.parameters.none { it.isOptional }) continue
-                if (!declaration.parameterTypes.contentEquals(method.parameterTypes) &&
-                    parent.valueParameters.map { it.type.substitute(bindings) } != expected) continue
-                defaultBridge(declaration)?.let { return it }
+        val declarations = handlerDeclarations(target::class, method)
+        declarations.drop(1).firstNotNullOfOrNull { defaultBridge(it) }?.let { return it }
+        // Interfaces compiled in Kotlin's legacy JVM-default mode store their bridges in DefaultImpls.
+        for (declaration in declarations) {
+            val owner = declaration.declaringClass
+            if (!owner.isInterface) continue
+            val holder = try {
+                Class.forName("${owner.name}\$DefaultImpls", false, owner.classLoader)
+            } catch (_: ClassNotFoundException) {
+                continue
             }
+            defaultBridge(declaration, holder)?.let { return it }
         }
         error("${method.declaringClass.simpleName}.${method.name}: default argument method not found")
     }
 
-    private fun KType.substitute(bindings: Map<KTypeParameter, KType?>): KType {
-        bindings[classifier]?.let { return if (isMarkedNullable) it.withNullability(true) else it }
-        val type = classifier ?: return this
-        if (bindings.isEmpty() || arguments.isEmpty()) return this
-        val resolved = arguments.map { it.copy(type = it.type?.substitute(bindings)) }
-        return if (resolved == arguments) this else type.createType(resolved, isMarkedNullable)
-    }
-
-    private fun defaultBridge(declaration: Method): Method? {
+    private fun defaultBridge(declaration: Method, owner: Class<*> = declaration.declaringClass): Method? {
         val maskCount = (valueParameterCount + 31) / 32
         val types = buildList {
             add(declaration.declaringClass)
             addAll(declaration.parameterTypes)
             repeat(maskCount) { add(Int::class.javaPrimitiveType!!) }
             add(Any::class.java)
-        }.toTypedArray()
-        fun findIn(holder: Class<*>): Method? = try {
-            holder.getDeclaredMethod("${declaration.name}\$default", *types)
+        }
+        return try {
+            owner.getDeclaredMethod("${declaration.name}\$default", *types.toTypedArray())
         } catch (_: NoSuchMethodException) {
             null
         }
-        val owner = declaration.declaringClass
-        findIn(owner)?.let { return it }
-        if (!owner.isInterface) return null
-        // Kotlin libraries built with -jvm-default=disable keep the bridge in DefaultImpls.
-        val holder = try {
-            Class.forName("${owner.name}\$DefaultImpls", false, owner.classLoader)
-        } catch (_: ClassNotFoundException) {
-            return null
-        }
-        return findIn(holder)
     }
 
     private companion object {

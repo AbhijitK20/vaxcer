@@ -54,4 +54,4 @@ class ApiErrors {
 
 ## Validation
 
-See [Request body validation](./validation) to declare constraints on request fields and read field errors.
+See [Request validation](./validation) for examples of constraints on body fields, path variables, query parameters, and headers, and the resulting `errors` array.

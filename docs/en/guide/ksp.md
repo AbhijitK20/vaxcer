@@ -11,6 +11,7 @@ Apply `vaxcer-ksp` to generate Vaxel registration and handler invocation code at
 | Vaxel definitions | Register Vaxels. When the generated code can call a constructor directly, it creates the Vaxel without reflection |
 | Handler calls | Call handler functions directly without going through `Method.invoke` |
 | Native image metadata | Supplies reflection metadata for a [native image build](./native-image) |
+| SQL repository implementations | Bind named arguments and map rows for suspend methods declared with `@Select`. [SQL repositories](./data/sql-repositories) |
 
 ```kotlin
 plugins {
@@ -37,10 +38,11 @@ Registered 8 handlers, 8 with generated invokers
 
 - Vaxel registration conditions, `@Value`, configuration binding, and dependency selection follow the same rules with generated code and reflection.
 - Apply KSP to each module that contains components. If vaxcer finds generated Vaxel definitions in the scanned packages, it skips classpath scanning.
-- If KSP cannot generate a direct constructor or handler call, it reports the reason in the build log. vaxcer uses reflection for that Vaxel or handler.
-  - vaxcer uses reflection for a `private` constructor, a constructor with default parameters or a `vararg` parameter, or a class with several constructors and no primary constructor.
-  - If a constructor or `@Vaxel` factory method injects a dependency such as `Store<String>` or `List<Store<String>>`, vaxcer registers that component through reflection. Use `@Qualifier` to select among candidates that share the same raw type.
-  - vaxcer invokes a handler through reflection if it is `private`, uses a type variable or `vararg`, or has four or more parameters with default values.
+- If KSP cannot generate a direct constructor or handler call, vaxcer uses reflection for that Vaxel or handler. Run the KSP task with Gradle's `--info` option to see the reason in the build log.
+  - vaxcer uses reflection for a `private` or `protected` constructor, a constructor with default parameters or a `vararg` parameter, or a class with several constructors and no primary constructor.
+  - If a constructor or `@Vaxel` factory takes a Vaxel with a concrete type argument, such as `Store<Order>`, the generated definition registers the component through reflection. The container looks up candidates by `Store`, including for `List<Store<Order>>`. If you register stores for different type arguments, use `@Qualifier` to select one by its Vaxel name.
+  - vaxcer invokes a handler through reflection if it is `private` or `protected`, uses a type variable or `vararg`, or has four or more parameters with default values.
+  - A handler with a default parameter also uses reflection if its controller declares or inherits another function with the same name, even when that function has no route annotation.
 
 ## vaxcer.di.mode
 

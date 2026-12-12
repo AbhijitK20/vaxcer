@@ -9,12 +9,35 @@ import io.netty.handler.codec.http.HttpMethod
 import io.netty.handler.codec.http.HttpResponse
 import io.netty.handler.codec.http.HttpResponseStatus
 import io.netty.handler.codec.http.HttpVersion
+import io.netty.handler.codec.http.LastHttpContent
+import io.netty.util.ReferenceCountUtil
 import io.vaxcer.web.server.CompressionConfig
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ResponseCompressorTest {
+    @Test
+    fun `when an HTTP 1_0 stream has a known length then the compressor preserves its framing`() {
+        val channel = EmbeddedChannel(ResponseCompressor(CompressionConfig()))
+        try {
+            val request = DefaultFullHttpRequest(HttpVersion.HTTP_1_0, HttpMethod.GET, "/")
+            request.headers().set(HttpHeaderNames.ACCEPT_ENCODING, "gzip")
+            channel.writeInbound(request)
+            ReferenceCountUtil.release(channel.readInbound<Any>())
+            val response = StreamingHttpResponse(HttpVersion.HTTP_1_0, HttpResponseStatus.OK)
+            response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/plain").set(HttpHeaderNames.CONTENT_LENGTH, "0")
+            channel.writeOutbound(response, LastHttpContent.EMPTY_LAST_CONTENT)
+
+            val headers = channel.readOutbound<HttpResponse>().headers()
+            assertEquals("0", headers.get(HttpHeaderNames.CONTENT_LENGTH))
+            assertNull(headers.get(HttpHeaderNames.CONTENT_ENCODING))
+            assertNull(headers.get(HttpHeaderNames.TRANSFER_ENCODING))
+        } finally {
+            channel.finishAndReleaseAll()
+        }
+    }
+
     private fun encodingOf(contentType: String, size: Int, contentEncoding: String? = null, acceptEncoding: String = "gzip, deflate"): String? =
         headersOf(contentType, size, contentEncoding, acceptEncoding).get(HttpHeaderNames.CONTENT_ENCODING)
 

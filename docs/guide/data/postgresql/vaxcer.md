@@ -45,3 +45,55 @@ suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long
 ```
 
 인덱스 `0`은 `$1`에 대응합니다. 같은 번호가 여러 번 나오면 한 번만 바인딩하세요. 위치로 바인딩한 `SqlJson`은 드라이버에 문자열로 전달되므로 SQL에 `::jsonb` 캐스트를 지정합니다. [위치 바인딩](/reference/data-access#indexed-bindings)
+
+## 복합 기본 키로 삽입하거나 갱신하기 {#upsert}
+
+계정과 채널마다 알림 설정을 한 행에 저장하려면 두 ID를 하나의 기본 키로 묶으세요. 처음 삽입할 때 `changed_at`에는 해당 트랜잭션의 시작 시각이 들어갑니다.
+
+```sql
+CREATE TABLE account_channel_notification (
+    account_id BIGINT NOT NULL,
+    channel_id BIGINT NOT NULL,
+    settings   JSONB NOT NULL,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (account_id, channel_id)
+);
+```
+
+```kotlin
+data class Notification(
+    val accountId: Long,
+    val channelId: Long,
+    val settings: SqlJson,
+    val changedAt: java.time.Instant,
+)
+
+suspend fun save(db: DatabaseClient, account: Long, channel: Long, settings: SqlJson): Notification {
+    val table = db.table("account_channel_notification", primaryKey = listOf(Notification::accountId, Notification::channelId))
+    return table.upsertReturning(update = listOf(Notification::settings)) {
+        set(Notification::accountId, account)
+        set(Notification::channelId, channel)
+        set(Notification::settings, settings)
+    }
+}
+```
+
+같은 키로 다시 호출하면 `update`에 지정한 `settings`만 바뀝니다. 반환된 `changedAt`은 처음 저장한 값과 같습니다. 갱신 시각도 기록하려면 `BEFORE UPDATE` 트리거에서 `changed_at`을 설정하세요. PostgreSQL은 트리거가 적용된 행을 `RETURNING`으로 반환합니다.
+
+다른 고유 키를 충돌 기준으로 쓰려면 해당 프로퍼티를 `conflict`에 지정하세요. 충돌 기준 열과 갱신할 열 모두에 `set`으로 삽입 값을 전달하세요. 기본 키와 충돌 기준 열은 `update`에서 제외하세요. JSON을 Kotlin 객체에 매핑했다면 삽입과 조회에 같은 [JSON 코덱](/reference/data-access#json)을 사용합니다.
+
+## 여러 트랜잭션에서 같은 PostgreSQL 세션 사용하기 {#session}
+
+작업 전체에 쓸 연결을 한 번 빌려 `sql`과 `transactional`에 전달하세요. 아래 코드는 두 트랜잭션의 안팎에서 PostgreSQL이 같은 백엔드 PID를 반환하는지 확인합니다.
+
+```kotlin
+db.withConnection { session ->
+    val pid = db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one()
+    repeat(2) {
+        db.transactional(session) {
+            check(db.sql("SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
+        }
+        check(db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
+    }
+}
+```

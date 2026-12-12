@@ -32,3 +32,8 @@ public interface MessageObserver {
 public fun interface SubscriptionLagObserver {
     public fun lag(group: String, destination: String, partition: Int, offsetDistance: Long?)
 }
+
+/** Receives the terminal cause once when a subscription stops retrying. */
+public fun interface SubscriptionStoppedObserver {
+    public fun stopped(group: String, destination: String, cause: Throwable)
+}

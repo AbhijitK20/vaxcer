@@ -1,0 +1,13 @@
+public final class io/vaxcer/data/kafka/outbox/KafkaOutbox {
+	public static final field Companion Lio/vaxcer/data/kafka/outbox/KafkaOutbox$Companion;
+	public static final field EVENT_ID_HEADER Ljava/lang/String;
+	public fun <init> (Lio/vaxcer/data/DatabaseClient;)V
+	public final fun enqueue (Ljava/lang/String;[B[BLjava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun enqueue$default (Lio/vaxcer/data/kafka/outbox/KafkaOutbox;Ljava/lang/String;[B[BLjava/util/UUID;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun publishPending (Lio/vaxcer/messaging/MessagePublisher;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun publishPending$default (Lio/vaxcer/data/kafka/outbox/KafkaOutbox;Lio/vaxcer/messaging/MessagePublisher;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/data/kafka/outbox/KafkaOutbox$Companion {
+}
+

@@ -4,7 +4,7 @@ import io.vaxcer.web.websocket.WebSocketHandler
 import kotlinx.coroutines.flow.Flow
 
 /**
- * An HTTP response. When [stream] is set, it takes precedence over [body] and uses chunked transfer encoding.
+ * An HTTP response. When [stream] is set, it takes precedence over [body].
  * The transport collects the stream while writing the response and cancels it if the client disconnects.
  *
  * When [webSocket] is set, the transport accepts the WebSocket upgrade and runs the handler. Create it with [webSocket].

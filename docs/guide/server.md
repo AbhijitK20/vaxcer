@@ -1,10 +1,46 @@
 ---
-description: 연결 타임아웃, HTTPS, HTTP/2, 응답 압축, 리버스 프록시, 액세스 로그, 정상 종료
+description: Netty 전송 방식, 연결 타임아웃, HTTPS, HTTP/2, 응답 압축, 리버스 프록시, 액세스 로그, 정상 종료
 ---
 
 # 서버 운영
 
 서버 설정은 `application.toml`의 `[vaxcer.server]` 아래에 둡니다. 키와 기본값 전체는 [설정 레퍼런스](../reference/configuration#server)에 있습니다.
+
+## Netty 전송 방식 선택 {#transport}
+
+JVM에서 `vaxcer.server.transport`의 기본값은 `auto`입니다. Linux에서는 epoll, macOS에서는 kqueue를 사용할 수 있으면 선택하고, 그 밖에는 NIO를 사용합니다. `vaxcer`는 두 운영체제의 x86_64·aarch64용 네이티브 라이브러리를 함께 가져옵니다. 네이티브 이미지에서는 `auto`가 NIO를 선택합니다.
+
+Linux에서 io_uring을 쓰려면 `vaxcer.server.transport = "io_uring"`을 지정하고 배포할 CPU에 맞는 네이티브 라이브러리를 추가하세요. 다음은 x86_64용 Gradle 설정입니다. ARM64에서는 `linux-aarch_64`를 사용하세요. Netty 버전은 `vaxcer`의 런타임 의존성을 따릅니다.
+
+```kotlin
+dependencies {
+    runtimeOnly("io.netty:netty-transport-native-io_uring::linux-x86_64")
+}
+```
+
+명시한 전송 방식을 쓸 수 없으면 서버 시작에 실패합니다. 오류 메시지에서 원인과 필요한 의존성을 확인하세요.
+
+JDK 25에서 Netty가 네이티브 라이브러리를 로드할 때 `System::load` 경고가 표시될 수 있습니다. 클래스패스로 실행하는 앱에서 네이티브 접근을 허용하려면 JVM 옵션에 `--enable-native-access=ALL-UNNAMED`를 추가하세요. 이 권한은 클래스패스 전체에 적용됩니다. [JDK 네이티브 접근 설정](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
+
+NIO만 쓰는 앱은 `application.toml`에 전송 방식을 지정하세요.
+
+```toml
+[vaxcer.server]
+transport = "nio"
+```
+
+배포 파일에서 epoll과 kqueue용 바이너리도 빼려면 Gradle 의존성에서 두 모듈을 제외하세요.
+
+```kotlin
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
+        exclude(group = "io.netty", module = "netty-transport-native-epoll")
+        exclude(group = "io.netty", module = "netty-transport-native-kqueue")
+    }
+}
+```
+
+`vaxcer` 모듈에 Netty 서버 구현이 들어 있습니다. 서버는 `runVaxcer`나 `vaxcer { }`로 만드세요. `io.vaxcer.netty.NettyHttpServer`는 내부 클래스입니다. 이 클래스를 직접 생성하던 앱은 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸고 `vaxcer { }` 빌더를 사용하세요.
 
 ## 타임아웃
 
@@ -13,7 +49,7 @@ HTTP/1.1에서는 기본으로 유휴 연결과 요청을 읽는 시간에 제�
 | 키 | 기본값 | 동작 |
 |---|---|---|
 | `idle-timeout` | `60s` | 처리 중인 요청이 없고 송수신도 없는 연결을 닫습니다. 실행 중인 핸들러나 응답 스트림이 있으면 닫지 않습니다. |
-| `request-read-timeout` | `30s` | HTTP/1.1에서 첫 바이트를 받은 뒤 이 시간 안에 헤더와 버퍼링하는 본문이 도착해야 합니다. HTTP/2 스트림에는 이 타이머가 적용되지 않습니다. |
+| `request-read-timeout`{#request-read-timeout} | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간입니다. 보통 요청의 첫 바이트를 받으면 시작합니다. HTTP/2 스트림에는 적용하지 않습니다. |
 | `request-timeout` | `0s` (끔) | 핸들러가 이 시간 안에 응답을 만들지 못하면 핸들러를 취소하고 503으로 응답합니다. |
 | `body-read-timeout` | `30s` | 이 시간 동안 다음 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생합니다. 서버는 HTTP/1.1 연결 또는 해당 HTTP/2 스트림을 닫습니다. |
 
@@ -25,9 +61,10 @@ body-read-timeout = "30s"
 request-timeout = "10s"
 ```
 
-`0s`를 지정하면 해당 제한을 끕니다. 다음 경우는 각 타임아웃이 다루지 않습니다.
+`0s`를 지정하면 해당 제한을 끕니다.
 
 - 스트리밍 라우트는 요청 헤더가 도착하면 `request-read-timeout` 타이머를 멈추고 본문에 `body-read-timeout`을 적용합니다. 이 타이머는 데이터가 오지 않는 시간만 잽니다. 핸들러가 본문을 천천히 읽어 서버가 소켓 읽기를 멈춘 시간은 세지 않습니다.
+- HTTP/1.1에서 한 번의 읽기로 이전 요청의 끝과 다음 요청 헤더의 일부만 받으면, 데이터를 더 받을 때 다음 요청의 `request-read-timeout`이 시작됩니다. 그전에는 연결이 유휴 상태일 때 `idle-timeout`으로 닫힐 수 있습니다. 같은 읽기에서 다음 헤더까지 모두 받았다면 버퍼링하는 본문에도 즉시 `request-read-timeout`이 적용됩니다.
 - `request-timeout`은 필터 체인에 진입해 `HttpResponse`를 받을 때까지 잽니다. 그 뒤 응답 스트림을 보내는 시간은 포함하지 않습니다.
 - `request-timeout`은 코루틴을 취소합니다. `@Blocking` 핸들러의 블로킹 호출은 취소에 반응하지 않으므로, 호출이 끝난 뒤에 503이 나갑니다.
 

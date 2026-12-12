@@ -1,21 +1,36 @@
-public final class io/vaxcer/data/kafka/InvalidKafkaCheckpointException : java/lang/IllegalStateException {
+public class io/vaxcer/data/kafka/InvalidKafkaCheckpointException : java/lang/IllegalStateException {
 	public fun <init> (Ljava/lang/String;)V
 }
 
 public abstract interface class io/vaxcer/data/kafka/KafkaCheckpointSubscription : io/vaxcer/data/kafka/KafkaSubscription {
 	public fun getCommitOffsetsToKafka ()Z
 	public abstract fun nextOffset (Lorg/apache/kafka/common/TopicPartition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun nextOffsets (Ljava/util/Collection;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/data/kafka/KafkaCheckpointSubscription$DefaultImpls {
 	public static fun getCommitOffsetsToKafka (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;)Z
 	public static fun getRebalanceListener (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;)Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
+	public static fun nextOffsets (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;Ljava/util/Collection;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/data/kafka/KafkaModule : io/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
 	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/data/kafka/KafkaOffsetRange {
+	public fun <init> (JJ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun copy (JJ)Lio/vaxcer/data/kafka/KafkaOffsetRange;
+	public static synthetic fun copy$default (Lio/vaxcer/data/kafka/KafkaOffsetRange;JJILjava/lang/Object;)Lio/vaxcer/data/kafka/KafkaOffsetRange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEndOffsetExclusive ()J
+	public final fun getStartOffset ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/vaxcer/data/kafka/KafkaPartitionOwnershipException : java/lang/IllegalStateException {
@@ -49,5 +64,25 @@ public abstract interface class io/vaxcer/data/kafka/KafkaSubscription {
 
 public final class io/vaxcer/data/kafka/KafkaSubscription$DefaultImpls {
 	public static fun getRebalanceListener (Lio/vaxcer/data/kafka/KafkaSubscription;)Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
+}
+
+public final class io/vaxcer/data/kafka/KafkaTopicInspector : java/lang/AutoCloseable {
+	public fun <init> (Lio/vaxcer/data/kafka/KafkaProperties;)V
+	public fun close ()V
+	public final fun inspect (Ljava/lang/String;Lorg/apache/kafka/common/IsolationLevel;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun inspect$default (Lio/vaxcer/data/kafka/KafkaTopicInspector;Ljava/lang/String;Lorg/apache/kafka/common/IsolationLevel;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/data/kafka/KafkaTopicState {
+	public fun <init> (Lorg/apache/kafka/common/Uuid;Ljava/util/Map;)V
+	public final fun component1 ()Lorg/apache/kafka/common/Uuid;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Lorg/apache/kafka/common/Uuid;Ljava/util/Map;)Lio/vaxcer/data/kafka/KafkaTopicState;
+	public static synthetic fun copy$default (Lio/vaxcer/data/kafka/KafkaTopicState;Lorg/apache/kafka/common/Uuid;Ljava/util/Map;ILjava/lang/Object;)Lio/vaxcer/data/kafka/KafkaTopicState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPartitions ()Ljava/util/Map;
+	public final fun getTopicId ()Lorg/apache/kafka/common/Uuid;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 

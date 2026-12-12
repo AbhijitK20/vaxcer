@@ -34,7 +34,7 @@ class SignupService(private val users: UserClient)
 
 - Declare every request method as `suspend`. An invalid declaration causes startup to fail.
 - Use one mapping annotation per method. For `@RequestMapping`, specify one HTTP method, as in `methods = [HttpMethod.GET]`.
-- You can specify a header name with an enum, as in `@RequestHeader(header = HttpHeader.AUTHORIZATION)`.
+- If you omit the name in `@RequestHeader`, the parameter `xRevision` sends the `x-revision` header. Use `@RequestHeader("xRevision")` if the API expects the name without a hyphen. For a standard header, you can also use an enum such as `@RequestHeader(header = HttpHeader.AUTHORIZATION)`.
 - `url` accepts `${...}` configuration placeholders. Set `name` to choose the Vaxel name. The default is the interface name with its first letter in lowercase.
 
 When the response fits within the size limit, the return type determines how the client handles it.
@@ -73,6 +73,25 @@ class PaymentGateway(webClient: WebClient) {
 - Connection failures and timeouts throw `WebClientRequestException`.
 - `withBaseUrl` and `withHeader` return new clients that share the connection pool.
 
+## Read an NDJSON response as a stream {#ndjson}
+
+Use `retrieveNdjson<T>()` when the server sends one JSON value per line. This function reads up to ten orders from the [order export stream](./streaming).
+
+```kotlin
+import io.vaxcer.web.client.WebClient
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+suspend fun firstOrders(client: WebClient): List<Order> =
+    client.get("/orders/export").retrieveNdjson<Order>().take(10).toList()
+```
+
+Each time you collect the `Flow`, the client sends a new request. It sets `Accept: application/x-ndjson` unless the request already has an `Accept` header. In this example, `take(10)` cancels the HTTP body subscription after the tenth order. The subscription also ends if you cancel collection yourself.
+
+The client reads lines ending in LF or CRLF, skips blank lines, and accepts a final line without a newline. For a 2xx response, `max-response-size` limits each line in bytes, excluding the line ending. For other status codes, the same limit applies to the entire error body.
+
+Request interceptors run each time you collect the flow. On a 2xx response, they can read the status and headers as soon as the headers arrive. If `response.isStreaming` is `true`, reading `response.body` in an interceptor throws `IllegalStateException`. Read the body by collecting the flow.
+
 ## Interceptors
 
 To add a header to every call or to time calls, register a `ClientInterceptor` as a Vaxel. It applies to the default `WebClient` and the `@HttpClient` proxies that use it. Multiple interceptors run in `@Order` order, and the first one wraps the others.
@@ -104,9 +123,9 @@ max-response-size = "10MB"
 
 `@HttpClient` interfaces and the default `WebClient` share configuration and a connection pool. To create a separate client, call `WebClient.create(baseUrl, codec, WebClientOptions(...))`.
 
-`max-response-size` sets the limit per response. The default is `10MB` (10,485,760 bytes). In code, set `WebClientOptions.maxResponseSize` to a positive number of bytes.
+For buffered calls, `max-response-size` sets the limit for the entire response. The default is `10MB` (10,485,760 bytes). In code, set `WebClientOptions.maxResponseSize` to a positive number of bytes.
 
-The client checks `Content-Length` first, then counts the bytes it reads. If either exceeds the limit, it throws `WebClientRequestException` before handling the status code. For example, `retrieveOrNull()` throws this exception for an oversized 404 response. A HEAD or 304 response with no body also fails if its `Content-Length` exceeds the limit.
+The client checks `Content-Length` and counts the bytes it reads. For responses to `HEAD` and for `304 Not Modified`, the header describes the representation size, so only received bytes count toward the limit. If the limit is exceeded, the client throws `WebClientRequestException` before handling the status code. For example, `retrieveOrNull()` throws this exception for an oversized 404 response.
 
 The `read-timeout` period starts when the request is sent. Its end depends on the JDK version.
 

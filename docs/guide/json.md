@@ -1,0 +1,58 @@
+---
+description: JSON 본문을 읽고 쓰는 방법, Jackson 매퍼 설정, PATCH 필드의 생략과 null 처리
+---
+
+# JSON 요청과 응답
+
+컨트롤러에서 JSON 요청을 받으려면 데이터 클래스 파라미터에 `@RequestBody`를 붙이세요. 핸들러가 데이터 클래스 객체를 반환하면 서버가 JSON으로 응답합니다.
+
+## JSON 노드 읽기 {#json-nodes}
+
+데이터 클래스를 선언하지 않고 JSON을 읽으려면 객체는 `@RequestBody body: ObjectNode`로, 배열은 `@RequestBody body: ArrayNode`로 받으세요. 두 타입은 `tools.jackson.databind.node` 패키지에 있습니다. 문자열이나 숫자 같은 값도 받으려면 `tools.jackson.databind.JsonNode`를 사용하세요. 노드를 그대로 반환하면 JSON 응답이 됩니다.
+
+## JSON 매퍼 설정 {#json-mapper}
+
+기본 JSON 매퍼는 Jackson 3의 `JsonMapper`입니다. Kotlin 모듈이 포함되어 있어 데이터 클래스의 생성자 기본값과 `null`을 허용하는 타입을 처리합니다. 매퍼 설정을 바꾸려면 `JsonMapper` Vaxel을 직접 등록하세요.
+
+```kotlin
+@Configuration
+class JsonConfig {
+    @Vaxel
+    fun jsonMapper(): JsonMapper = defaultJsonMapper().rebuild()
+        .enable(SerializationFeature.INDENT_OUTPUT)
+        .build()
+}
+```
+
+## PATCH에서 필드 생략과 null 구분하기 {#patch-fields}
+
+`val avatarUrl: String? = null`로 선언하면 필드를 생략한 요청과 명시적으로 `null`을 보낸 요청 모두 값이 `null`입니다. 아래 DTO는 Jackson이 `avatarUrl`의 세터를 호출했는지도 기억합니다. 컨트롤러에서 `@RequestBody patch: AvatarPatch`로 받고 서비스에서 `patch.applyTo(currentAvatarUrl)`을 호출하세요.
+
+```kotlin
+import com.fasterxml.jackson.annotation.JsonSetter
+
+class AvatarPatch {
+    private var supplied = false
+    private var replacement: String? = null
+
+    @JsonSetter("avatarUrl")
+    fun readAvatarUrl(value: String?) {
+        supplied = true
+        replacement = value
+    }
+
+    fun applyTo(current: String?): String? = if (supplied) replacement else current
+}
+```
+
+```kotlin
+@PatchMapping("/webhooks/{id}")
+suspend fun updateAvatar(@PathVariable id: Long, @RequestBody patch: AvatarPatch) =
+    webhooks.updateAvatar(id, patch)
+```
+
+| 요청 본문 | 바인딩 결과 | 기존 값이 `"old.png"`일 때 |
+|---|---|---|
+| `{}` | 세터 호출 생략 | `"old.png"` 유지 |
+| `{"avatarUrl":null}` | 세터에 `null` 전달 | `null`로 삭제 |
+| `{"avatarUrl":"new.png"}` | 세터에 새 값 전달 | `"new.png"`로 교체 |

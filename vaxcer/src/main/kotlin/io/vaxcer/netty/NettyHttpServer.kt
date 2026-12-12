@@ -56,6 +56,7 @@ internal class NettyHttpServer(
 ) : HttpServer {
 
     private val runtime = ServerRuntime(config.blockedThreadThreshold?.let { BlockingMonitor(it, onBlocked) })
+    private val hasStreamingRoutes = webHandler.router.routes.any { it.handler.streamingBody }
     /** Built at construction so that a bad certificate or key fails before the server binds. */
     private val sslContext: SslContext? = config.ssl?.let { SslContexts.create(it, config.http2) }
     private val started = AtomicBoolean(false)
@@ -161,9 +162,11 @@ internal class NettyHttpServer(
     private fun addHttp1(pipeline: ChannelPipeline, timer: RequestReadTimer?) {
         pipeline.addLast(KEEP_ALIVE, HttpServerKeepAliveHandler())
         config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
-        pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
-        pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
+        if (hasStreamingRoutes) {
+            pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds, timer))
+        }
         timer?.let { pipeline.addLast(READ_TIMER_END, it.end) }
+        pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
         pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
     }
 
@@ -183,7 +186,9 @@ internal class NettyHttpServer(
             val pipeline = ch.pipeline()
             pipeline.addLast(Http2StreamFrameToHttpObjectCodec(true))
             config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
-            pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
+            if (hasStreamingRoutes) {
+                pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
+            }
             pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
             pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
         }

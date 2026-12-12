@@ -11,6 +11,7 @@ dependencies {
     api(project(":vaxcer-runtime"))
     api(project(":vaxcer-web"))
     implementation(libs.slf4j.api)
+    runtimeOnly(libs.logback.classic)
 
     implementation(platform(libs.netty.bom))
     implementation(libs.netty.codec.http)
@@ -28,6 +29,9 @@ dependencies {
 
     compileOnly(libs.jakarta.validation.api)
 
+    // Exercise validator bootstrap with the EL API present and no implementation.
+    testRuntimeOnly(libs.jakarta.el.api)
+    testImplementation(libs.hibernate.validator)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.mockk)
 }

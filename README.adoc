@@ -3,7 +3,7 @@
 :idprefix:
 :idseparator: -
 
-image:https://img.shields.io/badge/vaxcer-1.3.0-blue[vaxcer 1.3.0,link=docs/en/guide/getting-started.md]
+image:https://img.shields.io/badge/vaxcer-main-blue[vaxcer main,link=docs/en/guide/getting-started.md]
 image:https://img.shields.io/badge/Java-25%2B-9C4F24[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
@@ -12,7 +12,15 @@ vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to
 
 == Install
 
-Use JDK 25. In your Kotlin application's `build.gradle.kts`, add the stable release from Maven Central.
+Use JDK 25. Place a checkout of the vaxcer `main` branch next to your Kotlin application and include it in the application's `settings.gradle.kts`.
+
+[source,kotlin]
+----
+// settings.gradle.kts
+includeBuild("../vaxcer")
+----
+
+In the application's `build.gradle.kts`, use the checkout's `releaseVersion` from `gradle.properties`.
 
 [source,kotlin]
 ----
@@ -22,13 +30,11 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.3.0")
+    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
 }
 ----
 
-To see server logs, include an SLF4J provider such as Logback in your application. See https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer[Maven Central] for published releases.
-
-To try the latest changes on `main`, link:docs/en/guide/getting-started.md#build-from-source[build from a local checkout].
+The `vaxcer` dependency includes Logback at runtime. You can link:docs/en/guide/getting-started.md#replace-the-logging-provider[replace the logging provider]. To use a published snapshot, see the link:docs/en/guide/getting-started.md#development-snapshot[getting started guide].
 
 == Handle a request
 
@@ -39,11 +45,11 @@ Place the controller in the application class's package or one of its subpackage
 package example
 
 import io.vaxcer.runVaxcer
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.GetMapping
 import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.RestController
 
-@RestController
+@Controller
 class HelloController {
     @GetMapping("/hello/{name}")
     suspend fun hello(@PathVariable("name") name: String) =

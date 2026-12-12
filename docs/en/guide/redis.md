@@ -68,6 +68,66 @@ while (true) {
 
 `count` is a hint for how many entries Redis should examine per call. Continue while `nextCursor` is present, even if a page is empty. A scan can return the same entry more than once. [Redis SCAN](https://redis.io/docs/latest/commands/scan/)
 
+## Share a lookup cache across servers {#named-cache}
+
+`redis.cache(namespace = "product-names", ttl = 5.minutes)` returns a `Cache<String, String>`. Inject it into a service to use the same `get`, `getOrLoad`, and `invalidate` methods as a local cache. [Inject a cache and select its storage](./local-cache)
+
+For typed keys and values, encode the key as a string and supply both an encoder and a decoder for the value. This factory registers a cache for numeric product IDs and stock counts.
+
+```kotlin
+import io.vaxcer.cache.Cache
+import io.vaxcer.core.Configuration
+import io.vaxcer.core.Vaxel
+import io.vaxcer.data.redis.RedisOperations
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+@Configuration
+class StockCacheConfig {
+    @Vaxel
+    fun stockCache(redis: RedisOperations): Cache<Long, Int> = redis.cache(
+        namespace = "product-stock",
+        ttl = 5.minutes,
+        encodeKey = Long::toString,
+        encodeValue = Int::toString,
+        decodeValue = String::toInt,
+        loadLease = 10.seconds,
+    )
+}
+```
+
+Processes share entries when they use the same Redis primary, database, namespace, and encoded key. Use a nonblank namespace. In a given namespace, use the same key and value encodings in every application. Encode distinct keys as distinct strings. The cache uses Redis hashes under the reserved prefix `vaxcer:cache:v1:`. Keep application keys outside that prefix.
+
+`ttl` sets the lifetime of a stored value. `loadLease` sets how long a caller owns a load. It defaults to 30 seconds. Use a positive, finite duration for both. Choose a lease longer than a typical lookup. It does not renew while the loader runs.
+
+Other callers poll Redis until they can read the value or claim the lease. When a loader fails or is cancelled, another caller can retry. If the lease expires during a slow load, another caller can start a load while the first one is still running. A Redis failure or key eviction can also cause a repeat. Use a loader that can safely run again.
+
+After committing a data change, call `invalidate(key)`. The cache checks the lease token before storing a result. A loader whose lease expired or was invalidated can return its result to its caller, but cannot write it to the cache. `invalidate` returns `true` only if it removed a live stored value. It returns `false` if it only revoked a load in progress.
+
+## Cache a raw string key {#lookup-cache}
+
+The existing `RedisOperations.getOrLoad` and `RedisOperations.invalidate` methods use the Redis string key supplied by the caller. The named cache returned by `redis.cache(...)` does not import values from those keys. It reads entries already stored in its namespace. If you use both caches during a migration, invalidate both keys when the product name changes.
+
+This example caches a product name for five minutes. If the key exists, `getOrLoad` returns its value without extending its expiration. If the key is missing, it calls `products.name(id)` and caches the result. Use a positive, finite `ttl`.
+
+```kotlin
+import io.vaxcer.core.Service
+import io.vaxcer.data.redis.RedisOperations
+import kotlin.time.Duration.Companion.minutes
+
+@Service
+class ProductNames(private val redis: RedisOperations, private val products: ProductRepository) {
+    suspend fun name(id: Long): String =
+        redis.getOrLoad("product:name:$id", ttl = 5.minutes) { products.name(id) }
+
+    suspend fun invalidate(id: Long): Boolean = redis.invalidate("product:name:$id")
+}
+```
+
+After committing a product name change, call `invalidate` to remove the old name. It returns `true` if it deleted the key or `false` if the key was already absent. If the product lookup throws, `getOrLoad` passes the error to the caller without caching a value. Redis errors also reach the caller.
+
+If several requests miss the same key, each can look up the product name. A request that finishes later leaves any value already cached by another request in place. A lookup that started before `invalidate` can write the old name back after the deletion.
+
 ## Other commands
 
 For other commands, call `Redis.awaitCommands()` from a coroutine. With lazy connections, accessing `Redis.connection` or `Redis.commands` directly blocks the calling thread while the first connection opens.

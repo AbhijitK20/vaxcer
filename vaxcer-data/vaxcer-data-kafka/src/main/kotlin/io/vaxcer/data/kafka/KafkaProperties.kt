@@ -48,4 +48,6 @@ public class KafkaProperties(
             putIfAbsent(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
         }
     }
+
+    internal fun adminSettings(): Map<String, Any> = settings(consumerProperties)
 }

@@ -1,7 +1,9 @@
 package io.vaxcer.data
 
+import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import io.mockk.verifySequence
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.Result
@@ -10,10 +12,52 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.reactive.asPublisher
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class QueryTest {
     private val client = DatabaseClient(mockk<Database>())
+
+    @Test
+    fun `when a repository method and its SQL parameters differ then the diagnostic names the method`() {
+        val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
+        val owner = "AccountRoles.find"
+        val valid = RepositoryQuery(db, "SELECT ':ignored' WHERE x::int = :id OR y = :id", owner, "id")
+        check(valid.newQuery() !== valid.newQuery())
+        val missing = assertFailsWith<IllegalArgumentException> { RepositoryQuery(db, "SELECT :id", owner) }
+        assertContains(missing.message.orEmpty(), owner)
+        assertContains(missing.message.orEmpty(), ":id")
+        val extra = assertFailsWith<IllegalArgumentException> { RepositoryQuery(db, "SELECT 'unbound'", owner, "unused") }
+        assertContains(extra.message.orEmpty(), owner)
+        assertContains(extra.message.orEmpty(), ":unused")
+    }
+
+    @Test
+    fun `when a session is supplied then reads and writes use it without changing its lifecycle`() = runBlocking {
+        val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
+        val statement = mockk<Statement> {
+            every { bind(0, 42L) } returns this
+            every { execute() } returns emptyFlow<Result>().asPublisher()
+        }
+        val session = mockk<Connection> { every { createStatement("SELECT $1") } returns statement }
+        val query = db.sql(session, "SELECT :id").bind("id", 42L)
+        assertEquals(emptyList(), query.mapTo<Long>().list())
+        assertEquals(0L, query.execute())
+        verifySequence {
+            repeat(2) {
+                session.createStatement("SELECT $1")
+                statement.bind(0, 42L)
+                statement.execute()
+            }
+        }
+
+        val other = mockk<Connection>()
+        db.withTransactionConnection(other) {
+            assertFailsWith<IllegalStateException> { query.mapTo<Long>().list() }
+        }
+        verify { other wasNot Called }
+    }
 
     @Test
     fun `when native markers are bound by index then the driver receives unchanged SQL and individual values`() = runBlocking {

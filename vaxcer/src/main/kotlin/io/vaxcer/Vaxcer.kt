@@ -13,8 +13,8 @@ import io.vaxcer.netty.NettyHttpServer
 import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
+import io.vaxcer.web.annotation.Controller
 import io.vaxcer.web.annotation.ControllerAdvice
-import io.vaxcer.web.annotation.RestController
 import io.vaxcer.web.client.ClientInterceptor
 import io.vaxcer.web.client.HttpClient
 import io.vaxcer.web.client.HttpInterfaceClients
@@ -46,7 +46,6 @@ import io.vaxcer.web.routing.routes
 import io.vaxcer.web.server.HttpServer
 import io.vaxcer.web.server.ServerConfig
 import io.vaxcer.web.server.Transport
-import io.vaxcer.web.validation.BodyValidator
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.json.JsonMapper
 import java.util.concurrent.atomic.AtomicBoolean
@@ -55,7 +54,7 @@ import kotlin.reflect.full.findAnnotation
 import kotlin.time.Duration
 
 /**
- * Scans the package of [T] for Vaxels, registers `@RestController` routes, and starts the server.
+ * Scans the package of [T] for Vaxels, registers [Controller] routes, and starts the server.
  *
  * ```
  * class App
@@ -272,14 +271,16 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 codec = codec,
                 customResolvers = container.getAll<ArgumentResolver>().sortedByOrder(),
                 interceptors = container.getAll<HandlerInterceptor>().sortedByOrder(),
-                validator = container.getOrNull<BodyValidator>(),
+                validator = ValidationSupport.bodyValidator(container),
                 // Reflection mode bypasses generated code for comparison and troubleshooting.
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
             )
-            container.vaxelsAnnotatedWith(RestController::class).forEach { registrar.register(it) }
+            ValidationSupport.configure(registrar, container)
+            container.controllers().forEach { registrar.register(it) }
             container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
             routeBlocks.forEach { router.routes(it) }
-            container.getAll<RouteContributor>().forEach { router.routes(it::register) }
+            val contributors = container.getAll<RouteContributor>()
+            contributors.forEach { router.routes(it::register) }
             if (settings.health.enabled) {
                 val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health.path, settings.health.timeout, codec, stopping)
                 val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
@@ -289,6 +290,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 }
                 router.routes(health::register)
             }
+            contributors.forEach { it.afterRoutesRegistered() }
             if (registrar.generatedHandlerCount > 0) {
                 log.info("Registered {} handlers, {} with generated invokers", registrar.handlerCount, registrar.generatedHandlerCount)
             }
@@ -335,7 +337,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "Vaxcer default") { resolver ->
             DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!)
         })
-        if (ValidationSupport.isAvailable()) container.register(ValidationSupport.defaultDefinition())
+        if (ValidationSupport.isAvailable()) ValidationSupport.registerDefaults(container)
         container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "Vaxcer default") { resolver ->
             @Suppress("UNCHECKED_CAST")
             WebClient.create(
@@ -367,5 +369,14 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
 
     private companion object {
         private val log = LoggerFactory.getLogger(VaxcerBuilder::class.java)
+    }
+}
+
+internal fun VaxelContainer.controllers(): List<Any> {
+    // TODO: Remove this lookup and its duplicate check when RestController is removed in 1.6.0.
+    @Suppress("DEPRECATION")
+    val legacy = io.vaxcer.web.annotation.RestController::class
+    return vaxelsAnnotatedWith(legacy) + vaxelsAnnotatedWith(Controller::class).filterNot {
+        it.javaClass.isAnnotationPresent(legacy.java)
     }
 }

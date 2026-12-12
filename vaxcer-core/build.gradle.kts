@@ -7,7 +7,9 @@ description = "Dependency injection, application profiles, configuration binding
 
 dependencies {
     api(libs.kotlin.reflect)
+    implementation(libs.coroutines.core)
     implementation(libs.classgraph)
     implementation(libs.tomlj)
     implementation(libs.slf4j.api)
+    testImplementation(libs.coroutines.test)
 }

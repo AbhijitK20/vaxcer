@@ -6,6 +6,16 @@ description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 
 
 프레임워크 설정 키는 모두 `vaxcer.`로 시작합니다.
 
+## vaxcer.env {#env}
+
+TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 변수를 지정합니다. [속성에 환경 변수 지정](../guide/configuration#env-bindings)
+
+| 옵션 | 기본값 | 설명 |
+|---|---|---|
+| `name` | 필수 | 환경 변수의 정확한 이름 |
+| `literal` | `false` | 환경 변수 값에 포함된 `${...}`까지 원문 그대로 읽음 |
+| `ignore-blank` | `false` | 빈 문자열과 공백뿐인 값을 미설정으로 처리 |
+
 ## vaxcer.server {#server}
 
 | 키 | 기본값 | 설명 |
@@ -13,13 +23,13 @@ description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 
 | `vaxcer.server.host` | `0.0.0.0` | 바인딩 주소 |
 | `vaxcer.server.port` | `8080` | `0`을 지정하면 사용 가능한 포트를 자동으로 선택 |
 | `vaxcer.server.io-threads` | `0` | 이벤트 루프 스레드 수. `0`이면 코어 수의 2배 |
-| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio` |
+| `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio`. [전송 방식 선택](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | 일반 요청 본문 최대 크기. 넘으면 413 |
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: 처리 중인 요청을 기다린 뒤 종료. `immediate`: 바로 연결을 닫음 |
 | `vaxcer.server.shutdown-grace-period` | `10s` | `graceful` 종료에서 처리 중인 요청을 기다리는 최대 시간 |
 | `vaxcer.server.idle-timeout` | `60s` | 처리 중인 요청과 송수신이 없는 연결을 닫는 시간. `0s`이면 끔 |
-| `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1에서 첫 바이트부터 요청 헤더와 버퍼링하는 본문을 모두 받을 때까지의 제한 시간. `0s`이면 끔 |
+| `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간. `0s`이면 끔. [요청별 타이머 시작 시점](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
 | `vaxcer.server.body-read-timeout` | `30s` | 이 시간 동안 스트리밍 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생하고 HTTP/1.1 연결 또는 해당 HTTP/2 스트림이 닫힘. 백프레셔로 읽기를 멈춘 시간은 제외. `0s`이면 끔 |
 | `vaxcer.server.ssl.enabled` | `false` | HTTPS 사용 여부 |
@@ -41,7 +51,7 @@ description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | WebSocket 프레임 하나의 최대 크기 |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | 조각을 합친 WebSocket 메시지 하나의 최대 크기 |
 | `vaxcer.server.websocket.compression` | `false` | 클라이언트가 제안하면 permessage-deflate 확장(RFC 7692) 수락 |
-| `vaxcer.server.multipart.max-file-size` | `10MB` | 업로드 파일 하나의 최대 크기. 넘으면 413 |
+| `vaxcer.server.multipart.max-file-size` | `10MB` | 업로드 파일 하나의 최대 크기. 넘으면 413. [업로드 제한과 임시 파일](../guide/forms-and-uploads#file-limits) |
 | `vaxcer.server.multipart.max-request-size` | `10MB` | 폼 본문 전체의 최대 크기. 넘으면 413 |
 | `vaxcer.server.multipart.file-size-threshold` | `256KB` | 스트리밍 업로드에서 파일을 메모리에 둘 수 있는 최대 크기. 파일을 추가할 때 요청의 메모리 한도를 넘으면 이보다 작은 파일도 임시 파일에 씀 |
 | `vaxcer.server.multipart.location` | 없음 | 임시 파일 디렉터리. 없으면 `java.io.tmpdir` |
@@ -91,7 +101,7 @@ description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 
 | `vaxcer.http.client.read-timeout` | `30s` | 요청을 보낼 때부터 재는 제한 시간.<br>JDK 25는 응답 헤더를 받을 때까지 적용합니다.<br>JDK 26 이상은 응답 본문을 모두 받을 때까지 적용합니다 |
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
 | `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
-| `vaxcer.http.client.max-response-size` | `10MB` | 응답 하나당 크기 한도. 양수만 허용. `Content-Length` 또는 실제로 읽은 바이트 수가 한도를 넘으면 `WebClientRequestException` 발생 |
+| `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. [`retrieveNdjson<T>()`](../guide/http-client#ndjson)로 읽는 2xx 응답은 줄바꿈을 제외한 한 줄에 같은 한도 적용 |
 
 ## vaxcer.data {#data}
 
@@ -116,6 +126,20 @@ description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 
 | `vaxcer.data.datasource.pool.max-idle-time` | `30m` | 사용하지 않는 연결을 풀에 유지하는 최대 시간 |
 | `vaxcer.data.datasource.pool.max-acquire-time` | `5s` | 풀에서 연결을 얻을 때까지 기다리는 최대 시간 |
 | `vaxcer.data.datasource.pool.validation-query` | 없음 | 연결 검증에 사용할 SQL. 비워 두면 드라이버의 검증 기능을 사용 |
+
+### vaxcer.data.flyway (vaxcer-data-flyway) {#data-flyway}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.data.flyway.enabled` | `false` | `runVaxcer` 기동 시 새 마이그레이션을 적용 |
+| `vaxcer.data.flyway.jdbc-url` | 옵션 없는 데이터소스 URL에서 생성 | 마이그레이션용 JDBC URL. TLS, 장애 조치, 쿼리 옵션이 있으면 직접 지정하세요. JDBC와 R2DBC 드라이버의 옵션 이름이 다를 수 있습니다. |
+| `vaxcer.data.flyway.username`, `vaxcer.data.flyway.password` | 해석된 데이터소스 인증 정보 | 마이그레이션 계정을 사용하려면 필요한 값만 재지정하세요. JDBC URL을 지정할 때도 인증 정보는 이 설정에 넣으세요. |
+| `vaxcer.data.flyway.default-schema` | 드라이버 기본값 | 마이그레이션과 Flyway 이력 테이블의 기본 스키마 |
+| `vaxcer.data.flyway.locations` | `["classpath:db/migration"]` | 마이그레이션 파일을 찾을 경로 목록 |
+
+옵션이 없는 데이터소스 URL에서는 Flyway가 R2DBC에서 해석한 데이터베이스 이름을 사용합니다. 예를 들어 `r2dbc:postgresql://db/orders+archive`의 데이터베이스 이름은 `orders+archive`입니다. PostgreSQL URL에서 데이터베이스 이름을 생략하면 마이그레이션 계정을 따로 지정해도 데이터소스의 사용자 이름을 데이터베이스 이름으로 사용합니다. MariaDB에서 데이터베이스 이름에 `?`가 있으면 JDBC 접속 대상을 직접 지정하세요.
+
+[Flyway 설치와 마이그레이션 추가](../guide/data/flyway)
 
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 
@@ -155,12 +179,17 @@ description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 
 
 ## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
 
+`source`를 지정하면 JSON 파일이 문서 내용을 결정합니다. 이때 `title`은 Swagger UI를 연 브라우저 탭의 제목에만 적용됩니다.
+
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `vaxcer.openapi.enabled` | `false` | [OpenAPI 문서](../guide/openapi) 경로 등록 |
 | `vaxcer.openapi.path` | `/openapi.json` | 문서 경로 |
-| `vaxcer.openapi.title` | `API` | `info.title` |
-| `vaxcer.openapi.version` | `1.0.0` | `info.version` |
+| `vaxcer.openapi.exclude-paths` | `[]` | 생성 문서에서 제외할 경로 목록. `/orders/{id}`처럼 등록된 패턴을 그대로 쓰면 해당 경로의 모든 HTTP 메서드를 제외합니다. `source`로 제공하는 파일에는 적용하지 않습니다. |
+| `vaxcer.openapi.source` | 없음 | 원본 그대로 제공할 클래스패스 JSON 문서. 예: `classpath:/contracts/orders.json`. 생략하면 시작 시 라우트에서 문서를 생성하고 문서 편집 코드를 적용합니다. |
+| `vaxcer.openapi.spec-version` | `3.1.0` | 생성할 문서의 `openapi` 값. `"3.1.0"`, `"3.2.0"`, `"3.2.1"`을 지원합니다. 라우트에서 문서를 생성할 때 다른 값을 지정하면 앱이 시작되지 않습니다. `source`로 파일을 제공할 때는 이 설정을 읽지 않습니다. |
+| `vaxcer.openapi.title` | `API` | 생성한 문서의 `info.title`과 Swagger UI의 브라우저 탭 제목 |
+| `vaxcer.openapi.version` | `1.0.0` | `info.version`에 넣을 앱의 API 버전 |
 | `vaxcer.openapi.description` | 없음 | `info.description` |
 | `vaxcer.openapi.servers` | `[]` | `servers`에 넣을 URL 목록 |
 | `vaxcer.openapi.ui` | `false` | Swagger UI 페이지 등록 여부 |

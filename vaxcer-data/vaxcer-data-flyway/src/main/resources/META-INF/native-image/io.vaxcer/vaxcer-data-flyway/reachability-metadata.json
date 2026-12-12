@@ -1,0 +1,13 @@
+{
+  "reflection": [
+    {
+      "type": "io.vaxcer.data.flyway.FlywayProperties",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    }
+  ]
+}

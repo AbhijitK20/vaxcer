@@ -39,6 +39,21 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 | `VAXCER_SERVER_MAXCONTENTLENGTH` | `vaxcer.server.max-content-length` |
 | `VAXCER_SERVER_MAX_CONTENT_LENGTH` | `vaxcer.server.max.content.length` |
 
+### 속성에 환경 변수 지정 {#env-bindings}
+
+`application.toml`이나 프로필 파일의 `[vaxcer.env]`에서 속성에 사용할 환경 변수를 지정할 수 있습니다. 전체 속성 경로를 따옴표로 묶으세요.
+
+```toml
+[vaxcer.env]
+"vaxcer.data.datasource.password" = { name = "DB_PASSWORD", literal = true, ignore-blank = true }
+```
+
+이 설정에서 비밀번호가 `x${EXAMPLE}y`이면 다른 속성에서 비밀번호를 참조해도 원문을 그대로 받습니다. `literal`을 생략하면 기존 치환 규칙을 적용합니다.
+
+`DB_PASSWORD`가 없으면 파일이나 생성자의 기본값을 사용합니다. 값이 없는 필수 속성을 읽으면 오류가 발생합니다. `ignore-blank = true`이면 빈 문자열과 공백뿐인 값도 미설정으로 처리합니다. 이 옵션을 생략하면 두 값 모두 유지합니다.
+
+지정한 환경 변수는 해당 속성에서 자동으로 유도한 환경 변수 이름을 대체합니다. 코드나 JVM 시스템 속성에서 지정한 값이 우선합니다. 여러 파일에서 같은 속성의 바인딩을 선언하면 우선순위가 가장 높은 파일의 바인딩을 통째로 적용합니다.
+
 ### TOML 목록과 인덱스
 
 문자열 목록은 `hosts = ["a", "b"]`로 지정하세요. 객체 목록은 원소마다 `[[servers]]` 테이블을 추가하세요. 코드에서 첫 번째 원소의 호스트를 읽을 때는 `servers[0].host`를 사용합니다.

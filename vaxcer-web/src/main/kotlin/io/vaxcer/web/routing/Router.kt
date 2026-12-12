@@ -8,6 +8,7 @@ import java.util.EnumMap
  *
  * - Register routes only during startup. After registration, multiple threads can call [match] concurrently.
  * - Literal segments take precedence over path variables. The router backtracks to a variable if the literal branch has no match.
+ * - Each route supplies its own variable names. Methods on the same complete path must use the same names.
  * - HEAD falls back to the GET handler. The transport omits the body.
  */
 public class Router {
@@ -22,21 +23,15 @@ public class Router {
         for (segment in parsed.segments) {
             node = when (segment) {
                 is PathPattern.Segment.Literal -> node.literals.getOrPut(segment.value) { Node() }
-                is PathPattern.Segment.Variable -> {
-                    val existing = node.variable
-                    if (existing == null) {
-                        Node().also { node.variable = it; node.variableName = segment.name }
-                    } else {
-                        check(node.variableName == segment.name) {
-                            "Conflicting path variable names '{${node.variableName}}' and '{${segment.name}}' at the same position in '$pattern'"
-                        }
-                        existing
-                    }
-                }
+                is PathPattern.Segment.Variable -> node.variable ?: Node().also { node.variable = it }
             }
         }
         val duplicate = node.routes[method]
         check(duplicate == null) { "Route already registered: $method $pattern (existing: ${duplicate!!.pattern})" }
+        val existing = node.routes.values.firstOrNull()
+        check(existing == null || existing.pattern.segments == parsed.segments) {
+            "Use the same path variable names for $method $pattern and $existing"
+        }
         val route = Route(method, parsed, handler)
         node.routes[method] = route
         registered += route
@@ -56,7 +51,6 @@ public class Router {
     private class Node {
         val literals = HashMap<String, Node>()
         var variable: Node? = null
-        var variableName: String? = null
         val routes = EnumMap<HttpMethod, Route>(HttpMethod::class.java)
 
         fun routeFor(method: HttpMethod): Route? =

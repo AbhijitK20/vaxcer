@@ -19,7 +19,7 @@ vaxcer is a Kotlin web framework built on Netty. Annotate controller functions t
 <header>HelloController.kt</header>
 
 ```kotlin
-@RestController
+@Controller
 class HelloController {
     @GetMapping("/hello/{name}")
     suspend fun hello(
@@ -49,9 +49,9 @@ Declare HTTP methods, paths, and request parameters in a [controller](/en/guide/
 
 ## Data and messaging
 
-Add the modules your application needs for [SQL](/en/guide/data/), [Redis](/en/guide/redis), or [Kafka publishing and subscriptions](/en/guide/messaging).
+[Choose a data module](/en/guide/data/) for your application.
 
-[Build a SQL read model from Kafka events](/en/guide/kafka-projection)
+[Relational databases (RDB)](/en/guide/data/rdb/) · [Redis](/en/guide/redis) · [Kafka](/en/guide/data/kafka/)
 
 </div>
 <div>
@@ -65,6 +65,6 @@ Generate handler invocation code at compile time with [KSP](/en/guide/ksp). To d
 </div>
 </div>
 
-This documentation always follows the `main` branch. Applications require Java 25 or later.
+This documentation always follows the `main` branch. Applications require Java 25 or later. Before upgrading, check the [changelog](/en/reference/changelog).
 
 The [documentation index](/llms.txt) and [full text](/llms-full.txt) include both English and Korean pages.

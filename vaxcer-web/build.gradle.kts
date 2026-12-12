@@ -16,6 +16,7 @@ dependencies {
     // Enable Jakarta Validation when the application includes hibernate-validator.
     compileOnly(libs.jakarta.validation.api)
 
+    testImplementation(libs.hibernate.validator)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.mockk)
 }

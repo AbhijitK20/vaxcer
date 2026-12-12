@@ -7,6 +7,7 @@ import java.nio.file.Path
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 class EnvironmentLoaderTest {
     @TempDir
@@ -103,10 +104,90 @@ class EnvironmentLoaderTest {
         assertEquals("header=$literal", env["alias"])
     }
 
+    @Test
+    fun `a binding can preserve or expand the same environment value`() {
+        val raw = "x\${example}y"
+        val env = load("application.toml" to """
+            example = "resolved"
+            embedded = 'value=${'$'}{app.secret}'
+            ordinary = '${'$'}{EXTERNAL}'
+            [vaxcer.env]
+            "app.secret" = { name = "EXTERNAL", literal = true }
+            "app.message" = { name = "EXTERNAL" }
+        """, environmentVariables = mapOf("EXTERNAL" to raw))
+
+        assertEquals(raw, env.require("app.secret"))
+        assertEquals(raw, env.property<String>("app.secret"))
+        assertEquals("value=$raw", env["embedded"])
+        assertEquals("xresolvedy", env["app.message"])
+        assertEquals("xresolvedy", env["ordinary"])
+        assertFalse(env.containsKey("vaxcer.env"))
+    }
+
+    @Test
+    fun `ignored blank bindings fall back to file values or required property checks`() {
+        val config = "application.toml" to """
+            app.port = 8080
+            fallback = '${'$'}{TOKEN:fallback}'
+            [vaxcer.env]
+            "app.port" = { name = "APP_PORT", ignore-blank = true }
+            "app.token" = { name = "EMPTY", ignore-blank = true }
+            "app.raw" = { name = "EMPTY" }
+            "app.spaces" = { name = "APP_PORT" }
+            "token" = { name = "TOKEN", ignore-blank = true }
+        """
+        val env = load(config, environmentVariables = mapOf("APP_PORT" to " \t", "EMPTY" to "", "TOKEN" to " "))
+        assertEquals(8080, env.property<Int>("app.port"))
+        assertEquals("", env.require("app.raw"))
+        assertEquals(" \t", env.require("app.spaces"))
+        assertEquals("fallback", env.require("fallback"))
+        assertFailsWith<ConfigurationException> { env.require("app.token") }
+    }
+
+    @Test
+    fun `profile binding replaces the base binding at environment variable priority`() {
+        val base = "application.toml" to """
+            vaxcer.profiles.active = "prod"
+            [vaxcer.env]
+            "app.api-key" = { name = "BASE_KEY", literal = true }
+        """
+        val prod = "application-prod.toml" to """
+            app.api-key = "file"
+            [vaxcer.env]
+            "app.apiKey" = { name = "PROD_KEY" }
+        """
+        val variables = mapOf("BASE_KEY" to "base", "APP_APIKEY" to "conventional")
+        assertEquals("file", load(base, prod, environmentVariables = variables)["app.api-key"])
+        val present = variables + ("PROD_KEY" to "profile")
+        assertEquals("profile", load(base, prod, environmentVariables = present)["app.api-key"])
+        val system = mapOf("app.apiKey" to "system")
+        assertEquals("system", load(base, prod, environmentVariables = present, systemProperties = system)["app.api-key"])
+        val overridden = load(
+            base, prod, overrides = mapOf("app.api-key" to "code"), environmentVariables = present, systemProperties = system,
+        )
+        assertEquals("code", overridden["app.api-key"])
+    }
+
+    @Test
+    fun `invalid environment bindings identify the configuration file`() {
+        for (entry in listOf(
+            "key = \"VAR\"",
+            """key = { name = "" }""",
+            """key = { name = "VAR", literal = "true" }""",
+            """key = { name = "VAR", ignore-blanks = true }""",
+            """api-key = { name = "A" }""" + "\n" + """apiKey = { name = "B" }""",
+        )) {
+            val error = assertFailsWith<ConfigurationException> { load("application.toml" to "[vaxcer.env]\n$entry") }
+            assertContains(error.message.orEmpty(), "classpath:application.toml")
+        }
+    }
+
     private fun load(
         vararg files: Pair<String, String>,
         overrides: Map<String, String> = emptyMap(),
         literalOverrideKeys: Set<String> = emptySet(),
+        systemProperties: Map<String, String> = emptyMap(),
+        environmentVariables: Map<String, String> = emptyMap(),
     ): Environment {
         val resources = files.toMap()
         val loader = object : ClassLoader(null) {
@@ -116,8 +197,8 @@ class EnvironmentLoaderTest {
             overrides = overrides,
             classLoader = loader,
             workingDirectory = directory,
-            systemProperties = emptyMap(),
-            environmentVariables = emptyMap(),
+            systemProperties = systemProperties,
+            environmentVariables = environmentVariables,
         ).load(literalOverrideKeys)
     }
 }

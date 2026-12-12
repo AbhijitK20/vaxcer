@@ -6,19 +6,23 @@ description: Stream Flow responses as JSON arrays, NDJSON, or SSE. Read streamin
 
 ## Responses
 
-When a handler returns `Flow<T>`, the server sends each element as an HTTP chunk as it becomes available. The element type and the request's `Accept` header determine the response format.
+When a handler returns `Flow<T>`, the server sends each element as it becomes available. To set the format in the handler, return a `ResponseEntity<Flow<T>>` with a `Content-Type`. For example, `application/x-ndjson` sends one JSON value per line even if the client requests a JSON array. With `application/json` or `application/vnd.example+json`, the server writes a JSON array. For pre-encoded bytes such as a PDF, use `Flow<ByteArray>` with `application/pdf` to send the bytes unchanged.
 
-| Condition | Format |
+Without an explicit `Content-Type`, a stream of `ServerSentEvent` uses SSE. For other streams, the server selects the supported media type listed in `Accept` with the highest `q` value. It compares values greater than 0 and at most 1. Omitting `q` gives a weight of 1. The first match wins a tie. The server adds `Accept` to `Vary` unless an existing value already covers it, such as `Vary: *`.
+
+| Requested format | Body |
 |---|---|
-| The element is a `ServerSentEvent`, or the request specifies `Accept: text/event-stream` | SSE |
-| `Accept: application/x-ndjson` | One JSON value per line |
-| The element is a `String` | `text/plain` with the original text |
-| The element is a `ByteArray` | `application/octet-stream` with the original bytes |
-| All other combinations | JSON array |
+| `text/event-stream` | SSE |
+| `application/x-ndjson`, `application/jsonl`, or `application/json-lines` | One JSON value per line |
+| `application/json` | JSON array |
+| `text/plain` for `Flow<String>` | Original text |
+| `application/octet-stream` for `Flow<ByteArray>` | Original bytes |
+
+If `Accept` is absent or no listed format qualifies, the server uses the default for the element type. For example, with only `Accept: */*`, it sends strings as text, byte arrays as raw bytes, and ordinary objects as a JSON array.
 
 ```kotlin
 @GetMapping("/orders/export")
-fun export(): Flow<Order> = orderRepository.streamAll()      // The client's Accept header selects a JSON array or NDJSON.
+fun export(): Flow<Order> = orderRepository.streamAll()      // The Accept header selects the response format.
 
 @GetMapping("/prices")
 fun prices(): Flow<ServerSentEvent<Price>> =
@@ -33,6 +37,8 @@ Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The ser
 - Return `ResponseEntity<Flow<T>>` to set the status and headers.
 
 Use `HttpResponse.stream(chunks, contentType)` to send byte chunks directly. If you set `Content-Length`, the stream must produce exactly that many bytes. A mismatch aborts the transfer.
+
+For a stream without `Content-Length`, HTTP/1.1 uses chunked transfer and HTTP/1.0 signals the end of the body by closing the connection. With a declared length, an HTTP/1.0 connection can be reused if the client requests `Connection: keep-alive`. The server skips compression for HTTP/1.0 streaming responses.
 
 ## Request body
 

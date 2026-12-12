@@ -9,7 +9,6 @@ dependencies {
     implementation(project(":vaxcer"))
     implementation(project(":vaxcer-openapi"))
     ksp(project(":vaxcer-ksp"))
-    runtimeOnly(libs.logback.classic)
 }
 
 application {
