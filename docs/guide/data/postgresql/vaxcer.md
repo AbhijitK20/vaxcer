@@ -8,7 +8,7 @@ description: vaxcer-data로 PostgreSQL의 JSONB 열을 읽고 쿼리 파라미�
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data:1.4.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
 }
 ```

@@ -12,7 +12,7 @@ description: HTTP 포트를 열거나 워커를 시작하기 전에 Flyway로 SQ
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-flyway:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-flyway:1.4.0")
     runtimeOnly("org.flywaydb:flyway-database-postgresql:13.14.0")
     runtimeOnly("org.postgresql:postgresql:42.7.15")
 }

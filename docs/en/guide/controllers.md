@@ -57,7 +57,7 @@ Different paths can use different variable names, as in `GET /orders/{id}` and `
 | `@RequestParam q: String` | Query parameter `q`. Declare `List<T>` to receive all values with that name. |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
-| `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. |
+| `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. Use [`@Consumes`](./formats#request-body) to accept XML or YAML as well. |
 | `@RequestBody body: String` or `ByteArray` | The body as text or bytes, respectively. |
 | `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
 | `@FormField name: String` | <span id="forms-and-file-uploads"></span>A form field. See [Forms and file uploads](./forms-and-uploads). |
@@ -107,10 +107,14 @@ Using `strict = true` with another type fails at handler registration. A request
 | `Unit`, `null` | No body |
 | `String` | `text/plain; charset=utf-8` |
 | `ByteArray` | `application/octet-stream` |
+| `Path`, `File` | [File contents](./formats#files), with a `Content-Type` based on the extension |
+| `View` | HTML rendered from a [template](./templates) |
 | Other objects | JSON |
 | `ResponseEntity<T>` | Specified status and headers, with the body encoded according to these rules |
 | `HttpResponse` | Returned as supplied |
 | `Flow<T>` | [Streaming response](./streaming#responses). Each element is sent as it becomes available. |
+
+Use `@Produces` to respond with XML, CSV, HTML, or another format. [Request and response formats](./formats)
 
 The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 100 to 599, as in `@ResponseStatus(499)`.
 

@@ -10,7 +10,7 @@ Add `vaxcer-data-exposed` and [configure the PostgreSQL connection](./). The mod
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-exposed:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-exposed:1.4.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
 }
 ```

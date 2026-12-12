@@ -4,9 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import io.vaxcer.core.convert.StringConverters
+import io.vaxcer.web.annotation.Consumes
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
 import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.annotation.Produces
 import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
@@ -23,6 +25,7 @@ import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.mvc.HandlerInfo
 import io.vaxcer.web.routing.Route
+import io.vaxcer.web.template.View
 import kotlinx.coroutines.flow.Flow
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.DeserializationFeature
@@ -38,8 +41,10 @@ import tools.jackson.databind.node.NumericIntNode
 import tools.jackson.databind.node.NumericNode
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.databind.node.StringNode
+import java.io.File
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -207,7 +212,9 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                     operation["requestBody"] = buildMap {
                         put("required", required)
                         doc?.description?.takeIf { it.isNotEmpty() }?.let { put("description", it) }
-                        put("content", requestContent(parameter.type, parameter.annotations, requestBodyRef))
+                        val content = requestContent(parameter.type, parameter.annotations, requestBodyRef)
+                        val consumes = handler.findAnnotation<Consumes>()?.value.orEmpty()
+                        put("content", if (consumes.isEmpty()) content else consumes.associateWith { content.values.first() })
                     }
                 } ?: run {
                     if (classifier != null && isSimpleOrCollection(parameter.type)) {
@@ -313,7 +320,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         if (statusKey !in responses && statusKey !in documented) {
             responses[statusKey] = buildMap {
                 put("description", describe(status))
-                responseContent(handler.function.returnType)?.let { put("content", it) }
+                responseContent(handler.function.returnType, handler.findAnnotation<Produces>()?.value.orEmpty().toList())?.let { put("content", it) }
             }
         }
         if (handler.function.findAnnotation<RateLimit>() != null && "429" !in responses) {
@@ -382,6 +389,14 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     }
 
     /** Returns response content by media type, or null for an empty body. */
+    private fun responseContent(type: KType, produces: List<String>): Map<String, Any?>? {
+        val inferred = responseContent(type) ?: return null
+        if (produces.isEmpty()) return inferred
+        val stream = (type.arguments.firstOrNull()?.type.takeIf { type.classifier == ResponseEntity::class } ?: type).classifier == Flow::class
+        // The formats of one value share a schema. Stream formats differ, so only a listed format that the generator infers has one.
+        return produces.associateWith { mediaType -> inferred[mediaType] ?: if (stream) emptyMap<String, Any?>() else inferred.values.first() }
+    }
+
     private fun responseContent(type: KType): Map<String, Any?>? {
         val classifier = type.classifier as? KClass<*> ?: return mapOf("application/json" to mapOf("schema" to emptyMap<String, Any?>()))
         return when {
@@ -389,7 +404,9 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             classifier == HttpResponse::class -> mapOf("*/*" to emptyMap<String, Any?>())
             classifier == ResponseEntity::class -> type.arguments.firstOrNull()?.type?.let(::responseContent)
             classifier == String::class -> mapOf("text/plain" to mapOf("schema" to mapOf("type" to "string")))
+            classifier == View::class -> mapOf("text/html" to mapOf("schema" to mapOf("type" to "string")))
             classifier == ByteArray::class -> mapOf("application/octet-stream" to mapOf("schema" to binarySchema))
+            classifier == Path::class || classifier == File::class -> mapOf("*/*" to mapOf("schema" to binarySchema))
             classifier == Flow::class -> streamResponseContent(type.arguments.firstOrNull()?.type)
             else -> mapOf("application/json" to mapOf("schema" to schema(type)))
         }

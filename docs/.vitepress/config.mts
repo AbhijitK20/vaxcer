@@ -36,6 +36,8 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
           ...page('/guide/controllers', '컨트롤러', 'Controllers'),
           items: [
             page('/guide/json', 'JSON 요청과 응답', 'JSON requests and responses'),
+            page('/guide/formats', '요청과 응답 형식', 'Request and response formats'),
+            page('/guide/templates', 'HTML 템플릿', 'HTML templates'),
             page('/guide/forms-and-uploads', '폼과 파일 업로드', 'Forms and file uploads'),
           ],
         },
@@ -111,8 +113,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
           ...page('/reference/changelog', '버전별 변경 사항', 'Changelog'),
           collapsed: true,
           items: [
-            page('/reference/releases/unreleased', '미출시', 'Unreleased'),
-            ...['1.3.0', '1.2.1', '1.2.0', '1.1.0', '1.0.1', '1.0.0'].map(version =>
+            ...['1.4.0', '1.3.0', '1.2.1', '1.2.0', '1.1.0', '1.0.1', '1.0.0'].map(version =>
               page('/reference/releases/v' + version.replaceAll('.', '-'), version, version)),
           ],
         },

@@ -140,7 +140,7 @@ public class CompressionConfig(
         public val DEFAULT_MIME_TYPES: Set<String> = setOf(
             "text/html", "text/plain", "text/css", "text/csv", "text/xml", "text/javascript",
             "application/json", "application/x-ndjson", "application/problem+json", "application/javascript",
-            "application/xml", "image/svg+xml",
+            "application/xml", "application/yaml", "image/svg+xml",
         )
     }
 }

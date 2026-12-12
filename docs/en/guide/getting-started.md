@@ -4,19 +4,13 @@ description: Install vaxcer with Gradle and send your first HTTP request
 
 # Getting started
 
-Build a controller with JDK 25 and the `main` branch of vaxcer, then send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
-
-## Build from source
-
-Install JDK 25 and prepare a Kotlin application with a Gradle Wrapper. Check out the `main` branch of vaxcer beside the application directory. Add this line to the application's `settings.gradle.kts`.
-
-```kotlin
-includeBuild("../vaxcer")
-```
+Build a controller with JDK 25, then send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
 
 ## Dependencies
 
-Add `vaxcer` to the application's `build.gradle.kts`. The version below matches `releaseVersion` in the checkout's `gradle.properties`. Gradle builds the vaxcer modules from the local source and resolves third-party dependencies from Maven Central.
+Start with a Kotlin application that uses JDK 25 and a Gradle Wrapper. Add the following configuration to its `build.gradle.kts`.
+
+For release versions, see the [list on Maven Central](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions). To run the example from `main`, [include your local checkout](#build-from-source).
 
 ```kotlin
 // build.gradle.kts
@@ -31,7 +25,7 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.4.0")
 }
 ```
 
@@ -90,7 +84,7 @@ curl localhost:8080/greet/kim
 
 ## Development snapshot
 
-If the snapshot repository contains a `1.4.0-SNAPSHOT` build with the change you need, you can use the published build in your application. If you configured the local checkout above, remove `includeBuild("../vaxcer")` from your application's `settings.gradle.kts`.
+If the snapshot repository has a build with the change you need, replace `<version>-SNAPSHOT` below with its full version. To find the version in development, check `releaseVersion` in [`gradle.properties`](https://github.com/vaxcer/vaxcer/blob/main/gradle.properties) on `main`. Use the same snapshot version for `vaxcer-ksp` and any vaxcer data modules you add.
 
 Add the snapshot repository alongside Maven Central in your application's `build.gradle.kts`. The filter limits it to snapshots in the `io.github.vaxcer` group.
 
@@ -106,9 +100,19 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:<version>-SNAPSHOT")
 }
 ```
+
+## Build from source
+
+If there is no snapshot with the change you need, or you want to modify vaxcer, check out its `main` branch beside your application directory. Add this line to the application's `settings.gradle.kts`.
+
+```kotlin
+includeBuild("../vaxcer")
+```
+
+Gradle builds the vaxcer modules from the local source, whatever version the dependency names. It resolves third-party dependencies from Maven Central.
 
 ## Replace the logging provider
 
@@ -191,7 +195,7 @@ Build vaxcer with JDK 25. Applications run on Java 25 or later.
 | GraalVM (native image) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | Operating system | Any OS that can run the JDK | Linux, macOS |
 
-The table lists dependency versions on `main`. If your app sets these versions directly, check for compatibility.
+The table lists the dependency versions on `main`. If your app sets these versions directly, check for compatibility.
 
 | Library | Version |
 |---|---|

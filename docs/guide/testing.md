@@ -8,7 +8,7 @@ description: vaxcer-test로 HTTP 응답 검증, 폼·파일·쿠키·WebSocket �
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.vaxcer:vaxcer-test:1.4.0-SNAPSHOT")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.4.0")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

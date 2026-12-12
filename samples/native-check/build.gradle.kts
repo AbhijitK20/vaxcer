@@ -8,6 +8,11 @@ plugins {
 dependencies {
     implementation(project(":vaxcer"))
     implementation(project(":vaxcer-openapi"))
+    implementation("tools.jackson.dataformat:jackson-dataformat-xml")
+    implementation("tools.jackson.dataformat:jackson-dataformat-yaml")
+    implementation("tools.jackson.dataformat:jackson-dataformat-csv")
+    implementation("tools.jackson.dataformat:jackson-dataformat-cbor")
+    implementation("tools.jackson.dataformat:jackson-dataformat-smile")
     ksp(project(":vaxcer-ksp"))
 }
 

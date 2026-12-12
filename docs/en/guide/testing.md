@@ -8,7 +8,7 @@ Add `vaxcer-test` to use `TestClient` and the `@VaxcerTest` extension. To run th
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.vaxcer:vaxcer-test:1.4.0-SNAPSHOT")
+    testImplementation("io.github.vaxcer:vaxcer-test:1.4.0")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 class ReturnValueWriterTest {
     private val codec = JacksonJsonCodec(defaultJsonMapper())
 
-    private inline fun <reified T> write(
+    private suspend inline fun <reified T> write(
         elements: Flow<T>,
         headers: HttpHeaders = HttpHeaders(),
         vararg accept: String,
@@ -67,7 +67,7 @@ class ReturnValueWriterTest {
     }
 
     @Test
-    fun `a negotiated stream preserves existing Vary fields on the default response`() {
+    fun `a negotiated stream preserves existing Vary fields on the default response`() = runTest {
         for ((vary, expected) in listOf("Origin" to listOf("Origin", "Accept"), "*" to listOf("*"), "Origin, accept" to listOf("Origin, accept"))) {
             val headers = HttpHeaders.of("Vary" to vary)
             val response = write(flowOf(1), headers)
@@ -89,7 +89,7 @@ class ReturnValueWriterTest {
     }
 
     @Test
-    fun `an explicit SSE response keeps the handler's cache and buffering headers`() {
+    fun `an explicit SSE response keeps the handler's cache and buffering headers`() = runTest {
         val headers = HttpHeaders.of("Content-Type" to "text/event-stream", "Cache-Control" to "no-store", "X-Accel-Buffering" to "yes")
         val response = write(flowOf("ready"), headers)
         assertEquals("no-store", response.headers["Cache-Control"])

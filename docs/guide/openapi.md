@@ -7,7 +7,7 @@ description: 클래스패스의 JSON 계약을 제공하거나 라우트에서 O
 `vaxcer-openapi` 의존성을 추가하고 `enabled = true`를 설정하세요. Vaxcer는 시작할 때 등록된 라우트에서 문서를 한 번 생성합니다. 이후 요청에는 캐시한 문서를 반환합니다.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-openapi:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-openapi:1.4.0")
 ```
 
 `application.toml`의 `spec-version`에는 `"3.1.0"`(기본값), `"3.2.0"`, `"3.2.1"` 중 하나를 지정하세요. 3.2.0과 3.2.1에서 사용할 수 있는 기능은 같습니다. `version`에는 앱의 API 버전을 지정하세요.
@@ -52,7 +52,7 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 | 출처 | 문서 내용 |
 |---|---|
 | `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, 어노테이션 없는 단순 타입 | 경로 변수는 항상 필수입니다. 단일 값을 받는 다른 파라미터는 기본값이 없고 `null`을 허용하지 않을 때 필수입니다. |
-| `@RequestBody` | 객체는 JSON, 문자열은 텍스트, 바이트 배열은 바이너리로 표시합니다. 객체를 담은 `Flow<T>`는 NDJSON으로 표시합니다. |
+| `@RequestBody` | 객체는 JSON, 문자열은 텍스트, 바이트 배열은 바이너리로 표시합니다. 객체를 담은 `Flow<T>`는 NDJSON으로 표시합니다. [`@Consumes`](./formats#request-body)가 있으면 지정한 각 형식에 요청 본문 스키마를 표시합니다. |
 | `@FormField` | 파일이 있으면 `multipart/form-data`, 없으면 `application/x-www-form-urlencoded` 스키마 |
 | 반환 타입 | 응답 스키마. `ResponseEntity<T>`, `Flow<T>` 등은 `T`를 씁니다. `@ResponseStatus`가 있으면 그 상태 코드를 씁니다. |
 | 데이터 클래스 | `components.schemas`. Jackson의 `@JsonProperty`, `@JsonIgnore`, nullable, enum, 제네릭 타입 인자를 반영합니다. |
@@ -67,7 +67,7 @@ DTO가 `@JsonSetter`를 붙인 메서드나 필드로 값을 받으면 스키마
 
 두 3.2 버전 모두 `itemSchema`로 NDJSON 요청·응답의 각 항목과 SSE 응답의 각 이벤트 형식을 나타냅니다. `HttpMethod.QUERY`로 등록한 라우트는 `query`에, `CONNECT` 라우트는 `additionalOperations.CONNECT`에 들어갑니다.
 
-생성기는 `Flow<T>`의 요소 타입으로 응답 형식을 추론합니다. 일반 스트림에는 기본 형식과 SSE·NDJSON을 기록하고, `Flow<ServerSentEvent<T>>`에는 SSE만 기록합니다. 핸들러에서 `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 실제 응답 형식을 명시하세요.
+생성기는 `Flow<T>`의 요소 타입으로 응답 형식을 추론합니다. 일반 스트림에는 기본 형식과 SSE·NDJSON을 기록하고, `Flow<ServerSentEvent<T>>`에는 SSE만 기록합니다. [`@Produces`](./formats)가 있으면 지정한 미디어 타입을 기록합니다. 핸들러에서 `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 실제 응답 형식을 명시하세요.
 
 컨트롤러 함수는 `operationId`가 `컨트롤러.함수`, 태그가 컨트롤러 이름입니다. 람다 라우트는 경로 변수만 자동으로 문서화합니다.
 

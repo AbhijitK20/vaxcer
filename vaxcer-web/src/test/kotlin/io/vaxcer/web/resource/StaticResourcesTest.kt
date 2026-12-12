@@ -33,10 +33,10 @@ class StaticResourcesTest {
     @Test
     fun `when a byte range extends past the end then it stops at the last byte`() {
         val resources = StaticResources(emptyList())
-        assertEquals(2L..4L, resources.parseRange("bytes=2-4", 10))
-        assertEquals(8L..9L, resources.parseRange("bytes=8-100", 10))
-        assertEquals(7L..9L, resources.parseRange("bytes=-3", 10))
-        assertEquals(0L..9L, resources.parseRange("bytes=-12", 10))
+        assertEquals(2L..4L, StaticResources.parseRange("bytes=2-4", 10))
+        assertEquals(8L..9L, StaticResources.parseRange("bytes=8-100", 10))
+        assertEquals(7L..9L, StaticResources.parseRange("bytes=-3", 10))
+        assertEquals(0L..9L, StaticResources.parseRange("bytes=-12", 10))
     }
 
     @Test

@@ -3,6 +3,7 @@ import base64
 import gzip
 import hashlib
 import http.client
+import io
 import json
 import os
 import signal
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 import zlib
 
 HOST, PORT = "127.0.0.1", 8080
@@ -146,6 +148,46 @@ def check_kotlin_types():
     check(f"Kotlin standard types match JVM responses ({len(KOTLIN_TYPE_CASES)} requests)", not mismatches, "; ".join(mismatches))
 
 
+CONTACT = {"name": "Kim", "address": {"city": "Seoul", "zip": None}, "tags": ["a", "b"], "since": "2026-01-02"}
+# Responses that the same application gives on the JVM. The binary formats are checked by sending them back.
+TEXT_FORMATS = {
+    "application/xml": '<Contact><name>Kim</name><address><city>Seoul</city><zip xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/></address>'
+                       '<tags><tags>a</tags><tags>b</tags></tags><since>2026-01-02</since></Contact>',
+    "application/yaml": '---\nname: "Kim"\naddress:\n  city: "Seoul"\n  zip: null\ntags:\n- "a"\n- "b"\nsince: "2026-01-02"\n',
+    "text/csv": "name,address.city,address.zip,tags,since\nKim,Seoul,,a;b,2026-01-02\n",
+}
+
+
+def check_formats():
+    for media_type in ("application/json", "application/xml", "application/yaml", "text/csv", "application/cbor", "application/x-jackson-smile"):
+        response, data = request("GET", "/formats/contact", headers={"Accept": media_type})
+        expected = TEXT_FORMATS.get(media_type)
+        check(f"Object is written as {media_type}", response.status == 200 and response.getheader("Content-Type").split(";")[0] == media_type
+              and (expected is None or data.decode() == expected), f"{response.status} {response.getheader('Content-Type')} {data[:300]!r}")
+        if media_type == "text/csv":
+            continue
+        response, data = request("POST", "/formats/contact", data, {"Content-Type": media_type})
+        check(f"Object is read from {media_type}", response.status == 200 and json.loads(data) == CONTACT, f"{response.status} {data[:300]!r}")
+    response, _ = request("POST", "/formats/contact", b"name\nKim\n", {"Content-Type": "text/csv"})
+    check("Content-Type outside @Consumes returns 415", response.status == 415, str(response.status))
+
+
+def check_downloads():
+    response, data = request("GET", "/formats/file")
+    check("Path return value is sent as an attachment", response.status == 200 and data == b"0123456789" and response.getheader("Content-Type") == "application/pdf"
+          and "report.pdf" in (response.getheader("Content-Disposition") or ""), f"{response.status} {dict(response.getheaders())} {data[:100]!r}")
+    response, data = request("GET", "/formats/zip")
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    check("ZIP response contains every entry", response.status == 200 and response.getheader("Content-Type") == "application/zip"
+          and {name: archive.read(name) for name in archive.namelist()} == {"memo.txt": b"hello", "report.pdf": b"0123456789"}, f"{response.status} {archive.namelist()}")
+
+
+def check_view():
+    response, data = request("GET", "/formats/view")
+    check("View is rendered by the TemplateEngine", response.status == 200 and response.getheader("Content-Type") == "text/html; charset=UTF-8"
+          and data == b"<h1>page Kim</h1>", f"{response.status} {data[:200]!r}")
+
+
 def check_multipart():
     content = os.urandom(2 * 1024 * 1024)
     body, content_type = multipart({"title": "big"}, {"file": ("big.bin", content)})
@@ -275,7 +317,7 @@ def main():
         process.kill()
         return 1
     print(f"startup to first health response: {startup * 1000:.0f} ms", flush=True)
-    for step in (check_http2, check_openapi, check_kotlin_collections, check_kotlin_pairs, check_kotlin_types, check_multipart, check_body_timeout, check_static, check_websocket_compression):
+    for step in (check_http2, check_openapi, check_kotlin_collections, check_kotlin_pairs, check_kotlin_types, check_formats, check_downloads, check_view, check_multipart, check_body_timeout, check_static, check_websocket_compression):
         try:
             step()
         except Exception as e:  # noqa: BLE001

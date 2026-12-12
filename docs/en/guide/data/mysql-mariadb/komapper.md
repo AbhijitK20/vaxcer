@@ -24,7 +24,7 @@ This example uses the `io.asyncer` driver. Exclude the MySQL dialect's `jasync-r
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0")
     ksp("org.komapper:komapper-processor:7.0.0")
     runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
     runtimeOnly("org.komapper:komapper-dialect-mysql-r2dbc:7.0.0") {
@@ -39,7 +39,7 @@ The MariaDB dialect includes the MariaDB R2DBC driver.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0")
     ksp("org.komapper:komapper-processor:7.0.0")
     runtimeOnly("org.komapper:komapper-dialect-mariadb-r2dbc:7.0.0")
 }

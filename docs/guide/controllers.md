@@ -57,7 +57,7 @@ class OrderController(private val orders: OrderService) {
 | `@RequestParam q: String` | 쿼리 파라미터 `q`. `List<T>`로 선언하면 같은 이름의 값을 모두 받습니다 |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
 | `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |
-| `@RequestBody body: CreateOrder` | Jackson이 JSON을 DTO로 변환합니다. 필드를 검증하려면 `@Valid`를 붙이세요. |
+| `@RequestBody body: CreateOrder` | Jackson이 JSON을 DTO로 변환합니다. 필드를 검증하려면 `@Valid`를 붙이세요. XML이나 YAML도 받으려면 [`@Consumes`](./formats#request-body)를 사용합니다. |
 | `@RequestBody body: String` 또는 `ByteArray` | 본문을 각각 텍스트 또는 바이트로 읽습니다. |
 | `@CookieValue session: String` | 쿠키 `session`. 이름을 바꾸려면 `@CookieValue("sid")` |
 | `@FormField name: String` | <span id="폼과-파일-업로드"></span>폼 필드. [폼과 파일 업로드](./forms-and-uploads) 참고 |
@@ -107,10 +107,14 @@ class OrderController(private val orders: OrderService) {
 | `Unit`, `null` | 본문 없음 |
 | `String` | `text/plain; charset=utf-8` |
 | `ByteArray` | `application/octet-stream` |
+| `Path`, `File` | [파일 내용](./formats#files). 확장자로 정한 `Content-Type` |
+| `View` | [템플릿](./templates)으로 만든 HTML |
 | 그 밖의 객체 | JSON |
 | `ResponseEntity<T>` | 상태 코드와 헤더를 지정하고, 본문은 위 규칙 |
 | `HttpResponse` | 그대로 |
 | `Flow<T>` | [스트리밍 응답](./streaming#응답). 각 요소가 준비되는 대로 전송 |
+
+XML, CSV, HTML 등으로 응답하려면 `@Produces`를 붙이세요. [요청과 응답 형식](./formats)
 
 기본 상태 코드는 200입니다. 201로 응답하려면 `@ResponseStatus(status = StandardHttpStatus.CREATED)` 또는 `@ResponseStatus(201)`을 붙이세요. 사용자 정의 상태 코드도 `@ResponseStatus(499)`처럼 100~599 사이의 정수로 지정할 수 있습니다.
 

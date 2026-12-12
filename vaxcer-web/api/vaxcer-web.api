@@ -32,6 +32,10 @@ public abstract interface class io/vaxcer/web/WebHandler$NotFoundHandler {
 public abstract interface annotation class io/vaxcer/web/annotation/Blocking : java/lang/annotation/Annotation {
 }
 
+public abstract interface annotation class io/vaxcer/web/annotation/Consumes : java/lang/annotation/Annotation {
+	public abstract fun value ()[Ljava/lang/String;
+}
+
 public abstract interface annotation class io/vaxcer/web/annotation/Controller : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
 }
@@ -71,6 +75,10 @@ public abstract interface annotation class io/vaxcer/web/annotation/PathVariable
 
 public abstract interface annotation class io/vaxcer/web/annotation/PostMapping : java/lang/annotation/Annotation {
 	public abstract fun path ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/web/annotation/Produces : java/lang/annotation/Annotation {
+	public abstract fun value ()[Ljava/lang/String;
 }
 
 public abstract interface annotation class io/vaxcer/web/annotation/PutMapping : java/lang/annotation/Annotation {
@@ -546,6 +554,32 @@ public final class io/vaxcer/web/http/HttpStatus$Companion {
 	public final fun valueOf (I)Lio/vaxcer/web/http/HttpStatus;
 }
 
+public final class io/vaxcer/web/http/MediaType {
+	public static final field APPLICATION_CBOR Ljava/lang/String;
+	public static final field APPLICATION_JSON Ljava/lang/String;
+	public static final field APPLICATION_NDJSON Ljava/lang/String;
+	public static final field APPLICATION_OCTET_STREAM Ljava/lang/String;
+	public static final field APPLICATION_PDF Ljava/lang/String;
+	public static final field APPLICATION_SMILE Ljava/lang/String;
+	public static final field APPLICATION_XML Ljava/lang/String;
+	public static final field APPLICATION_YAML Ljava/lang/String;
+	public static final field APPLICATION_ZIP Ljava/lang/String;
+	public static final field IMAGE_GIF Ljava/lang/String;
+	public static final field IMAGE_JPEG Ljava/lang/String;
+	public static final field IMAGE_PNG Ljava/lang/String;
+	public static final field IMAGE_SVG Ljava/lang/String;
+	public static final field IMAGE_WEBP Ljava/lang/String;
+	public static final field INSTANCE Lio/vaxcer/web/http/MediaType;
+	public static final field TEXT_CSS Ljava/lang/String;
+	public static final field TEXT_CSV Ljava/lang/String;
+	public static final field TEXT_EVENT_STREAM Ljava/lang/String;
+	public static final field TEXT_HTML Ljava/lang/String;
+	public static final field TEXT_JAVASCRIPT Ljava/lang/String;
+	public static final field TEXT_MARKDOWN Ljava/lang/String;
+	public static final field TEXT_PLAIN Ljava/lang/String;
+	public static final field TEXT_XML Ljava/lang/String;
+}
+
 public final class io/vaxcer/web/http/MultipartConfig {
 	public fun <init> ()V
 	public fun <init> (JJJLjava/nio/file/Path;)V
@@ -569,6 +603,7 @@ public final class io/vaxcer/web/http/ResponseEntity {
 	public static final field Companion Lio/vaxcer/web/http/ResponseEntity$Companion;
 	public fun <init> (Ljava/lang/Object;Lio/vaxcer/web/http/HttpStatus;Lio/vaxcer/web/http/HttpHeaders;)V
 	public synthetic fun <init> (Ljava/lang/Object;Lio/vaxcer/web/http/HttpStatus;Lio/vaxcer/web/http/HttpHeaders;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attachment (Ljava/lang/String;)Lio/vaxcer/web/http/ResponseEntity;
 	public final fun cookie (Lio/vaxcer/web/http/Cookie;)Lio/vaxcer/web/http/ResponseEntity;
 	public final fun getBody ()Ljava/lang/Object;
 	public final fun getHeaders ()Lio/vaxcer/web/http/HttpHeaders;
@@ -584,6 +619,7 @@ public final class io/vaxcer/web/http/ResponseEntity$Companion {
 	public final fun ok (Ljava/lang/Object;)Lio/vaxcer/web/http/ResponseEntity;
 	public final fun status (Lio/vaxcer/web/http/HttpStatus;Ljava/lang/Object;)Lio/vaxcer/web/http/ResponseEntity;
 	public static synthetic fun status$default (Lio/vaxcer/web/http/ResponseEntity$Companion;Lio/vaxcer/web/http/HttpStatus;Ljava/lang/Object;ILjava/lang/Object;)Lio/vaxcer/web/http/ResponseEntity;
+	public final fun zip (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lio/vaxcer/web/http/ResponseEntity;
 }
 
 public final class io/vaxcer/web/http/SameSite : java/lang/Enum {
@@ -683,6 +719,13 @@ public final class io/vaxcer/web/http/StandardHttpStatus : java/lang/Enum {
 	public static fun values ()[Lio/vaxcer/web/http/StandardHttpStatus;
 }
 
+public final class io/vaxcer/web/http/ZipWriter {
+	public final fun entry (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun entry (Ljava/lang/String;Ljava/nio/file/Path;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun entry (Ljava/lang/String;Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun entry (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/vaxcer/web/json/JacksonJsonCodec : io/vaxcer/web/json/JsonCodec {
 	public fun <init> (Ltools/jackson/databind/json/JsonMapper;)V
 	public fun read ([BLjava/lang/reflect/Type;)Ljava/lang/Object;
@@ -719,13 +762,22 @@ public abstract interface class io/vaxcer/web/mvc/ArgumentResolver {
 }
 
 public final class io/vaxcer/web/mvc/ControllerRegistrar {
-	public fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/json/JsonCodec;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/validation/BodyValidator;Lio/vaxcer/web/mvc/GeneratedInvokers;)V
-	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/json/JsonCodec;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/validation/BodyValidator;Lio/vaxcer/web/mvc/GeneratedInvokers;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/json/JsonCodec;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/validation/BodyValidator;Lio/vaxcer/web/mvc/GeneratedInvokers;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/template/TemplateEngine;)V
+	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/json/JsonCodec;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/validation/BodyValidator;Lio/vaxcer/web/mvc/GeneratedInvokers;Ljava/util/List;Ljava/util/List;Lio/vaxcer/web/template/TemplateEngine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun errorHandler (Lio/vaxcer/web/error/ErrorHandler;)Lio/vaxcer/web/error/ErrorHandler;
 	public final fun getGeneratedHandlerCount ()I
 	public final fun getHandlerCount ()I
 	public final fun register (Ljava/lang/Object;)Ljava/util/List;
 	public final fun registerAdvice (Ljava/lang/Object;)V
+}
+
+public final class io/vaxcer/web/mvc/CsvBodyWriter : io/vaxcer/web/mvc/MessageBodyWriter {
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMediaTypes ()Ljava/util/List;
+	public fun supports (Lkotlin/reflect/KType;)Z
+	public fun write (Ljava/lang/Object;Lkotlin/reflect/KType;Ljava/lang/String;)[B
 }
 
 public abstract interface class io/vaxcer/web/mvc/GeneratedInvoker {
@@ -771,8 +823,36 @@ public final class io/vaxcer/web/mvc/HandlerInterceptor$DefaultImpls {
 	public static fun appliesTo (Lio/vaxcer/web/mvc/HandlerInterceptor;Lio/vaxcer/web/mvc/HandlerInfo;)Z
 }
 
+public final class io/vaxcer/web/mvc/JacksonBodyCodec : io/vaxcer/web/mvc/MessageBodyReader, io/vaxcer/web/mvc/MessageBodyWriter {
+	public fun <init> (Ltools/jackson/databind/ObjectMapper;[Ljava/lang/String;)V
+	public fun getMediaTypes ()Ljava/util/List;
+	public fun read ([BLkotlin/reflect/KType;Ljava/lang/String;)Ljava/lang/Object;
+	public fun supports (Lkotlin/reflect/KType;)Z
+	public fun write (Ljava/lang/Object;Lkotlin/reflect/KType;Ljava/lang/String;)[B
+}
+
 public final class io/vaxcer/web/mvc/JakartaParameterValidationKt {
 	public static final fun validateParametersWith (Lio/vaxcer/web/mvc/ControllerRegistrar;Ljakarta/validation/Validator;)V
+}
+
+public abstract interface class io/vaxcer/web/mvc/MessageBodyReader {
+	public abstract fun getMediaTypes ()Ljava/util/List;
+	public abstract fun read ([BLkotlin/reflect/KType;Ljava/lang/String;)Ljava/lang/Object;
+	public fun supports (Lkotlin/reflect/KType;)Z
+}
+
+public final class io/vaxcer/web/mvc/MessageBodyReader$DefaultImpls {
+	public static fun supports (Lio/vaxcer/web/mvc/MessageBodyReader;Lkotlin/reflect/KType;)Z
+}
+
+public abstract interface class io/vaxcer/web/mvc/MessageBodyWriter {
+	public abstract fun getMediaTypes ()Ljava/util/List;
+	public fun supports (Lkotlin/reflect/KType;)Z
+	public abstract fun write (Ljava/lang/Object;Lkotlin/reflect/KType;Ljava/lang/String;)[B
+}
+
+public final class io/vaxcer/web/mvc/MessageBodyWriter$DefaultImpls {
+	public static fun supports (Lio/vaxcer/web/mvc/MessageBodyWriter;Lkotlin/reflect/KType;)Z
 }
 
 public final class io/vaxcer/web/mvc/MethodParameter {
@@ -974,6 +1054,18 @@ public final class io/vaxcer/web/server/Transport : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/web/server/Transport;
 	public static fun values ()[Lio/vaxcer/web/server/Transport;
+}
+
+public abstract interface class io/vaxcer/web/template/TemplateEngine {
+	public abstract fun render (Ljava/lang/String;Ljava/util/Map;)Ljava/lang/String;
+}
+
+public final class io/vaxcer/web/template/View {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;[Lkotlin/Pair;)V
+	public final fun getModel ()Ljava/util/Map;
+	public final fun getTemplate ()Ljava/lang/String;
 }
 
 public abstract interface class io/vaxcer/web/validation/BodyValidator {

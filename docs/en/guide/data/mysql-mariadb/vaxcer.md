@@ -8,7 +8,7 @@ Add the SQL module and one R2DBC driver for your database to `build.gradle.kts`.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data:1.4.0")
     runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
 }
 ```

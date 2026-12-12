@@ -6,9 +6,9 @@ description: Stream Flow responses as JSON arrays, NDJSON, or SSE. Read streamin
 
 ## Responses
 
-When a handler returns `Flow<T>`, the server sends each element as it becomes available. To set the format in the handler, return a `ResponseEntity<Flow<T>>` with a `Content-Type`. For example, `application/x-ndjson` sends one JSON value per line even if the client requests a JSON array. With `application/json` or `application/vnd.example+json`, the server writes a JSON array. For pre-encoded bytes such as a PDF, use `Flow<ByteArray>` with `application/pdf` to send the bytes unchanged.
+When a handler returns `Flow<T>`, the server sends each element as it becomes available. To set the format in the handler, return a `ResponseEntity<Flow<T>>` with a `Content-Type`. For example, `application/x-ndjson` sends one JSON value per line even if the client requests a JSON array. With `application/json` or `application/vnd.example+json`, the server writes a JSON array. For pre-encoded bytes such as a PDF, use `Flow<ByteArray>` with `application/pdf` to send the bytes unchanged. If the format is fixed, you can use [`@Produces`](./formats) instead of the header. A stream of objects cannot be sent as XML or CSV.
 
-Without an explicit `Content-Type`, a stream of `ServerSentEvent` uses SSE. For other streams, the server selects the supported media type listed in `Accept` with the highest `q` value. It compares values greater than 0 and at most 1. Omitting `q` gives a weight of 1. The first match wins a tie. The server adds `Accept` to `Vary` unless an existing value already covers it, such as `Vary: *`.
+Without a response `Content-Type` or `@Produces`, a stream of `ServerSentEvent` uses SSE. For other streams, the server selects the supported media type listed in `Accept` with the highest `q` value. It compares values greater than 0 and at most 1. Omitting `q` gives a weight of 1. The first match wins a tie. The server adds `Accept` to `Vary` unless an existing value already covers it, such as `Vary: *`.
 
 | Requested format | Body |
 |---|---|

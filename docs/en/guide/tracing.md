@@ -7,7 +7,7 @@ description: Trace server requests and HTTP client calls with OpenTelemetry, and
 The `vaxcer-tracing` module creates a span for each request with the OpenTelemetry API. With W3C Trace Context propagation configured, it reads `traceparent` from incoming requests and adds it to `WebClient` and `@HttpClient` calls.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-tracing:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-tracing:1.4.0")
 ```
 
 ```toml

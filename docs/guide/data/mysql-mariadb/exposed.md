@@ -14,7 +14,7 @@ description: Exposed로 MySQL/MariaDB의 테이블을 조회하고 같은 트랜
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-exposed:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-exposed:1.4.0")
     runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
 }
 ```
@@ -23,7 +23,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-exposed:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-exposed:1.4.0")
     runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")
 }
 ```

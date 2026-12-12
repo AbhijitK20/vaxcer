@@ -88,6 +88,28 @@ internal fun KFunction<*>.resolveMapping(invalid: (String) -> Nothing): Resolved
     return mapping
 }
 
+/**
+ * Sets the media types that a handler returns. An annotation on the function replaces the one on its class.
+ *
+ * With several types, the `Accept` header selects one. The first type is the default.
+ * A `Content-Type` header in a `ResponseEntity` takes precedence. Registration fails if the return type cannot be written as a listed type.
+ */
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+@MustBeDocumented
+public annotation class Produces(vararg val value: String)
+
+/**
+ * Sets the media types that a handler accepts in its `@RequestBody`. An annotation on the function replaces the one on its class.
+ *
+ * A request with another `Content-Type` gets 415. A request without the header is read as the first type.
+ * Without this annotation, an object is read from JSON only. Registration fails if the parameter type cannot be read from a listed type.
+ */
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+@MustBeDocumented
+public annotation class Consumes(vararg val value: String)
+
 private const val NO_STATUS_CODE = Int.MIN_VALUE
 
 /** Sets the default response status of a handler. Specify either a numeric [code] or a standard [status]. */

@@ -183,7 +183,7 @@ val document = db.sql("select payload from events where id = :id")
 Add the optional Jackson module to use a Kotlin data class or a generic type such as `List<Tag>` for a property.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-json:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-data-json:1.4.0")
 ```
 
 ```kotlin

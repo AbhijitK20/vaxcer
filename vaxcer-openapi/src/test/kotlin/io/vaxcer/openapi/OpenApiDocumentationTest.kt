@@ -3,18 +3,24 @@ package io.vaxcer.openapi
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import com.fasterxml.jackson.annotation.JsonTypeName
+import io.vaxcer.web.annotation.Consumes
+import io.vaxcer.web.annotation.Produces
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.http.HttpMethod.GET
 import io.vaxcer.web.http.HttpMethod.POST
+import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.ResponseEntity
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.routing.Router
+import io.vaxcer.web.template.View
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import kotlinx.coroutines.flow.Flow
 import org.junit.jupiter.api.Test
+import java.nio.file.Path
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -229,5 +235,45 @@ class OpenApiDocumentationTest {
         assertNull(document.at("paths", "/products", "get", "responses", "401"))
         assertNull(document.at("paths", "/products", "post", "security"))
         assertEquals("Missing or invalid bearer token", document.at("paths", "/products", "post", "responses", "401", "description"))
+    }
+
+    @Produces("application/json", "application/xml")
+    class ExportController {
+        fun products(): ResponseEntity<List<Product>> = error("unused")
+        @Produces("text/html") fun page(): String = error("unused")
+        @Produces("application/x-ndjson") fun stream(): Flow<Product> = error("unused")
+        fun delete() = Unit
+        @Produces("application/pdf") fun file(): Path = error("unused")
+        fun view(): View = error("unused")
+        @Consumes("application/json", "application/yaml") fun save(@RequestBody product: Product) = Unit
+        @Produces("image/png") fun image(): HttpResponse = error("unused")
+    }
+
+    @Test
+    fun `when a handler declares its formats then the response lists each media type with the body schema`() {
+        val router = Router()
+        val controller = ExportController()
+        val handlers = mapOf(
+            "/products" to controller::products, "/page" to controller::page, "/stream" to controller::stream,
+            "/delete" to controller::delete, "/file" to controller::file, "/image" to controller::image,
+            "/view" to controller::view, "/save" to controller::save,
+        )
+        for ((path, handler) in handlers) router.documentedRoute(ExportController::class, GET, path, handler)
+        val document = OpenApiGenerator(OpenApiInfo()).generate(router.routes)
+        fun content(path: String) = document.at("paths", path, "get", "responses", "200", "content")
+
+        val products = mapOf("schema" to mapOf("type" to "array", "items" to mapOf("\$ref" to "#/components/schemas/Product")))
+        assertEquals(mapOf("application/json" to products, "application/xml" to products), content("/products"))
+        assertEquals(mapOf("text/html" to mapOf("schema" to mapOf("type" to "string"))), content("/page"))
+        assertEquals(setOf("application/json", "application/xml"), (content("/view") as Map<*, *>).keys)
+        val product = mapOf("schema" to mapOf("\$ref" to "#/components/schemas/Product"))
+        assertEquals(
+            mapOf("application/json" to product, "application/yaml" to product),
+            document.at("paths", "/save", "get", "requestBody", "content"),
+        )
+        assertEquals(setOf("application/x-ndjson"), (content("/stream") as Map<*, *>).keys)
+        assertNull(content("/delete"))
+        assertEquals(mapOf("application/pdf" to mapOf("schema" to mapOf("type" to "string", "format" to "binary"))), content("/file"))
+        assertEquals(mapOf("image/png" to emptyMap<String, Any?>()), content("/image"))
     }
 }

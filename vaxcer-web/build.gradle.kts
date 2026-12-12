@@ -15,8 +15,19 @@ dependencies {
     implementation(libs.slf4j.api)
     // Enable Jakarta Validation when the application includes hibernate-validator.
     compileOnly(libs.jakarta.validation.api)
+    // Enable each response format when the application includes its Jackson module.
+    compileOnly(libs.jackson.dataformat.cbor)
+    compileOnly(libs.jackson.dataformat.csv)
+    compileOnly(libs.jackson.dataformat.smile)
+    compileOnly(libs.jackson.dataformat.xml)
+    compileOnly(libs.jackson.dataformat.yaml)
 
     testImplementation(libs.hibernate.validator)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.mockk)
+    testImplementation(libs.jackson.dataformat.cbor)
+    testImplementation(libs.jackson.dataformat.csv)
+    testImplementation(libs.jackson.dataformat.smile)
+    testImplementation(libs.jackson.dataformat.xml)
+    testImplementation(libs.jackson.dataformat.yaml)
 }

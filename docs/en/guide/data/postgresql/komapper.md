@@ -20,7 +20,7 @@ The PostgreSQL dialect includes the PostgreSQL R2DBC driver.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0")
     ksp("org.komapper:komapper-processor:7.0.0")
     runtimeOnly("org.komapper:komapper-dialect-postgresql-r2dbc:7.0.0")
 }

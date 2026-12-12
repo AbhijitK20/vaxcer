@@ -7,7 +7,7 @@ description: Serve a classpath JSON contract or generate an OpenAPI 3.1 or 3.2 d
 Add the `vaxcer-openapi` dependency and set `enabled = true`. At startup, the module generates the document from the registered routes and caches it for subsequent requests.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-openapi:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-openapi:1.4.0")
 ```
 
 Set `spec-version` in `application.toml` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.
@@ -52,7 +52,7 @@ Vaxcer reads the file once during startup and checks that it contains a single J
 | Source | Document content |
 |---|---|
 | `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, and unannotated scalar parameters | Path parameters are always required. Other scalar parameters are required if they have no default and their type is non-nullable. |
-| `@RequestBody` | Objects use JSON, strings use plain text, and byte arrays use binary. A `Flow<T>` of objects uses NDJSON. |
+| `@RequestBody` | Objects use JSON, strings use plain text, and byte arrays use binary. A `Flow<T>` of objects uses NDJSON. With [`@Consumes`](./formats#request-body), the generator lists each declared media type with the request body schema. |
 | `@FormField` | A `multipart/form-data` schema if a field is a file, otherwise `application/x-www-form-urlencoded` |
 | Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. |
 | Data classes | `components.schemas`, with Jackson `@JsonProperty` and `@JsonIgnore`, nullability, enums, and generic type arguments |
@@ -67,7 +67,7 @@ The generator reads default-group Jakarta Validation constraints on DTO properti
 
 In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
 
-The generator infers response formats from the element type of a `Flow<T>`. For an ordinary stream it lists the default format, SSE, and NDJSON. For `Flow<ServerSentEvent<T>>` it lists only SSE. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
+The generator infers response formats from the element type of a `Flow<T>`. For an ordinary stream it lists the default format, SSE, and NDJSON. For `Flow<ServerSentEvent<T>>` it lists only SSE. With [`@Produces`](./formats), it lists the declared media types. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
 
 A controller function gets the `operationId` `Controller.function` and a tag with the controller name. A lambda route contributes only its path variables automatically.
 

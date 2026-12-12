@@ -9,7 +9,7 @@ description: JWT 액세스 토큰과 라우트별 접근 정책
 인증·인가는 기본으로 꺼져 있습니다. 활성화 설정과 라우트 규칙을 함께 `vaxcer.security` 아래에 두세요.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-security:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-security:1.4.0")
 ```
 
 ## 라우트별 접근 정책

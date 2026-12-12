@@ -4,19 +4,13 @@ description: Gradle로 vaxcer를 설치하고 첫 HTTP 요청 보내기
 
 # 시작하기
 
-JDK 25와 vaxcer의 `main` 브랜치로 컨트롤러를 작성하고 `/greet/kim`에 요청을 보냅니다. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
-
-## 소스에서 빌드 {#build-from-source}
-
-JDK 25를 설치하고 Gradle 래퍼가 있는 Kotlin 앱을 준비하세요. 앱과 같은 상위 디렉터리에 vaxcer의 `main` 브랜치를 체크아웃하세요. 앱의 `settings.gradle.kts`에 다음 줄을 추가하세요.
-
-```kotlin
-includeBuild("../vaxcer")
-```
+JDK 25로 컨트롤러를 작성하고 `/greet/kim`에 요청을 보냅니다. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
 
 ## 의존성
 
-앱의 `build.gradle.kts`에 `vaxcer`를 추가하세요. 아래 버전은 체크아웃의 `gradle.properties`에 있는 `releaseVersion` 값입니다. Gradle은 vaxcer 모듈을 로컬 소스에서 빌드하고 외부 의존성은 Maven Central에서 받습니다.
+JDK 25와 Gradle 래퍼가 있는 Kotlin 앱의 `build.gradle.kts`에 아래 설정을 추가하세요.
+
+릴리스 버전은 [Maven Central의 배포 목록](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions)에서 확인하세요. `main`의 소스로 예제를 실행하려면 [로컬 체크아웃을 연결하세요](#build-from-source).
 
 ```kotlin
 // build.gradle.kts
@@ -31,7 +25,7 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.4.0")
 }
 ```
 
@@ -90,7 +84,7 @@ curl localhost:8080/greet/kim
 
 ## 개발 스냅샷 {#development-snapshot}
 
-스냅샷 저장소에 필요한 변경을 포함한 `1.4.0-SNAPSHOT` 빌드가 배포되어 있으면 앱에서 그 빌드를 사용할 수 있습니다. 위의 로컬 소스 설정을 적용했다면 앱의 `settings.gradle.kts`에서 `includeBuild("../vaxcer")`를 제거하세요.
+필요한 변경이 스냅샷 저장소에 배포되었다면 그 빌드를 사용할 수 있습니다. 아래의 `<version>-SNAPSHOT`을 배포된 버전 전체로 바꾸세요. 개발 중인 버전은 `main`의 [`gradle.properties`](https://github.com/vaxcer/vaxcer/blob/main/gradle.properties)에서 `releaseVersion`으로 확인할 수 있습니다. `vaxcer-ksp`나 데이터 모듈을 함께 쓰면 해당 의존성에도 같은 스냅샷 버전을 지정하세요.
 
 앱의 `build.gradle.kts`에 Maven Central과 스냅샷 저장소를 함께 등록하세요. 아래 설정은 스냅샷 저장소에서 `io.github.vaxcer` 그룹의 스냅샷만 조회합니다.
 
@@ -106,9 +100,19 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:<version>-SNAPSHOT")
 }
 ```
+
+## 소스에서 빌드 {#build-from-source}
+
+필요한 스냅샷이 없거나 vaxcer를 직접 수정하려면 앱과 같은 상위 디렉터리에 vaxcer의 `main` 브랜치를 체크아웃하세요. 앱의 `settings.gradle.kts`에 다음 줄을 추가하세요.
+
+```kotlin
+includeBuild("../vaxcer")
+```
+
+Gradle은 의존성에 적은 버전과 관계없이 vaxcer 모듈을 로컬 소스에서 빌드합니다. 외부 의존성은 Maven Central에서 받습니다.
 
 ## 로깅 구현체 교체 {#replace-the-logging-provider}
 
@@ -191,7 +195,7 @@ vaxcer를 빌드하려면 JDK 25가 필요합니다. 애플리케이션은 Java 
 | GraalVM (네이티브 이미지) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | 운영체제 | JDK를 실행할 수 있는 운영체제 | Linux, macOS |
 
-아래 표는 `main`의 의존성 버전입니다. 앱에서 버전을 직접 지정한다면 호환성을 확인하세요.
+아래 표는 `main`에서 사용하는 의존성 버전입니다. 앱에서 버전을 직접 지정한다면 호환성을 확인하세요.
 
 | 라이브러리 | 버전 |
 |---|---|

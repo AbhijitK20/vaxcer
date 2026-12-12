@@ -33,7 +33,7 @@ transport = "nio"
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
+    implementation("io.github.vaxcer:vaxcer:1.4.0") {
         exclude(group = "io.netty", module = "netty-transport-native-epoll")
         exclude(group = "io.netty", module = "netty-transport-native-kqueue")
     }
@@ -121,7 +121,7 @@ enabled = true
 min-response-size = "1KB"
 ```
 
-클라이언트가 `Accept-Encoding`에 gzip이나 deflate를 보내면 응답을 압축합니다. 기본으로 HTML, CSS, JavaScript, JSON, NDJSON, XML, SVG, 일반 텍스트를 압축합니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
+클라이언트가 `Accept-Encoding`에 gzip이나 deflate를 보내면 응답을 압축합니다. 기본 압축 대상은 HTML, CSS, CSV, JavaScript, JSON, NDJSON, XML, YAML, SVG, 일반 텍스트입니다. 길이를 아는 본문이 `min-response-size`보다 작으면 압축하지 않습니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
 
 `text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답과 `Content-Range`가 있는 부분 응답은 압축하지 않습니다. 응답에 강한 `ETag`가 있으면 압축할 때 약한 태그(`W/"..."`)로 바꿉니다.
 

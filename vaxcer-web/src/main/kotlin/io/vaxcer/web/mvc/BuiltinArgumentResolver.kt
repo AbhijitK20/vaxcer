@@ -40,9 +40,11 @@ import kotlin.reflect.jvm.javaType
  */
 internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
+    private val bodyReaders: List<MessageBodyReader> = emptyList(),
 ) {
 
-    fun binderFor(parameter: MethodParameter): ArgumentBinder? {
+    /** [consumes] lists the media types from `@Consumes`. An empty list keeps the default for the body type. */
+    fun binderFor(parameter: MethodParameter, consumes: List<String> = emptyList()): ArgumentBinder? {
         val type = parameter.classifier ?: return null
 
         parameter.annotation<PathVariable>()?.let { annotation ->
@@ -67,7 +69,7 @@ internal class BuiltinArgumentResolver(
         parameter.annotation<FormField>()?.let { annotation ->
             return formField(parameter, type, annotation.name.ifBlank { parameter.name })
         }
-        if (parameter.annotation<RequestBody>() != null) return body(parameter, type)
+        if (parameter.annotation<RequestBody>() != null) return requestBody(parameter, type, consumes)
 
         when (type) {
             HttpRequest::class -> return ArgumentBinder { it }
@@ -175,6 +177,40 @@ internal class BuiltinArgumentResolver(
         }
     }
 
+    private fun requestBody(parameter: MethodParameter, type: KClass<*>, consumes: List<String>): ArgumentBinder {
+        if (consumes.isEmpty()) return body(parameter, type)
+        val readers = consumes.associate { accepted ->
+            check(MEDIA_TYPE.matches(accepted)) { "$parameter: invalid media type '$accepted' in @Consumes" }
+            baseType(accepted) to reader(parameter, type, accepted)
+        }
+        val default = readers.values.first()
+        return ArgumentBinder { request ->
+            val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
+            val reader = if (contentType == null) default else readers[baseType(contentType)] ?: unsupported(contentType)
+            reader.bind(request)
+        }
+    }
+
+    /** Returns the binder for one media type in `@Consumes`. */
+    private fun reader(parameter: MethodParameter, type: KClass<*>, accepted: String): ArgumentBinder {
+        val element = if (type == Flow::class) elementType(parameter) else type
+        val raw = element == String::class || element == ByteArray::class || element == RequestBodyStream::class
+        if (raw || (if (type == Flow::class) isNdjson(accepted) else JsonCodec.isJson(accepted))) return body(parameter, type)
+        check(type != Flow::class) { "$parameter: cannot read a stream of objects from $accepted. Use application/x-ndjson" }
+        val reader = checkNotNull(bodyReaders.firstOrNull { it.mediaTypes.cover(accepted) && it.supports(parameter.type) }) {
+            "$parameter: cannot read ${parameter.type} from $accepted. " +
+                (BuiltinBodyFormats.missingModule(accepted)?.let { "Add the dependency $it" } ?: "Register a MessageBodyReader that supports both types")
+        }
+        return ArgumentBinder { request ->
+            if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
+            reader.read(request.body, parameter.type, request.headers[HttpHeaders.CONTENT_TYPE] ?: accepted)
+                ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
+        }
+    }
+
+    private fun unsupported(contentType: String): Nothing =
+        throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Content-Type: $contentType")
+
     private fun body(parameter: MethodParameter, type: KClass<*>): ArgumentBinder {
         when (type) {
             RequestBodyStream::class -> return ArgumentBinder { streamOf(it) }
@@ -186,9 +222,7 @@ internal class BuiltinArgumentResolver(
         return ArgumentBinder { request ->
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
-            if (contentType != null && !JsonCodec.isJson(contentType)) {
-                throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Content-Type: $contentType")
-            }
+            if (contentType != null && !JsonCodec.isJson(contentType)) unsupported(contentType)
             codec.read(request.body, javaType)
                 ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
         }

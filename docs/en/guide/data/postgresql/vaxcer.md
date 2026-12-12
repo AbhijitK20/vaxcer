@@ -8,7 +8,7 @@ Add the SQL module and PostgreSQL R2DBC driver to `build.gradle.kts`, then [conf
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data:1.4.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
 }
 ```

@@ -10,7 +10,7 @@ description: Exposed로 PostgreSQL의 테이블을 조회하고 같은 트랜잭
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-exposed:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-exposed:1.4.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
 }
 ```

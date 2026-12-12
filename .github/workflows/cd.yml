@@ -2,9 +2,7 @@ name: CD
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-    paths: ["docs/**", ".github/workflows/cd.yml"]
   workflow_dispatch:
     inputs:
       target:
@@ -26,10 +24,10 @@ concurrency:
 
 jobs:
   build-docs:
+    # Tags with a suffix, such as v1.4.0-RC1, keep the documentation of the latest release.
     if: >-
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.target == 'docs') ||
-       (github.event_name == 'push' && !github.event.deleted))
+      (github.event_name == 'push' && !github.event.deleted && !contains(github.ref_name, '-')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'docs')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -55,7 +53,9 @@ jobs:
           path: docs/.vitepress/dist
 
   deploy-docs:
-    needs: build-docs
+    needs: [build-docs, publish]
+    # A manual docs deployment skips publish. A failed release must not deploy its documentation.
+    if: ${{ !cancelled() && needs.build-docs.result == 'success' && needs.publish.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

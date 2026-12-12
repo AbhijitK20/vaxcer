@@ -24,7 +24,7 @@ plugins {
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0")
     ksp("org.komapper:komapper-processor:7.0.0")
     runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
     runtimeOnly("org.komapper:komapper-dialect-mysql-r2dbc:7.0.0") {
@@ -39,7 +39,7 @@ MariaDB 방언은 MariaDB R2DBC 드라이버를 함께 가져옵니다.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data-komapper:1.4.0")
     ksp("org.komapper:komapper-processor:7.0.0")
     runtimeOnly("org.komapper:komapper-dialect-mariadb-r2dbc:7.0.0")
 }

@@ -3,7 +3,7 @@
 :idprefix:
 :idseparator: -
 
-image:https://img.shields.io/badge/vaxcer-main-blue[vaxcer main,link=docs/en/guide/getting-started.md]
+image:https://img.shields.io/badge/vaxcer-1.4.0-blue[vaxcer 1.4.0,link=docs/en/guide/getting-started.md]
 image:https://img.shields.io/badge/Java-25%2B-9C4F24[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
 image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
@@ -12,15 +12,7 @@ vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to
 
 == Install
 
-Use JDK 25. Place a checkout of the vaxcer `main` branch next to your Kotlin application and include it in the application's `settings.gradle.kts`.
-
-[source,kotlin]
-----
-// settings.gradle.kts
-includeBuild("../vaxcer")
-----
-
-In the application's `build.gradle.kts`, use the checkout's `releaseVersion` from `gradle.properties`.
+Use JDK 25. Add vaxcer from Maven Central to your Kotlin application's `build.gradle.kts`.
 
 [source,kotlin]
 ----
@@ -30,11 +22,11 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.4.0")
 }
 ----
 
-The `vaxcer` dependency includes Logback at runtime. You can link:docs/en/guide/getting-started.md#replace-the-logging-provider[replace the logging provider]. To use a published snapshot, see the link:docs/en/guide/getting-started.md#development-snapshot[getting started guide].
+The `vaxcer` dependency includes Logback at runtime. You can link:docs/en/guide/getting-started.md#replace-the-logging-provider[replace the logging provider]. To try unreleased changes, use a link:docs/en/guide/getting-started.md#development-snapshot[development snapshot] or link:docs/en/guide/getting-started.md#build-from-source[build from source].
 
 == Handle a request
 
@@ -73,7 +65,7 @@ $ curl -s http://localhost:8080/hello/Ada
 
 The link:samples/hello[sample application] also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default.
 
-The technical documentation follows the `main` branch and is available in https://vaxcer.github.io/vaxcer/en/[English] and https://vaxcer.github.io/vaxcer/[한국어].
+The link:docs/en/guide/getting-started.md[guides in this repository] follow `main`. The documentation site publishes the guides from each stable release tag in https://vaxcer.github.io/vaxcer/en/[English] and https://vaxcer.github.io/vaxcer/[한국어].
 
 == Contributing
 

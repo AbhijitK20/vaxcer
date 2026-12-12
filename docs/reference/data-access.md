@@ -183,7 +183,7 @@ val document = db.sql("select payload from events where id = :id")
 프로퍼티에 Kotlin 데이터 클래스나 `List<Tag>`처럼 제네릭 타입을 쓰려면 Jackson 선택 모듈을 추가하세요.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-json:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-data-json:1.4.0")
 ```
 
 ```kotlin

@@ -9,7 +9,7 @@ Add `vaxcer-security` to protect an API with access tokens issued by an external
 Authentication and authorization are disabled by default. Put both the enable flag and the route rules under `vaxcer.security`.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-security:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-security:1.4.0")
 ```
 
 ## Route access policies

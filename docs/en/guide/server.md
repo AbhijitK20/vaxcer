@@ -33,7 +33,7 @@ To omit the epoll and kqueue binaries from the distribution, exclude their modul
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT") {
+    implementation("io.github.vaxcer:vaxcer:1.4.0") {
         exclude(group = "io.netty", module = "netty-transport-native-epoll")
         exclude(group = "io.netty", module = "netty-transport-native-kqueue")
     }
@@ -121,7 +121,7 @@ enabled = true
 min-response-size = "1KB"
 ```
 
-When a client sends gzip or deflate in `Accept-Encoding`, the server compresses the response. By default it compresses HTML, CSS, JavaScript, JSON, NDJSON, XML, SVG, and plain text. To change the list, set `mime-types`. An entry can name an exact type, such as `text/plain`, or a whole type, such as `text/*`.
+When a client sends gzip or deflate in `Accept-Encoding`, the server compresses the response. Eligible formats include HTML, CSS, CSV, JavaScript, JSON, NDJSON, XML, YAML, SVG, and plain text. The server skips compression when a known body length is below `min-response-size`. To change the list, set `mime-types`. An entry can name an exact type, such as `text/plain`, or a whole type, such as `text/*`.
 
 `text/event-stream` is not in the default list because compression can delay events. The server does not compress a response whose handler already set `Content-Encoding`, or a partial response with `Content-Range`. If the response has a strong `ETag`, compression changes it to a weak one (`W/"..."`).
 

@@ -65,6 +65,6 @@ class HelloController {
 </div>
 </div>
 
-이 문서는 항상 `main` 브랜치를 기준으로 합니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다. 업그레이드하기 전에 [버전별 변경 사항](/reference/changelog)을 확인하세요.
+저장소의 가이드는 `main`을 기준으로 작성하고, 정식 릴리스 태그의 문서를 사이트에 배포합니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다. 업그레이드하기 전에 [버전별 변경 사항](/reference/changelog)을 확인하세요.
 
 AI 도구에서 읽을 수 있는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt)도 제공합니다.

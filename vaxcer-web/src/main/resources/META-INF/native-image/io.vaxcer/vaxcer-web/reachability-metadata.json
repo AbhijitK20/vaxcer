@@ -202,6 +202,21 @@
       "type": "tools.jackson.databind.json.JsonMapper"
     },
     {
+      "type": "tools.jackson.dataformat.cbor.CBORMapper"
+    },
+    {
+      "type": "tools.jackson.dataformat.csv.CsvMapper"
+    },
+    {
+      "type": "tools.jackson.dataformat.smile.SmileMapper"
+    },
+    {
+      "type": "tools.jackson.dataformat.xml.XmlMapper"
+    },
+    {
+      "type": "tools.jackson.dataformat.yaml.YAMLMapper"
+    },
+    {
       "type": "tools.jackson.databind.json.JsonMapper$Builder"
     },
     {

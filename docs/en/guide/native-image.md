@@ -16,8 +16,8 @@ plugins {
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0-SNAPSHOT")
-    ksp("io.github.vaxcer:vaxcer-ksp:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer:1.4.0")
+    ksp("io.github.vaxcer:vaxcer-ksp:1.4.0")
 }
 
 graalvmNative {
@@ -55,7 +55,18 @@ With a PLAINTEXT broker, `vaxcer-data-kafka` was verified in a native image for 
 - A KSP-registered subscription receives messages with the default byte-array serialization and commits offsets.
 - A KSP-registered fixed-delay worker injects `KafkaTopicInspector` and reads topic IDs and partition offsets. [Register a fixed-delay worker](./background-jobs#fixed-delay-jobs)
 
-`samples/native-check` checks these features in a native image: `vaxcer-openapi` document generation and annotations, serialization of Kotlin collections, `Pair`, and `Triple`, h2c HTTP/2 with the concurrent stream setting, multipart temporary files, the streaming body read timeout, static file `ETag`, `Range`, and precompressed files, WebSocket permessage-deflate, and graceful shutdown. CI runs these checks in a GraalVM 25 container. To run them locally, run `docker build -f samples/native-check/Dockerfile -t vaxcer-native-check . && docker run --rm vaxcer-native-check` from the repository root.
+CI builds `samples/native-check` in a GraalVM 25 container, then sends HTTP requests to the native executable to check these features.
+
+- **Documentation and serialization** — OpenAPI document generation and annotations, and serialization of Kotlin collections, `Pair`, and `Triple`.
+- **Request and response bodies** — XML, YAML, CBOR, and Smile [requests and responses](./formats), CSV responses, file and ZIP downloads, and HTML rendered from a `View`.
+- **Server behavior** — h2c HTTP/2 and its concurrent stream setting, multipart temporary files, streaming body read timeouts, static file `ETag`, `Range`, and precompressed files, WebSocket permessage-deflate, and graceful shutdown.
+
+To run the same checks locally, run these commands from the repository root.
+
+```sh
+docker build -f samples/native-check/Dockerfile -t vaxcer-native-check .
+docker run --rm vaxcer-native-check
+```
 
 ## Metadata coverage
 

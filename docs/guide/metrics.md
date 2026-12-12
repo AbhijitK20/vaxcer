@@ -7,7 +7,7 @@ description: Prometheus로 HTTP 요청, 메시지 처리, JVM 지표 수집하�
 HTTP 요청과 메시지 처리 지표를 Prometheus로 수집하려면 `vaxcer-metrics` 모듈을 추가하세요.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-metrics:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-metrics:1.4.0")
 ```
 
 기존에 `vaxcer-matric`을 썼다면 의존성을 `vaxcer-metrics`로, import 경로를 `io.vaxcer.matric`에서 `io.vaxcer.metrics`로 바꾸세요. `[metrics]`에 둔 설정은 `[vaxcer.metrics]`로 옮기세요.

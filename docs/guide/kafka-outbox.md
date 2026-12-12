@@ -11,7 +11,7 @@ description: 업무 데이터와 Kafka 이벤트를 SQL 트랜잭션 하나에 �
 아웃박스 모듈과 데이터베이스의 R2DBC 드라이버를 추가하세요. [데이터베이스 연결](./data/rdb/)과 [Kafka 발행기](./messaging)를 설정하세요. 기본값인 `acks=all`을 유지하면 동기화된 복제본의 확인 응답을 받은 뒤에 이벤트 행을 삭제합니다.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-kafka-outbox:1.4.0-SNAPSHOT")
+implementation("io.github.vaxcer:vaxcer-data-kafka-outbox:1.4.0")
 ```
 
 앱의 마이그레이션에 다음 SQL을 추가하세요. PostgreSQL용 아웃박스 테이블과 예제에서 쓸 `orders` 테이블을 만듭니다.

@@ -3,6 +3,7 @@ package io.vaxcer.web.json
 import io.vaxcer.web.error.BindingException
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JavaType
+import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
 import java.lang.reflect.Type
@@ -31,17 +32,21 @@ public class JacksonJsonCodec(private val mapper: JsonMapper) : JsonCodec {
 
     override fun read(bytes: ByteArray, type: Type): Any? {
         val javaType = types.computeIfAbsent(type) { mapper.typeFactory.constructType(it) }
-        return try {
-            mapper.readValue(bytes, javaType)
-        } catch (e: JacksonException) {
-            val path = e.path.joinToString(".") { it.propertyName ?: "[${it.index}]" }.replace(".[", "[")
-            val reason = if (path.isEmpty()) "Invalid JSON in request body" else "Missing or invalid value at '$path' in request body"
-            throw BindingException(reason, e)
-        }
+        return mapper.readBody(bytes, javaType, "JSON")
     }
 
     override fun write(value: Any?): ByteArray = mapper.writeValueAsBytes(value)
 }
+
+/** Reports malformed input as a [BindingException] that names the failing property. */
+internal fun ObjectMapper.readBody(bytes: ByteArray, type: JavaType, format: String): Any? =
+    try {
+        readValue(bytes, type)
+    } catch (e: JacksonException) {
+        val path = e.path.joinToString(".") { it.propertyName ?: "[${it.index}]" }.replace(".[", "[")
+        val reason = if (path.isEmpty()) "Invalid $format in request body" else "Missing or invalid value at '$path' in request body"
+        throw BindingException(reason, e)
+    }
 
 /** Default JsonMapper with the Kotlin module. Jackson 3 includes java.time support. */
 public fun defaultJsonMapper(): JsonMapper =

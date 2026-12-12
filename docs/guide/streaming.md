@@ -6,9 +6,9 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 
 ## 응답
 
-핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비될 때마다 전송합니다. 형식을 직접 지정하려면 `ResponseEntity<Flow<T>>`에 `Content-Type`을 설정하세요. 예를 들어 `application/x-ndjson`을 지정하면 클라이언트가 JSON 배열을 요청해도 JSON 값을 한 줄에 하나씩 보냅니다. `application/json`이나 `application/vnd.example+json`을 지정하면 JSON 배열을 보냅니다. PDF처럼 인코딩을 마친 바이트는 `Flow<ByteArray>`에 담고 `application/pdf`를 지정하면 그대로 전송합니다.
+핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비될 때마다 전송합니다. 형식을 직접 지정하려면 `ResponseEntity<Flow<T>>`에 `Content-Type`을 설정하세요. 예를 들어 `application/x-ndjson`을 지정하면 클라이언트가 JSON 배열을 요청해도 JSON 값을 한 줄에 하나씩 보냅니다. `application/json`이나 `application/vnd.example+json`을 지정하면 JSON 배열을 보냅니다. PDF처럼 인코딩을 마친 바이트는 `Flow<ByteArray>`에 담고 `application/pdf`를 지정하면 그대로 전송합니다. 형식이 고정되어 있으면 헤더 대신 [`@Produces`](./formats)를 쓸 수 있습니다. 객체 스트림은 XML이나 CSV로 보낼 수 없습니다.
 
-핸들러에 `Content-Type`을 지정하지 않으면 `Flow<ServerSentEvent<T>>`는 SSE로 전송합니다. 다른 스트림은 `Accept`에 명시된 지원 형식 중 `q` 값이 가장 큰 형식을 사용합니다. 0보다 크고 1 이하인 값만 비교하며, `q`를 생략하면 1입니다. 값이 같으면 먼저 나온 형식을 선택합니다. 요청의 `Accept`를 확인하는 응답에는 `Vary: Accept`를 표시합니다. 기존 `Vary` 값이 있으면 거기에 `Accept`를 추가하고, `*`이면 그대로 둡니다.
+응답의 `Content-Type`과 `@Produces`를 모두 생략하면 `Flow<ServerSentEvent<T>>`는 SSE로 전송합니다. 다른 스트림은 `Accept`에 명시된 지원 형식 중 `q` 값이 가장 큰 형식을 사용합니다. 0보다 크고 1 이하인 값만 비교하며, `q`를 생략하면 1입니다. 값이 같으면 먼저 나온 형식을 선택합니다. 요청의 `Accept`를 확인하는 응답에는 `Vary: Accept`를 표시합니다. 기존 `Vary` 값이 있으면 거기에 `Accept`를 추가하고, `*`이면 그대로 둡니다.
 
 | 요청 형식 | 본문 |
 |---|---|

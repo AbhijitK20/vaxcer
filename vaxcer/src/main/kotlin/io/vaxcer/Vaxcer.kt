@@ -35,6 +35,8 @@ import io.vaxcer.web.mvc.ArgumentResolver
 import io.vaxcer.web.mvc.ControllerRegistrar
 import io.vaxcer.web.mvc.GeneratedInvokers
 import io.vaxcer.web.mvc.HandlerInterceptor
+import io.vaxcer.web.mvc.MessageBodyReader
+import io.vaxcer.web.mvc.MessageBodyWriter
 import io.vaxcer.web.resource.StaticResources
 import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.RouteContributor
@@ -47,6 +49,7 @@ import io.vaxcer.web.server.HttpServer
 import io.vaxcer.web.server.ServerConfig
 import io.vaxcer.web.server.Transport
 import org.slf4j.LoggerFactory
+import io.vaxcer.web.template.TemplateEngine
 import tools.jackson.databind.json.JsonMapper
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.reflect.KClass
@@ -274,6 +277,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 validator = ValidationSupport.bodyValidator(container),
                 // Reflection mode bypasses generated code for comparison and troubleshooting.
                 invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
+                customBodyWriters = container.getAll<MessageBodyWriter>().sortedByOrder(),
+                customBodyReaders = container.getAll<MessageBodyReader>().sortedByOrder(),
+                templateEngine = container.getOrNull<TemplateEngine>(),
             )
             ValidationSupport.configure(registrar, container)
             container.controllers().forEach { registrar.register(it) }

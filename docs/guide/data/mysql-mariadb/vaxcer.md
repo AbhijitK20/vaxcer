@@ -8,7 +8,7 @@ description: vaxcer-data로 MySQL 또는 MariaDB에서 JSON 열을 읽고 쿼리
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data:1.4.0-SNAPSHOT")
+    implementation("io.github.vaxcer:vaxcer-data:1.4.0")
     runtimeOnly("io.asyncer:r2dbc-mysql:1.4.3")
 }
 ```
