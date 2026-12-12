@@ -2,6 +2,7 @@ package io.vaxcer.data.exposed
 
 import io.vaxcer.data.DatabaseClient
 import io.vaxcer.data.Dialect
+import org.jetbrains.exposed.v1.core.vendors.H2Dialect
 import org.jetbrains.exposed.v1.core.vendors.MariaDBDialect
 import org.jetbrains.exposed.v1.core.vendors.MysqlDialect
 import org.jetbrains.exposed.v1.core.vendors.PostgreSQLDialect
@@ -25,6 +26,7 @@ public class ExposedAdapter(
                 Dialect.POSTGRESQL -> PostgreSQLDialect()
                 Dialect.MYSQL -> MysqlDialect()
                 Dialect.MARIADB -> MariaDBDialect()
+                Dialect.H2 -> H2Dialect()
             }
             defaultMaxAttempts = 1
             configure()

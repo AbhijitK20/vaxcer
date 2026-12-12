@@ -32,10 +32,13 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
         val driver = options.getRequiredValue(ConnectionFactoryOptions.DRIVER).toString()
         dialect = Dialect.fromDriver(driver)
         displayUrl = buildString {
-            append("r2dbc:$driver://")
+            append("r2dbc:$driver:")
+            options.getValue(ConnectionFactoryOptions.PROTOCOL)?.let { append(it).append(':') }
+            append("//")
             options.getValue(ConnectionFactoryOptions.HOST)?.let { append(it) }
             options.getValue(ConnectionFactoryOptions.PORT)?.let { append(':').append(it) }
-            options.getValue(ConnectionFactoryOptions.DATABASE)?.let { append('/').append(it) }
+            // H2 accepts settings, including credentials, after a semicolon in the database name.
+            options.getValue(ConnectionFactoryOptions.DATABASE)?.let { append('/').append(it.toString().substringBefore(';')) }
         }
 
         val factory = ConnectionFactories.find(options)
@@ -66,6 +69,7 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
             Dialect.POSTGRESQL to "org.postgresql:r2dbc-postgresql",
             Dialect.MYSQL to "io.asyncer:r2dbc-mysql",
             Dialect.MARIADB to "org.mariadb:r2dbc-mariadb",
+            Dialect.H2 to "io.r2dbc:r2dbc-h2",
         )
     }
 }

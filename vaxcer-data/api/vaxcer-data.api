@@ -62,6 +62,7 @@ public final class io/vaxcer/data/DatabaseProperties {
 
 public final class io/vaxcer/data/Dialect : java/lang/Enum {
 	public static final field Companion Lio/vaxcer/data/Dialect$Companion;
+	public static final field H2 Lio/vaxcer/data/Dialect;
 	public static final field MARIADB Lio/vaxcer/data/Dialect;
 	public static final field MYSQL Lio/vaxcer/data/Dialect;
 	public static final field POSTGRESQL Lio/vaxcer/data/Dialect;

@@ -51,13 +51,16 @@ class TableWhereTest {
 
     @Test
     fun `when JSON keys contain path syntax then each key remains a single path component`() {
-        for (dialect in Dialect.entries) {
+        for (dialect in listOf(Dialect.POSTGRESQL, Dialect.MYSQL, Dialect.MARIADB)) {
             val keys = listOf("a.b", "x[\"y\"]")
             val where = predicates(dialect).apply { whereJsonText(Item::metadata, keys, "null") }
             val sql = render(where, dialect)
             keys.forEach { assertFalse(it in sql.sql) }
             val values = sql.arguments.map { (it as NamedSql.Binding.Value).value }
             assertEquals(if (dialect == Dialect.POSTGRESQL) keys + "null" else keys + keys + "null", values)
+        }
+        for (dialect in listOf(Dialect.H2)) {
+            assertFailsWith<IllegalArgumentException> { predicates(dialect).whereJsonText(Item::metadata, listOf("a"), "x") }
         }
     }
 
@@ -68,7 +71,11 @@ class TableWhereTest {
                 "doc" to NamedSql.Binding.Value(SqlJson("null")),
                 "absent" to NamedSql.Binding.Null(SqlJson::class.java),
             ))
-            val expected = if (dialect == Dialect.POSTGRESQL) "VALUES (CAST($1 AS json), CAST($2 AS json))" else "VALUES (?, ?)"
+            val expected = when (dialect) {
+                Dialect.POSTGRESQL -> "VALUES (CAST($1 AS json), CAST($2 AS json))"
+                Dialect.H2 -> "VALUES (? FORMAT JSON, ? FORMAT JSON)"
+                else -> "VALUES (?, ?)"
+            }
             assertEquals(expected, sql.sql)
             assertEquals("null", (sql.arguments[0] as NamedSql.Binding.Value).value)
             assertEquals(String::class.java, (sql.arguments[1] as NamedSql.Binding.Null).type)

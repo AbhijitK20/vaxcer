@@ -31,7 +31,10 @@ import kotlin.test.fail
 class DatabaseClientTest {
     private val connection = mockk<Connection>()
     private val factory = mockk<ConnectionFactory>()
-    private val database = mockk<Database> { every { connectionFactory } returns factory }
+    private val database = mockk<Database> {
+        every { connectionFactory } returns factory
+        every { dialect } returns Dialect.POSTGRESQL
+    }
     private val client = DatabaseClient(database)
 
     @Nested

@@ -22,13 +22,16 @@ class TableMappingTest {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, mapOf(Book::ISBNCode to "isbn"))
             val values = InsertValues(mapping)
-            val pg = dialect == Dialect.POSTGRESQL
-            assertEquals(if (pg) """INSERT INTO "books" DEFAULT VALUES""" else "INSERT INTO `books` () VALUES ()", values.sql())
+            assertEquals(defaultRow(dialect, "books"), values.sql())
             values.set(Book::ISBNCode, null)
-            val q = if (pg) "\"" else "`"
-            assertEquals("INSERT INTO ${q}books$q (${q}isbn$q) VALUES (:p2)", values.sql())
+            assertEquals(dialect.quoted("INSERT INTO |books| (|isbn|) VALUES (:p2)"), values.sql())
         }
     }
+
+    private fun defaultRow(dialect: Dialect, table: String) = dialect.quoted(when (dialect) {
+        Dialect.MYSQL, Dialect.MARIADB -> "INSERT INTO |$table| () VALUES ()"
+        else -> "INSERT INTO |$table| DEFAULT VALUES"
+    })
 
     @Test
     fun `delete keys accept each mapped key exactly once in any order`() {
@@ -95,10 +98,18 @@ class TableMappingTest {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, emptyMap())
             val selection = TableSelect(mapping)
-            selection.forShare()
-            val share = if (dialect == Dialect.POSTGRESQL) "FOR SHARE" else "LOCK IN SHARE MODE"
-            assertEquals("${mapping.selectAll} $share", selection.sql())
-            assertFailsWith<IllegalArgumentException> { selection.forUpdate() }
+            val share = when (dialect) {
+                Dialect.POSTGRESQL -> "FOR SHARE"
+                Dialect.MYSQL, Dialect.MARIADB -> "LOCK IN SHARE MODE"
+                Dialect.H2 -> null
+            }
+            if (share == null) {
+                assertFailsWith<IllegalArgumentException> { selection.forShare() }
+            } else {
+                selection.forShare()
+                assertEquals("${mapping.selectAll} $share", selection.sql())
+                assertFailsWith<IllegalArgumentException> { selection.forUpdate() }
+            }
             assertEquals("${mapping.selectAll} FOR UPDATE", TableSelect(mapping).apply { forUpdate() }.sql())
         }
         val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
@@ -111,8 +122,7 @@ class TableMappingTest {
     fun `when a table uses a mapped key then CRUD statements quote its identifiers for the dialect`() {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "catalog.order", Book::class, Book::bookId, mapOf(Book::bookId to "Key"))
-            val delimiter = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
-            fun expected(sql: String) = sql.replace("|", delimiter)
+            fun expected(sql: String) = dialect.quoted(sql)
             val select = expected("SELECT |title| AS |title|, |Key| AS |bookId|, |isbn_code| AS |ISBNCode| FROM |catalog|.|order|")
             val where = expected("WHERE |Key| = :id")
             assertEquals(select, mapping.selectAll)
@@ -165,10 +175,8 @@ class TableMappingTest {
                 orderBy(Book::title, SortOrder.DESC)
                 limit(5, 10)
             }
-            val q = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
             assertEquals(
-                "${mapping.selectAll} WHERE ${q}isbn_code$q IS NULL AND ${q}name$q = :f0" +
-                    " ORDER BY ${q}name$q DESC, ${mapping.idColumn} ASC LIMIT :limit OFFSET :offset",
+                mapping.selectAll + dialect.quoted(" WHERE |isbn_code| IS NULL AND |name| = :f0 ORDER BY |name| DESC, |book_id| ASC LIMIT :limit OFFSET :offset"),
                 selection.sql(),
             )
             val bindings = mutableMapOf<String, Any?>()
@@ -206,9 +214,8 @@ class TableMappingTest {
     fun `when only the generated key is mapped then insertion uses the dialect default row syntax`() {
         for (dialect in Dialect.entries) {
             val table = TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())
-            val expected = if (dialect == Dialect.POSTGRESQL) "INSERT INTO \"tickets\" DEFAULT VALUES"
-            else "INSERT INTO `tickets` () VALUES ()"
-            assertEquals(expected, table.insertGenerated)
+            assertEquals(defaultRow(dialect, "tickets"), table.insertGenerated)
+            assertEquals(if (dialect == Dialect.H2) "id" else table.idColumn, table.generatedKey)
             assertNull(table.updateById)
         }
     }
@@ -228,11 +235,11 @@ class TableMappingTest {
     @Test
     fun `when custom identifiers contain delimiters then quoting preserves the identifier text`() {
         for (dialect in Dialect.entries) {
-            val delimiter = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
+            val delimiter = dialect.quoted("|x|").last()
             val mapping = TableMapping(
                 dialect, "book store", Ticket::class, Ticket::id, mapOf(Ticket::id to "book${delimiter}key:no"),
             )
-            assertEquals("${delimiter}book${delimiter}${delimiter}key:no$delimiter", mapping.idColumn)
+            assertEquals(dialect.quoted("|book${delimiter}${delimiter}key:no|"), mapping.idColumn)
             val rendered = NamedSql(mapping.selectById, dialect).render(mapOf("id" to NamedSql.Binding.Value(5L)))
             assertEquals(1, rendered.arguments.size)
         }

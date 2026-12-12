@@ -57,8 +57,13 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
     private fun appendArgument(binding: Binding, arguments: MutableList<Binding>): String {
         val marker = dialect.placeholder(arguments.size)
         arguments += binding
-        // PostgreSQL receives JSON text as VARCHAR and needs a cast to parse it as a document.
-        return if (binding.isJson && dialect == Dialect.POSTGRESQL) "CAST($marker AS json)" else marker
+        // PostgreSQL and H2 receive JSON text as VARCHAR. Tell them to parse it as a document.
+        return when {
+            !binding.isJson -> marker
+            dialect == Dialect.POSTGRESQL -> "CAST($marker AS json)"
+            dialect == Dialect.H2 -> "$marker FORMAT JSON"
+            else -> marker
+        }
     }
 
     private fun expand(binding: Binding): List<Binding> {
@@ -74,6 +79,8 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
 
     private fun parse(): List<Parameter> = buildList {
         val postgres = dialect == Dialect.POSTGRESQL
+        val mysql = dialect.usesMySqlSyntax
+        val h2 = dialect == Dialect.H2
         var started = false
         var ended = false
         var i = 0
@@ -82,19 +89,19 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
             val next = sql.getOrNull(i + 1)
             when {
                 c.isWhitespace() -> { i++; continue }
-                (c == '-' && next == '-' && (postgres || isCommentSpace(sql.getOrNull(i + 2)))) ||
-                    (c == '#' && !postgres) -> {
+                (c == '-' && next == '-' && (!mysql || isCommentSpace(sql.getOrNull(i + 2)))) ||
+                    (c == '#' && mysql) || (c == '/' && next == '/' && h2) -> {
                     i += if (c == '#') 1 else 2
-                    while (i < sql.length && sql[i] != '\n' && !(postgres && sql[i] == '\r')) i++
+                    while (i < sql.length && sql[i] != '\n' && (mysql || sql[i] != '\r')) i++
                     continue
                 }
                 c == '/' && next == '*' -> {
-                    if (selectMethod != null && !postgres) {
+                    if (selectMethod != null && mysql) {
                         require(!sql.startsWith("/*!", i) && !sql.startsWith("/*M!", i, ignoreCase = true)) {
                             "$selectMethod: executable SQL comments are unsupported in @Select"
                         }
                     }
-                    i = blockCommentEnd(i, nested = postgres)
+                    i = blockCommentEnd(i, nested = !mysql)
                     continue
                 }
             }
@@ -108,16 +115,16 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
                     started = true
                 }
                 require(!ended) { "$selectMethod: @Select accepts one SELECT statement" }
-                val positional = if (postgres) c == '$' && next != null && next in '0'..'9' else c == '?'
+                val positional = isPositionalMarker(i)
                 require(!positional) { "$selectMethod: @Select accepts only named SQL parameters" }
                 ended = c == ';'
             }
             i = when {
-                c == '\'' || c == '"' -> quotedEnd(i, backslashEscapes = !postgres)
-                c == '`' && !postgres -> quotedEnd(i, backslashEscapes = false)
+                c == '\'' || c == '"' -> quotedEnd(i, backslashEscapes = mysql)
+                c == '`' && (mysql || h2) -> quotedEnd(i, backslashEscapes = false)
                 postgres && (c == 'E' || c == 'e') && next == '\'' -> quotedEnd(i + 1, backslashEscapes = true)
-                postgres && c == '$' -> dollarQuotedEnd(i)
-                postgres && isIdentifierStart(c) -> {
+                (postgres || h2) && c == '$' -> dollarQuotedEnd(i)
+                !mysql && isIdentifierStart(c) -> {
                     // A dollar sign or an E at the end of an identifier cannot start a string.
                     var end = i + 1
                     while (end < sql.length && (isIdentifierPart(sql[end]) || sql[end] == '$')) end++
@@ -134,6 +141,17 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, private v
             }
         }
         require(selectMethod == null || started) { "$selectMethod: @Select SQL must start with SELECT" }
+    }
+
+    /** Whether a driver marker that requires an indexed binding starts at [i]. */
+    private fun isPositionalMarker(i: Int): Boolean {
+        val c = sql[i]
+        val next = sql.getOrNull(i + 1) ?: ' '
+        return when (dialect) {
+            Dialect.POSTGRESQL -> c == '$' && next in '0'..'9'
+            Dialect.MYSQL, Dialect.MARIADB -> c == '?'
+            Dialect.H2 -> c == '?' || (c == '$' && next in '0'..'9')
+        }
     }
 
     private fun quotedEnd(start: Int, backslashEscapes: Boolean): Int {

@@ -12,9 +12,14 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
     private var lockClause = ""
     internal val locked: Boolean get() = lockClause.isNotEmpty()
 
-    /** Holds a shared row lock until the collecting transaction ends. */
+    /** Holds a shared row lock until the collecting transaction ends. H2 has no shared row locks. */
     public fun forShare() {
-        lock(if (mapping.dialect == Dialect.POSTGRESQL) " FOR SHARE" else " LOCK IN SHARE MODE")
+        lock(when (mapping.dialect) {
+            Dialect.POSTGRESQL -> " FOR SHARE"
+            Dialect.MYSQL, Dialect.MARIADB -> " LOCK IN SHARE MODE"
+            Dialect.H2 ->
+                throw IllegalArgumentException("forShare is unsupported on ${mapping.dialect}. Use forUpdate")
+        })
     }
 
     /** Holds an exclusive row lock until the collecting transaction ends. */

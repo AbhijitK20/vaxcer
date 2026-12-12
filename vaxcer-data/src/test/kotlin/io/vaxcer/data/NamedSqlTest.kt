@@ -96,6 +96,12 @@ class NamedSqlTest {
     }
 
     @Test
+    fun `when H2 SQL uses line comments dollar quotes and backslashes then only parameter tokens are replaced`() {
+        val sql = "select 'it\\', $$:no$$, `c:no`, \"c:no\", a\$b /* a /* b */ :no */, 3--:no\r + :yes // :no"
+        assertEquals(sql.replace(":yes", "?"), render(sql, Dialect.H2, "yes" to 1).sql)
+    }
+
+    @Test
     fun `when enum values are bound then scalar and collection arguments use enum names`() {
         val query = render(
             "select :db where :db in (:allowed)",
