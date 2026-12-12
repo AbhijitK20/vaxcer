@@ -268,12 +268,6 @@ internal class VaxcerProcessor(
         }
     }
 
-    private fun actual(type: KSType): KSDeclaration {
-        var declaration = type.declaration
-        while (declaration is KSTypeAlias) declaration = declaration.type.resolve().declaration
-        return declaration
-    }
-
     private fun classLiteral(type: KSType, where: String): String {
         val declaration = actual(type)
         if (declaration is KSTypeParameter) throw Fallback("$where: type parameter")
@@ -712,7 +706,13 @@ internal class VaxcerProcessor(
     }
 }
 
-internal fun KSAnnotation.declarationOrNull(): KSClassDeclaration? = annotationType.resolve().declaration as? KSClassDeclaration
+private fun actual(type: KSType): KSDeclaration {
+    var declaration = type.declaration
+    while (declaration is KSTypeAlias) declaration = declaration.type.resolve().declaration
+    return declaration
+}
+
+internal fun KSAnnotation.declarationOrNull(): KSClassDeclaration? = actual(annotationType.resolve()) as? KSClassDeclaration
 
 internal fun KSAnnotated.annotation(qualifiedName: String): KSAnnotation? =
     annotations.firstOrNull { it.declarationOrNull()?.qualifiedName?.asString() == qualifiedName }

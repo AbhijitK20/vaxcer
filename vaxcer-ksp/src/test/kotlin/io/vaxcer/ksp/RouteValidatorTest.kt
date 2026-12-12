@@ -1,5 +1,10 @@
 package io.vaxcer.ksp
 
+import com.google.devtools.ksp.symbol.KSAnnotation
+import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSTypeAlias
+import io.mockk.every
+import io.mockk.mockk
 import io.vaxcer.web.routing.MappingPaths
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -7,9 +12,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 class RouteValidatorTest {
     private val get = listOf("GET")
+
+    @Test
+    fun `when a mapping uses chained type aliases then its declaration is the original annotation class`() {
+        val getMapping = mockk<KSClassDeclaration>()
+        val fetch = mockk<KSTypeAlias> { every { type.resolve().declaration } returns getMapping }
+        val read = mockk<KSTypeAlias> { every { type.resolve().declaration } returns fetch }
+        val mapping = mockk<KSAnnotation> { every { annotationType.resolve().declaration } returns read }
+        assertSame(getMapping, mapping.declarationOrNull())
+    }
 
     @Test
     fun `a controller may ignore prefix variables but cannot bind an undeclared name`() {

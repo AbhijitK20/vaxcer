@@ -11,4 +11,6 @@ kotlin.sourceSets.main { kotlin.srcDir(rootProject.file("vaxcer-web/src/shared/k
 
 dependencies {
     implementation(libs.ksp.api)
+
+    testImplementation(libs.mockk)
 }
