@@ -33,6 +33,9 @@ query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
           comments(first: 100) {
             nodes { databaseId body author { __typename login } }
           }
+          recentComments: comments(last: 100) {
+            nodes { databaseId author { login } }
+          }
         }
       }
     }
@@ -42,8 +45,8 @@ query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
 .data.viewer.login as $me
 | .data.repository.pullRequest.reviewThreads.nodes[]
 | select(.isResolved | not)
-| select(any(.comments.nodes[1:][]; .author.login == $me) | not)
 | .comments.nodes[0] as $root
+| select(any((.comments.nodes + .recentComments.nodes)[]; .author.login == $me and .databaseId != $root.databaseId) | not)
 | {
     id: $root.databaseId,
     thread_id: .id,
