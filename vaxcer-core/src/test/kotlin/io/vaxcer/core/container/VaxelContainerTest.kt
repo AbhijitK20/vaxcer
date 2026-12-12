@@ -99,6 +99,41 @@ class VaxelContainerTest {
         assertEquals(listOf(c.get<Cache1>(), c.get<Cache2>()), c.get<UsesAll>().stores)
     }
 
+    interface TypedStore<T>
+    class TextStore : TypedStore<String>
+    class NumberStore : TypedStore<Int>
+    class AnyStore<T> : TypedStore<T>
+    class UsesTextStores(val stores: List<TypedStore<String>>)
+
+    @Test
+    fun `when a list requests type arguments then only implementations with those arguments are injected`() {
+        val c = container(TextStore::class, NumberStore::class, UsesTextStores::class)
+        assertEquals(listOf(c.get<TextStore>()), c.get<UsesTextStores>().stores)
+    }
+
+    @Test
+    fun `when a list candidate keeps its own type parameter then startup reports that candidate`() {
+        val e = assertFailsWith<VaxelCreationException> { container(TextStore::class, AnyStore::class, UsesTextStores::class) }
+        assertContains(e.message!!, "AnyStore")
+    }
+
+    class TextIndex(val stores: List<TypedStore<String>>)
+    class IndexedNumberStore(val index: TextIndex) : TypedStore<Int>
+
+    @Test
+    fun `when a list requests type arguments then implementations with other arguments are not created for it`() {
+        val c = container(TextStore::class, IndexedNumberStore::class, TextIndex::class)
+        assertEquals(listOf(c.get<TextStore>()), c.get<TextIndex>().stores)
+    }
+
+    class NamedTextStores(@Qualifier("numberStore") val stores: List<TypedStore<String>>)
+
+    @Test
+    fun `when a qualified list names an implementation with other type arguments then that implementation is not injected`() {
+        val c = container(NumberStore::class, NamedTextStores::class)
+        assertEquals(emptyList(), c.get<NamedTextStores>().stores)
+    }
+
     class Missing
     class OptionalDeps(val missing: Missing?, val label: String = "default")
 

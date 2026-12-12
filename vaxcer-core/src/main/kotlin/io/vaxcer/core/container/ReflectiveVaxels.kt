@@ -13,8 +13,10 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 import kotlin.reflect.KType
+import kotlin.reflect.full.createType
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.hasAnnotation
+import kotlin.reflect.full.isSubtypeOf
 import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.isAccessible
@@ -117,6 +119,10 @@ internal class ReflectiveVaxels(private val environment: Environment) {
         if (classifier in COLLECTION_TYPES) {
             val element = elementClass(type)
                 ?: throw VaxelCreationException("$description: cannot determine the collection element type")
+            val elementType = type.arguments.single().type
+            if (elementType != null && elementType.arguments.any { it.type != null }) {
+                return ElementPoint(element, qualifier, description, elementType)
+            }
             return InjectionPoint(element, qualifier, multiple = true, description = description)
         }
         return InjectionPoint(
@@ -145,4 +151,36 @@ internal class ReflectiveVaxels(private val environment: Environment) {
     private companion object {
         val COLLECTION_TYPES: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class)
     }
+}
+
+/** A collection injection point that receives only the Vaxels whose classes implement [element], such as `Store<Order>`. */
+internal class ElementPoint<T : Any>(type: KClass<T>, qualifier: String?, description: String, private val element: KType) :
+    InjectionPoint<T>(type, qualifier, multiple = true, description = description) {
+
+    /**
+     * Creates the [candidates] that fit [element] and skips the others.
+     * A candidate whose definition keeps a type parameter, such as a factory method that returns `Store<Order>`, is created and checked by its class.
+     */
+    fun select(candidates: List<VaxelDefinition>, create: (VaxelDefinition) -> Any): List<Any> =
+        candidates.mapNotNull { definition ->
+            when (fits(definition.type)) {
+                true -> create(definition)
+                false -> null
+                null -> create(definition).takeIf(::accepts)
+            }
+        }
+
+    private fun accepts(instance: Any): Boolean {
+        val type = instance::class
+        fits(type)?.let { return it }
+        if (qualifier != null) return true // The Vaxel name selects it.
+        throw VaxelCreationException(
+            "$description: cannot check the type arguments of ${type.qualifiedName ?: type.java.name}. " +
+                "Declare its type arguments in a class or select the Vaxel with @Qualifier",
+        )
+    }
+
+    /** Null if the class keeps a type parameter. */
+    private fun fits(type: KClass<*>): Boolean? =
+        runCatching { type.takeIf { it.typeParameters.isEmpty() }?.createType() }.getOrNull()?.isSubtypeOf(element)
 }
