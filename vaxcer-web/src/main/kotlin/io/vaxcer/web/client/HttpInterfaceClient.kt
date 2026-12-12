@@ -20,6 +20,7 @@ import kotlin.reflect.KParameter
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.jvm.javaMethod
 import kotlin.reflect.jvm.javaType
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Declares an HTTP client interface using controller annotations. Interfaces in scanned packages are registered as Vaxels.
@@ -35,7 +36,8 @@ import kotlin.reflect.jvm.javaType
  * }
  * ```
  *
- * Declare all methods as suspend functions. The return type determines how the response is handled:
+ * Declare methods as suspend functions unless they return a [Flow].
+ * - `Flow<T>` reads NDJSON records. Each collection sends a new request.
  * - A non-null value requires a 2xx status. Other statuses raise [WebClientResponseException].
  * - A nullable value returns null on 404.
  * - `Unit` discards the response body.
@@ -78,13 +80,7 @@ public object HttpInterfaceClients {
                 }
             }
             val call = calls[method] ?: throw UnsupportedOperationException("${type.simpleName}.${method.name}")
-            val arguments = args!!
-            @Suppress("UNCHECKED_CAST")
-            val continuation = arguments.last() as Continuation<Any?>
-            val values = arguments.copyOfRange(0, arguments.size - 1)
-            // Resume the suspend function using its last argument, the continuation.
-            val block: suspend () -> Any? = { call.execute(client, values) }
-            return block.startCoroutineUninterceptedOrReturn(continuation)
+            return call.invoke(client, args.orEmpty())
         }
     }
 
@@ -102,9 +98,9 @@ public object HttpInterfaceClients {
         private val returnType: Type,
         private val kind: Kind,
     ) {
-        enum class Kind { BODY, NULLABLE_BODY, UNIT, RESPONSE }
+        enum class Kind { BODY, NULLABLE_BODY, UNIT, RESPONSE, NDJSON }
 
-        suspend fun execute(client: WebClient, values: Array<out Any?>): Any? {
+        fun invoke(client: WebClient, values: Array<out Any?>): Any? {
             var resolvedPath = path
             args.forEachIndexed { i, arg ->
                 if (arg is Arg.Path) {
@@ -122,19 +118,25 @@ public object HttpInterfaceClients {
                     Arg.Body -> if (value != null) request.body(value)
                 }
             }
-            return when (kind) {
-                Kind.RESPONSE -> request.exchange()
-                Kind.UNIT -> { request.exchange().requireSuccess(); Unit }
-                Kind.NULLABLE_BODY -> request.retrieveOrNull(returnType)
-                Kind.BODY -> request.retrieve(returnType, nullable = false)
+            // A Flow is returned immediately, even when the method is declared suspend.
+            val execute: suspend () -> Any? = when (kind) {
+                Kind.NDJSON -> return request.retrieveNdjson(returnType)
+                Kind.RESPONSE -> { -> request.exchange() }
+                Kind.UNIT -> { -> request.exchange().requireSuccess(); Unit }
+                Kind.NULLABLE_BODY -> { -> request.retrieveOrNull(returnType) }
+                Kind.BODY -> { -> request.retrieve(returnType, nullable = false) }
             }
+            @Suppress("UNCHECKED_CAST")
+            return execute.startCoroutineUninterceptedOrReturn(values.last() as Continuation<Any?>)
         }
 
         companion object {
             fun of(type: KClass<*>, function: KFunction<*>, prefix: String): MethodCall {
                 val where = "${type.simpleName}.${function.name}"
-                require(function.isSuspend) {
-                    "$where: @HttpClient methods must be suspend functions to avoid blocking a thread while waiting for the response"
+                val returns = function.returnType
+                val classifier = returns.classifier
+                require(function.isSuspend || classifier == Flow::class) {
+                    "$where: @HttpClient methods must be suspend functions unless they return Flow<T>"
                 }
                 val mapping = function.resolveMapping { throw IllegalArgumentException("$where: $it") }
                     ?: throw IllegalArgumentException("$where: missing a mapping annotation such as @GetMapping or @PostMapping")
@@ -147,8 +149,13 @@ public object HttpInterfaceClients {
                 val bound = args.filterIsInstance<Arg.Path>().map { it.name }.toSet()
                 require(declared == bound) { "$where: variables $declared in path '$fullPath' do not match @PathVariable parameters $bound" }
 
-                val returns = function.returnType
-                val classifier = returns.classifier
+                if (classifier == Flow::class) {
+                    val element = returns.arguments.singleOrNull()?.type
+                    require(!returns.isMarkedNullable && element != null && !element.isMarkedNullable && element.classifier is KClass<*>) {
+                        "$where: NDJSON requires a non-null Flow<T> with a concrete, non-null element type"
+                    }
+                    return MethodCall(method, fullPath, args, element.javaType, Kind.NDJSON)
+                }
                 val kind = when {
                     classifier == Unit::class -> Kind.UNIT
                     classifier == ClientResponse::class -> Kind.RESPONSE

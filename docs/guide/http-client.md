@@ -32,12 +32,12 @@ interface UserClient {
 class SignupService(private val users: UserClient)
 ```
 
-- 인터페이스의 요청 메서드는 모두 `suspend`로 선언하세요. 선언이 잘못되면 애플리케이션 시작 시 오류가 발생합니다.
+- `Flow<T>`를 반환하는 요청 메서드만 `suspend`를 생략할 수 있습니다. 클라이언트를 생성할 때 선언을 검사합니다.
 - 함수마다 매핑 어노테이션을 하나만 붙이세요. `@RequestMapping`에는 `methods = [HttpMethod.GET]`처럼 HTTP 메서드 하나를 지정하세요.
 - `@RequestHeader`에서 이름을 생략하면 파라미터 `xRevision`은 `x-revision` 헤더로 전송됩니다. 하이픈 없는 이름이 필요하면 `@RequestHeader("xRevision")`을 쓰세요. 표준 헤더는 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 지정할 수 있습니다.
 - `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
 
-응답 본문이 크기 제한 안에 있으면 반환 타입에 따라 다음과 같이 처리합니다.
+반환 타입에 따라 다음과 같이 응답을 처리합니다.
 
 | 반환 타입 | 동작 |
 |---|---|
@@ -45,6 +45,7 @@ class SignupService(private val users: UserClient)
 | `T?` | 404면 `null` |
 | `Unit` | 본문을 읽은 뒤 버립니다. 2xx가 아니면 `WebClientResponseException`이 발생합니다 |
 | `ClientResponse` | 상태와 상관없이 응답 그대로 |
+| `Flow<T>` | [NDJSON](#ndjson) 응답을 한 줄씩 읽어 `T`로 변환합니다. 2xx 이외의 응답이면 수집할 때 `WebClientResponseException`이 발생합니다 |
 
 ## WebClient
 
@@ -77,7 +78,27 @@ class PaymentGateway(webClient: WebClient) {
 
 ## NDJSON 응답을 스트림으로 읽기 {#ndjson}
 
-서버가 응답 한 줄에 JSON 값 하나를 보내면 `retrieveNdjson<T>()`로 한 줄씩 읽으세요. 다음 함수는 [주문 내보내기 API](./streaming)에서 주문을 최대 10개 읽습니다.
+서버가 한 줄에 JSON 값 하나를 보내면 `@HttpClient`에서 `Flow<T>`를 반환하세요. 다음 예제는 주문 조회 API에서 주문을 최대 10개 읽습니다. `T`에는 `null`을 허용하지 않는 구체적인 타입을 지정하세요. 이 방식은 NDJSON 전용입니다. JSON 배열과 SSE는 지원하지 않습니다.
+
+```kotlin
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.client.HttpClient
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+@HttpClient(url = "\${services.orders.url}")
+interface OrderClient {
+    @GetMapping("/users/{userId}/orders")
+    fun findAll(@PathVariable userId: Long): Flow<Order>
+}
+
+suspend fun firstOrders(client: OrderClient, userId: Long): List<Order> =
+    client.findAll(userId).take(10).toList()
+```
+
+`WebClient`에서는 `retrieveNdjson<T>()`로 [주문 내보내기 API](./streaming)를 호출할 수 있습니다. 두 방식은 같은 규칙을 따릅니다.
 
 ```kotlin
 import io.vaxcer.web.client.WebClient
