@@ -64,6 +64,7 @@ public class SqlKafkaProjection(
     """.trimIndent() + when (database.dialect) {
         Dialect.POSTGRESQL -> " ON CONFLICT (projection_name, projection_version, topic, partition_id) DO UPDATE SET owner_id = EXCLUDED.owner_id"
         Dialect.MYSQL, Dialect.MARIADB -> " ON DUPLICATE KEY UPDATE owner_id = :owner"
+        else -> throw IllegalArgumentException("SqlKafkaProjection requires PostgreSQL, MySQL, or MariaDB")
     }
 
     /** Claims the assigned partition for this consumer and reads its next offset from the database. */

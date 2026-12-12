@@ -1,5 +1,5 @@
 ---
-description: PostgreSQL, MySQL, MariaDB 연결 설정과 SQL API 선택
+description: PostgreSQL, MySQL, MariaDB, H2, SQL Server, Oracle 연결 설정과 SQL API 선택
 ---
 
 # 관계형 데이터베이스 (RDB)
@@ -12,6 +12,9 @@ description: PostgreSQL, MySQL, MariaDB 연결 설정과 SQL API 선택
 | --- | --- | --- | --- |
 | [PostgreSQL](../postgresql/) | [SQL과 테이블 매핑](../postgresql/vaxcer) | [테이블 DSL](../postgresql/exposed) | [KSP 엔티티 매핑](../postgresql/komapper) |
 | [MySQL / MariaDB](../mysql-mariadb/) | [SQL과 테이블 매핑](../mysql-mariadb/vaxcer) | [테이블 DSL](../mysql-mariadb/exposed) | [KSP 엔티티 매핑](../mysql-mariadb/komapper) |
+| [H2](../h2) | [SQL과 테이블 매핑](../h2#vaxcer) | [테이블 DSL](../h2#exposed) | [KSP 엔티티 매핑](../h2#komapper) |
+| [SQL Server](../sqlserver) | [SQL과 테이블 매핑](../sqlserver#vaxcer) | [테이블 DSL](../sqlserver#exposed) | [KSP 엔티티 매핑](../sqlserver#komapper) |
+| [Oracle](../oracle) | [SQL과 테이블 매핑](../oracle#vaxcer) | [테이블 DSL](../oracle#exposed) | [KSP 엔티티 매핑](../oracle#komapper) |
 
 - 서버가 시작되기 전에 스키마 변경을 적용하려면 [Flyway 마이그레이션](../flyway)을 설정하세요.
 - Kotlin 인터페이스에 쿼리를 선언하고 구현을 생성하려면 [SQL 저장소](../sql-repositories)를 사용하세요.

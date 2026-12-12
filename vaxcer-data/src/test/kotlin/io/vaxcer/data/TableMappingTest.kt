@@ -22,13 +22,17 @@ class TableMappingTest {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, mapOf(Book::ISBNCode to "isbn"))
             val values = InsertValues(mapping)
-            val pg = dialect == Dialect.POSTGRESQL
-            assertEquals(if (pg) """INSERT INTO "books" DEFAULT VALUES""" else "INSERT INTO `books` () VALUES ()", values.sql())
+            assertEquals(defaultRow(dialect, "books", "book_id"), values.sql())
             values.set(Book::ISBNCode, null)
-            val q = if (pg) "\"" else "`"
-            assertEquals("INSERT INTO ${q}books$q (${q}isbn$q) VALUES (:p2)", values.sql())
+            assertEquals(dialect.quoted("INSERT INTO |books| (|isbn|) VALUES (:p2)"), values.sql())
         }
     }
+
+    private fun defaultRow(dialect: Dialect, table: String, key: String) = dialect.quoted(when (dialect) {
+        Dialect.MYSQL, Dialect.MARIADB -> "INSERT INTO |$table| () VALUES ()"
+        Dialect.ORACLE -> "INSERT INTO |$table| (|$key|) VALUES (DEFAULT)"
+        else -> "INSERT INTO |$table| DEFAULT VALUES"
+    })
 
     @Test
     fun `delete keys accept each mapped key exactly once in any order`() {
@@ -95,11 +99,21 @@ class TableMappingTest {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "books", Book::class, Book::bookId, emptyMap())
             val selection = TableSelect(mapping)
-            selection.forShare()
-            val share = if (dialect == Dialect.POSTGRESQL) "FOR SHARE" else "LOCK IN SHARE MODE"
-            assertEquals("${mapping.selectAll} $share", selection.sql())
-            assertFailsWith<IllegalArgumentException> { selection.forUpdate() }
-            assertEquals("${mapping.selectAll} FOR UPDATE", TableSelect(mapping).apply { forUpdate() }.sql())
+            val share = when (dialect) {
+                Dialect.POSTGRESQL -> "FOR SHARE"
+                Dialect.MYSQL, Dialect.MARIADB -> "LOCK IN SHARE MODE"
+                Dialect.SQLSERVER -> "WITH (REPEATABLEREAD, ROWLOCK)"
+                Dialect.H2, Dialect.ORACLE -> null
+            }
+            if (share == null) {
+                assertFailsWith<IllegalArgumentException> { selection.forShare() }
+            } else {
+                selection.forShare()
+                assertEquals("${mapping.selectAll} $share", selection.sql())
+                assertFailsWith<IllegalArgumentException> { selection.forUpdate() }
+            }
+            val update = if (dialect == Dialect.SQLSERVER) "WITH (UPDLOCK, ROWLOCK)" else "FOR UPDATE"
+            assertEquals("${mapping.selectAll} $update", TableSelect(mapping).apply { forUpdate() }.sql())
         }
         val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
         val locked = db.table("books", Book::bookId).find { forUpdate() }
@@ -111,8 +125,7 @@ class TableMappingTest {
     fun `when a table uses a mapped key then CRUD statements quote its identifiers for the dialect`() {
         for (dialect in Dialect.entries) {
             val mapping = TableMapping(dialect, "catalog.order", Book::class, Book::bookId, mapOf(Book::bookId to "Key"))
-            val delimiter = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
-            fun expected(sql: String) = sql.replace("|", delimiter)
+            fun expected(sql: String) = dialect.quoted(sql)
             val select = expected("SELECT |title| AS |title|, |Key| AS |bookId|, |isbn_code| AS |ISBNCode| FROM |catalog|.|order|")
             val where = expected("WHERE |Key| = :id")
             assertEquals(select, mapping.selectAll)
@@ -120,7 +133,8 @@ class TableMappingTest {
             assertEquals(expected("DELETE FROM |catalog|.|order| $where"), mapping.deleteById)
             assertEquals(expected("UPDATE |catalog|.|order| SET |title| = :p0, |isbn_code| = :p2 $where"), mapping.updateById)
             assertEquals(expected("INSERT INTO |catalog|.|order| (|title|, |Key|, |isbn_code|) VALUES (:p0, :id, :p2)"), mapping.insertAssigned)
-            assertEquals(expected("INSERT INTO |catalog|.|order| (|title|, |isbn_code|) VALUES (:p0, :p2)"), mapping.insertGenerated)
+            val output = if (dialect == Dialect.SQLSERVER) " OUTPUT INSERTED.|Key|" else ""
+            assertEquals(expected("INSERT INTO |catalog|.|order| (|title|, |isbn_code|)$output VALUES (:p0, :p2)"), mapping.insertGenerated)
             assertEquals(expected("|Key|"), mapping.idColumn)
         }
     }
@@ -165,16 +179,42 @@ class TableMappingTest {
                 orderBy(Book::title, SortOrder.DESC)
                 limit(5, 10)
             }
-            val q = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
             assertEquals(
-                "${mapping.selectAll} WHERE ${q}isbn_code$q IS NULL AND ${q}name$q = :f0" +
-                    " ORDER BY ${q}name$q DESC, ${mapping.idColumn} ASC LIMIT :limit OFFSET :offset",
+                mapping.selectAll + dialect.quoted(" WHERE |isbn_code| IS NULL AND |name| = :f0 ORDER BY |name| DESC, |book_id| ASC ${dialect.pageSql}"),
                 selection.sql(),
             )
             val bindings = mutableMapOf<String, Any?>()
             selection.bind { name, value, _ -> bindings[name] = value }
             assertEquals(mapOf<String, Any?>("f0" to "item", "limit" to 5, "offset" to 10L), bindings)
         }
+    }
+
+    @Test
+    fun `when a page has no rows then reads and joins finish without a query but a lock still requires a transaction`() = runBlocking {
+        val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.SQLSERVER })
+        val tickets = db.table("tickets", Ticket::id)
+        assertEquals(emptyList(), tickets.find { limit(0) }.toList())
+        assertEquals(emptyList(), tickets.innerJoin(tickets, Ticket::id, Ticket::id) { limit(0) }.toList())
+        assertEquals(emptyList(), tickets.leftJoin(tickets, Ticket::id, Ticket::id) { limit(0) }.toList())
+        assertFailsWith<IllegalStateException> { tickets.find { forUpdate(); limit(0) }.toList() }
+        db.withTransactionConnection(mockk()) {
+            assertEquals(emptyList(), tickets.find { forUpdate(); limit(0) }.toList())
+        }
+    }
+
+    @Test
+    fun `when a page is locked then SQL Server hints the table and Oracle rejects the query`() {
+        fun page(dialect: Dialect) = TableSelect(TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())).apply {
+            where(Ticket::id, 1L)
+            limit(1)
+            forUpdate()
+        }
+        assertEquals(
+            "SELECT [id] AS [id] FROM [tickets] WITH (UPDLOCK, ROWLOCK) WHERE [id] = :f0" +
+                " ORDER BY [id] ASC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY",
+            page(Dialect.SQLSERVER).sql(),
+        )
+        assertFailsWith<IllegalArgumentException> { page(Dialect.ORACLE).sql() }
     }
 
     @Test
@@ -206,9 +246,10 @@ class TableMappingTest {
     fun `when only the generated key is mapped then insertion uses the dialect default row syntax`() {
         for (dialect in Dialect.entries) {
             val table = TableMapping(dialect, "tickets", Ticket::class, Ticket::id, emptyMap())
-            val expected = if (dialect == Dialect.POSTGRESQL) "INSERT INTO \"tickets\" DEFAULT VALUES"
-            else "INSERT INTO `tickets` () VALUES ()"
+            val expected = if (dialect == Dialect.SQLSERVER) "INSERT INTO [tickets] OUTPUT INSERTED.[id] DEFAULT VALUES"
+                else defaultRow(dialect, "tickets", "id")
             assertEquals(expected, table.insertGenerated)
+            assertEquals(if (dialect == Dialect.H2) "id" else table.idColumn, table.generatedKey)
             assertNull(table.updateById)
         }
     }
@@ -228,11 +269,11 @@ class TableMappingTest {
     @Test
     fun `when custom identifiers contain delimiters then quoting preserves the identifier text`() {
         for (dialect in Dialect.entries) {
-            val delimiter = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
+            val delimiter = dialect.quoted("|x|").last()
             val mapping = TableMapping(
                 dialect, "book store", Ticket::class, Ticket::id, mapOf(Ticket::id to "book${delimiter}key:no"),
             )
-            assertEquals("${delimiter}book${delimiter}${delimiter}key:no$delimiter", mapping.idColumn)
+            assertEquals(dialect.quoted("|book${delimiter}${delimiter}key:no|"), mapping.idColumn)
             val rendered = NamedSql(mapping.selectById, dialect).render(mapOf("id" to NamedSql.Binding.Value(5L)))
             assertEquals(1, rendered.arguments.size)
         }

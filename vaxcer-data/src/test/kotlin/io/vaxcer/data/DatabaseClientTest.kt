@@ -7,6 +7,10 @@ import io.mockk.verify
 import io.mockk.verifySequence
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
+import io.r2dbc.spi.IsolationLevel
+import io.r2dbc.spi.Result
+import io.r2dbc.spi.RowMetadata
+import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -21,6 +25,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.sql.SQLException
+import java.util.function.BiFunction
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -31,7 +36,10 @@ import kotlin.test.fail
 class DatabaseClientTest {
     private val connection = mockk<Connection>()
     private val factory = mockk<ConnectionFactory>()
-    private val database = mockk<Database> { every { connectionFactory } returns factory }
+    private val database = mockk<Database> {
+        every { connectionFactory } returns factory
+        every { dialect } returns Dialect.POSTGRESQL
+    }
     private val client = DatabaseClient(database)
 
     @Nested
@@ -79,6 +87,51 @@ class DatabaseClientTest {
             every { connection.commitTransaction() } returns completed
             every { connection.rollbackTransaction() } returns completed
             every { connection.close() } returns completed
+        }
+
+        @Test
+        fun `it names an Oracle isolation level because the driver rejects an empty definition`() = runBlocking {
+            val definitions = mutableListOf<TransactionDefinition>()
+            every { connection.transactionIsolationLevel } returns IsolationLevel.READ_COMMITTED
+            every { connection.beginTransaction(capture(definitions)) } returns completed
+            client.transactional { }
+            every { database.dialect } returns Dialect.ORACLE
+            client.transactional { }
+            client.transactional(readOnly = true) { }
+            client.transactional(IsolationLevel.SERIALIZABLE, readOnly = true) { }
+
+            val expected = listOf(null, IsolationLevel.READ_COMMITTED, null, null)
+            assertEquals(expected, definitions.map { it.getAttribute(TransactionDefinition.ISOLATION_LEVEL) })
+            assertEquals(listOf(null, null, true, true), definitions.map { it.getAttribute(TransactionDefinition.READ_ONLY) })
+        }
+
+        @Test
+        fun `it sets the H2 session isolation level and restores it after commit and rollback`() = runBlocking {
+            val events = mutableListOf<String>()
+            val definitions = mutableListOf<TransactionDefinition>()
+            val result = mockk<Result> {
+                every { rowsUpdated } returns flowOf(0L).asPublisher()
+                every { map(any<BiFunction<io.r2dbc.spi.Row, RowMetadata, String>>()) } returns flowOf("READ COMMITTED").asPublisher()
+            }
+            val statement = mockk<Statement> { every { execute() } returns flowOf(result).asPublisher() }
+            every { database.dialect } returns Dialect.H2
+            every { connection.createStatement(any()) } answers {
+                events += firstArg<String>().substringAfter("ISOLATION LEVEL ")
+                statement
+            }
+            every { connection.beginTransaction(capture(definitions)) } answers { events += "begin"; completed }
+            every { connection.commitTransaction() } answers { events += "commit"; completed }
+            every { connection.rollbackTransaction() } answers { events += "rollback"; completed }
+
+            client.transactional(IsolationLevel.SERIALIZABLE) { }
+            assertFailsWith<IllegalStateException> { client.transactional(IsolationLevel.SERIALIZABLE) { error("Work failed") } }
+            client.transactional(IsolationLevel.READ_COMMITTED) { }
+
+            assertEquals(
+                listOf("SERIALIZABLE", "begin", "commit", "READ COMMITTED", "SERIALIZABLE", "begin", "rollback", "READ COMMITTED", "begin", "commit"),
+                events.filterNot { it.startsWith("SELECT ") },
+            )
+            assertTrue(definitions.all { it.getAttribute(TransactionDefinition.ISOLATION_LEVEL) == null })
         }
 
         @Test

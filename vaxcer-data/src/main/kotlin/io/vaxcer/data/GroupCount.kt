@@ -28,7 +28,8 @@ public fun <T : Any, V> EntityTable<T, *>.countBy(
 internal fun <T : Any> TableWhere<T>.groupCountSql(column: TableMapping.Column<T>, minimumCount: Long): String {
     require(minimumCount >= 1) { "Minimum group count must be positive" }
     require(column.storageType != SqlJson::class) { "Use explicit SQL to group by JSON" }
-    val having = if (minimumCount > 1) " HAVING COUNT(*) >= :minimumCount" else ""
-    return "SELECT ${column.sql} AS group_value, COUNT(*) AS group_count FROM ${mapping.tableSql}" +
+    val count = mapping.dialect.countRows
+    val having = if (minimumCount > 1) " HAVING $count >= :minimumCount" else ""
+    return "SELECT ${column.sql} AS group_value, $count AS group_count FROM ${mapping.tableSql}" +
         whereSql() + " GROUP BY ${column.sql}$having"
 }

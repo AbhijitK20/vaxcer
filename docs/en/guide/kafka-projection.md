@@ -25,7 +25,7 @@ CREATE TABLE vaxcer_projection_checkpoint (
 );
 ```
 
-Use this DDL as written on PostgreSQL. On MySQL or MariaDB, add `ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin` after the closing parenthesis. Kafka topic names are case-sensitive. The read model table must also support transactions.
+Use this DDL as written on PostgreSQL. On MySQL or MariaDB, add `ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin` after the closing parenthesis. `SqlKafkaProjection` does not support H2, SQL Server, or Oracle. Kafka topic names are case-sensitive. The read model table must also support transactions.
 
 ## Aggregate sales by store
 

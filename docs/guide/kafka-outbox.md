@@ -11,7 +11,7 @@ description: 업무 데이터와 Kafka 이벤트를 SQL 트랜잭션 하나에 �
 아웃박스 모듈과 데이터베이스의 R2DBC 드라이버를 추가하세요. [데이터베이스 연결](./data/rdb/)과 [Kafka 발행기](./messaging)를 설정하세요. 기본값인 `acks=all`을 유지하면 동기화된 복제본의 확인 응답을 받은 뒤에 이벤트 행을 삭제합니다.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-kafka-outbox:1.4.0")
+implementation("io.github.vaxcer:vaxcer-data-kafka-outbox:1.5.0")
 ```
 
 앱의 마이그레이션에 다음 SQL을 추가하세요. PostgreSQL용 아웃박스 테이블과 예제에서 쓸 `orders` 테이블을 만듭니다.
@@ -28,7 +28,7 @@ CREATE TABLE vaxcer_kafka_outbox (
 CREATE TABLE orders (id BIGINT PRIMARY KEY);
 ```
 
-MySQL 8.0 이상과 MariaDB 10.6 이상에서는 InnoDB 테이블을 사용하세요. `sequence_id`의 선언을 `BIGINT AUTO_INCREMENT PRIMARY KEY`로 바꾸고, 두 `BYTEA` 열에는 `LONGBLOB`을 쓰세요.
+MySQL 8.0 이상과 MariaDB 10.6 이상에서는 InnoDB 테이블을 사용하세요. `sequence_id`의 선언을 `BIGINT AUTO_INCREMENT PRIMARY KEY`로 바꾸고, 두 `BYTEA` 열에는 `LONGBLOB`을 쓰세요. `KafkaOutbox`는 SQL Server와 Oracle을 지원하지 않습니다.
 
 앱 계정에는 아웃박스 테이블의 `INSERT`, `SELECT`, `DELETE` 권한이 필요합니다. 발행 워커는 `SELECT … FOR UPDATE SKIP LOCKED`로 행을 잠급니다. PostgreSQL에서는 이 쿼리를 실행하려면 아웃박스 테이블의 열 하나 이상에 `UPDATE` 권한도 있어야 합니다. [PostgreSQL 권한 문서](https://www.postgresql.org/docs/current/ddl-priv.html)
 
