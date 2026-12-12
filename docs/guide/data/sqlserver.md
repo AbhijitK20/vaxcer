@@ -4,11 +4,11 @@ description: vaxcer, Exposed, Komapper를 SQL Server에 연결하고 다른 데�
 
 # SQL Server
 
-SQL Server 연결에는 `vaxcer-data` 1.5.0 이상이 필요합니다. 로컬 소스로 예제를 실행하려면 [앱의 Gradle 빌드에 vaxcer를 포함하세요](../getting-started#build-from-source).
+이 예제는 로컬 SQL Server의 `app` 데이터베이스에 연결합니다. 로컬 소스로 예제를 실행하려면 [앱의 Gradle 빌드에 vaxcer를 포함하세요](../getting-started#build-from-source).
 
 ## 연결 설정 {#connection}
 
-아래에서 사용할 API의 의존성을 추가하고 `src/main/resources/application.toml`에 연결 정보를 설정하세요.
+사용할 API의 의존성을 `build.gradle.kts`에 추가하세요. `src/main/resources/application.toml`에 다음 연결 정보를 설정하세요.
 
 ```toml
 [vaxcer.data.datasource]
@@ -39,7 +39,7 @@ dependencies {
 }
 ```
 
-[`ExposedAdapter`로 조회하고 트랜잭션 공유하기](./postgresql/exposed)
+[`ExposedAdapter`로 조회하고 트랜잭션 공유하기](./postgresql/exposed#책-제목-조회)
 
 ## Komapper {#komapper}
 
@@ -57,11 +57,11 @@ dependencies {
 }
 ```
 
-[`KomapperAdapter`로 조회하고 트랜잭션 공유하기](./postgresql/komapper)
+[`KomapperAdapter`로 조회하고 트랜잭션 공유하기](./postgresql/komapper#id로-책-조회)
 
 ## Flyway 마이그레이션 {#flyway}
 
-Flyway 모듈과 JDBC 드라이버를 추가하세요. vaxcer가 이 데이터소스 URL에서 JDBC URL을 만들지 않으므로 직접 지정해야 합니다.
+vaxcer의 Flyway 모듈과 `flyway-sqlserver`, SQL Server JDBC 드라이버를 추가하세요. `jdbc-url`의 `databaseName`에는 앱이 사용하는 데이터베이스 이름을 지정하세요.
 
 ```kotlin
 dependencies {

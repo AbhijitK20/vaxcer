@@ -4,11 +4,11 @@ description: Connect vaxcer, Exposed, or Komapper to Oracle and check the differ
 
 # Oracle
 
-Oracle support requires `vaxcer-data` 1.5.0 or later. To run the examples from source, [include your local vaxcer checkout in the Gradle build](../getting-started#build-from-source).
+This example connects to the `FREEPDB1` service on a local Oracle instance. To run the examples from source, [include your local vaxcer checkout in the Gradle build](../getting-started#build-from-source).
 
 ## Configure the connection {#connection}
 
-Add the dependencies for one of the APIs below. Set the connection in `src/main/resources/application.toml`.
+Add the dependencies for your chosen API to `build.gradle.kts`. Configure the connection in `src/main/resources/application.toml`.
 
 ```toml
 [vaxcer.data.datasource]
@@ -39,7 +39,7 @@ dependencies {
 }
 ```
 
-[Run queries and share a transaction with `ExposedAdapter`](./postgresql/exposed)
+[Run queries and share a transaction with `ExposedAdapter`](./postgresql/exposed#read-book-titles)
 
 ## Komapper {#komapper}
 
@@ -57,11 +57,11 @@ dependencies {
 }
 ```
 
-[Run queries and share a transaction with `KomapperAdapter`](./postgresql/komapper)
+[Run queries and share a transaction with `KomapperAdapter`](./postgresql/komapper#find-a-book-by-id)
 
 ## Run Flyway migrations {#flyway}
 
-Add the Flyway module and the JDBC driver. Set the JDBC URL yourself, because vaxcer does not derive it from this datasource URL.
+Add the vaxcer Flyway module, `flyway-database-oracle`, and the Oracle JDBC driver. Use the same service name in `jdbc-url` as in the application URL.
 
 ```kotlin
 dependencies {
@@ -77,7 +77,7 @@ enabled = true
 jdbc-url = "jdbc:oracle:thin:@//localhost:1521/FREEPDB1"
 ```
 
-To run the [first migration example](./flyway#migration-script) on Oracle, declare the `project_id` column of `project_roles` as `NUMBER(19,0) NOT NULL`.
+The [Oracle migration for `project_roles`](./flyway#oracle) declares `project_id` as `NUMBER(19,0) NOT NULL`.
 
 ## Oracle behavior {#differences}
 

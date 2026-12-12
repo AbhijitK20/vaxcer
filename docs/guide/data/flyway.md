@@ -24,13 +24,24 @@ dependencies {
 
 첫 마이그레이션을 `src/main/resources/db/migration/V1__create_project_roles.sql`에 저장하세요. 다음 SQL은 [복합 키 예제](../../reference/data-access#writes)에서 사용할 테이블을 만듭니다.
 
-Oracle에서는 아래 SQL의 `project_id BIGINT NOT NULL`을 `project_id NUMBER(19,0) NOT NULL`로 바꾸세요.
+PostgreSQL, MySQL, MariaDB, H2, SQL Server에서는 다음 SQL을 사용하세요.
 
 ```sql
 CREATE TABLE project_roles (
     project_id BIGINT NOT NULL,
     name VARCHAR(64) NOT NULL,
     description VARCHAR(255),
+    PRIMARY KEY (project_id, name)
+);
+```
+
+### Oracle {#oracle}
+
+```sql
+CREATE TABLE project_roles (
+    project_id NUMBER(19,0) NOT NULL,
+    name VARCHAR2(64 CHAR) NOT NULL,
+    description VARCHAR2(255 CHAR),
     PRIMARY KEY (project_id, name)
 );
 ```

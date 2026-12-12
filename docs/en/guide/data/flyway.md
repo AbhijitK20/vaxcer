@@ -24,13 +24,24 @@ For [MySQL or MariaDB](./mysql-mariadb/), use `org.flywaydb:flyway-mysql:13.14.0
 
 Save the first migration as `src/main/resources/db/migration/V1__create_project_roles.sql`. The script creates the table used in the [composite key example](../../reference/data-access#writes).
 
-For Oracle, replace `project_id BIGINT NOT NULL` in the SQL below with `project_id NUMBER(19,0) NOT NULL`.
+Use this SQL for PostgreSQL, MySQL, MariaDB, H2, and SQL Server.
 
 ```sql
 CREATE TABLE project_roles (
     project_id BIGINT NOT NULL,
     name VARCHAR(64) NOT NULL,
     description VARCHAR(255),
+    PRIMARY KEY (project_id, name)
+);
+```
+
+### Oracle {#oracle}
+
+```sql
+CREATE TABLE project_roles (
+    project_id NUMBER(19,0) NOT NULL,
+    name VARCHAR2(64 CHAR) NOT NULL,
+    description VARCHAR2(255 CHAR),
     PRIMARY KEY (project_id, name)
 );
 ```
