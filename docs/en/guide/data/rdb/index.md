@@ -1,5 +1,5 @@
 ---
-description: Connect to PostgreSQL, MySQL, or MariaDB and choose a SQL API for your application
+description: Connect to PostgreSQL, MySQL, MariaDB, H2, SQL Server, or Oracle and choose a SQL API for your application
 ---
 
 # Relational databases (RDB)
@@ -14,6 +14,7 @@ Select a database name for its connection settings. Select an API in the same ro
 | [MySQL / MariaDB](../mysql-mariadb/) | [SQL and table mapping](../mysql-mariadb/vaxcer) | [Table DSL](../mysql-mariadb/exposed) | [KSP entity mapping](../mysql-mariadb/komapper) |
 | [H2](../h2) | [SQL and table mapping](../h2#vaxcer) | [Table DSL](../h2#exposed) | [KSP entity mapping](../h2#komapper) |
 | [SQL Server](../sqlserver) | [SQL and table mapping](../sqlserver#vaxcer) | [Table DSL](../sqlserver#exposed) | [KSP entity mapping](../sqlserver#komapper) |
+| [Oracle](../oracle) | [SQL and table mapping](../oracle#vaxcer) | [Table DSL](../oracle#exposed) | [KSP entity mapping](../oracle#komapper) |
 
 - [Run Flyway migrations](../flyway) to apply schema changes before the server starts.
 - [Declare a SQL repository](../sql-repositories) to generate an implementation for queries on a Kotlin interface.
