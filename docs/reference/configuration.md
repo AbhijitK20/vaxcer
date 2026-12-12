@@ -101,7 +101,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.http.client.read-timeout` | `30s` | 요청을 보낼 때부터 재는 제한 시간.<br>JDK 25는 응답 헤더를 받을 때까지 적용합니다.<br>JDK 26 이상은 응답 본문을 모두 받을 때까지 적용합니다 |
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
 | `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
-| `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. [`retrieveNdjson<T>()`](../guide/http-client#ndjson)로 읽는 2xx 응답은 줄바꿈을 제외한 한 줄에 같은 한도 적용 |
+| `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. [`@HttpClient`의 `Flow<T>` 또는 `retrieveNdjson<T>()`](../guide/http-client#ndjson)로 읽는 2xx 응답은 줄바꿈을 제외한 한 줄에 같은 한도 적용 |
 
 ## vaxcer.data {#data}
 

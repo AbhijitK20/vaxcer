@@ -101,7 +101,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.http.client.read-timeout` | `30s` | Timeout starting when the request is sent. On JDK 25 it ends when the headers arrive. On JDK 26 or later it covers the entire response body |
 | `vaxcer.http.client.propagate-request-id` | `true` | Forward `X-Request-Id` during request handling |
 | `vaxcer.http.client.follow-redirects` | `true` | Follow redirects according to the JDK's `NORMAL` policy |
-| `vaxcer.http.client.max-response-size` | `10MB` | Must be positive. For buffered responses, the client throws `WebClientRequestException` if the declared or actual body size exceeds the limit. For responses to `HEAD` and for 304 responses, only received bytes count. For 2xx responses read with [`retrieveNdjson<T>()`](../guide/http-client#ndjson), the limit applies to each line, excluding its line ending |
+| `vaxcer.http.client.max-response-size` | `10MB` | Must be positive. For buffered responses, the client throws `WebClientRequestException` if the declared or actual body size exceeds the limit. For responses to `HEAD` and for 304 responses, only received bytes count. For 2xx responses read with [`@HttpClient` methods returning `Flow<T>` or `retrieveNdjson<T>()`](../guide/http-client#ndjson), the limit applies to each line, excluding its line ending |
 
 ## vaxcer.data {#data}
 
