@@ -23,14 +23,13 @@ class TableJoinTest {
                 orderByRight(Review::id, SortOrder.DESC)
                 limit(3, 2)
             }
-            val q = if (dialect == Dialect.POSTGRESQL) "\"" else "`"
             val expected = "SELECT l.|id| AS l_0, l.|display name| AS l_1, l.|data| AS l_2, " +
                 "CASE WHEN r.|owner| IS NULL THEN 0 ELSE 1 END AS right_present, " +
                 "r.|id| AS r_0, r.|owner| AS r_1, r.|title| AS r_2 " +
                 "FROM (SELECT |id|, |display name|, |data| FROM |books| WHERE |display name| LIKE :lf0) l " +
                 "LEFT JOIN (SELECT |id|, |owner|, |title| FROM |reviews| WHERE |title| = :rf0) r " +
-                "ON l.|id| = r.|owner| ORDER BY r.|id| DESC, l.|id| ASC LIMIT :limit OFFSET :offset"
-            assertEquals(expected.replace("|", q), join.sql(outer = true))
+                "ON l.|id| = r.|owner| ORDER BY r.|id| DESC, l.|id| ASC ${dialect.pageSql}"
+            assertEquals(dialect.quoted(expected), join.sql(outer = true))
             assertEquals(mapOf("id" to "l_0", "title" to "l_1", "data" to "l_2"), join.left.labels)
             assertEquals(mapOf("id" to "r_0", "bookid" to "r_1", "title" to "r_2"), join.right.labels)
         }
@@ -55,13 +54,15 @@ class TableJoinTest {
 
     @Test
     fun `when grouped counts have a threshold then row filtering precedes grouping and count filtering follows it`() {
-        val table = books(Dialect.POSTGRESQL)
-        val where = TableWhere(table, null).apply { where(Book::id, Comparison.GT, 5L) }
-        val sql = "SELECT \"display name\" AS group_value, COUNT(*) AS group_count FROM \"books\" " +
-            "WHERE \"id\" > :f0 GROUP BY \"display name\""
-        assertEquals(sql, where.groupCountSql(table.column(Book::title), 1))
-        assertEquals("$sql HAVING COUNT(*) >= :minimumCount", where.groupCountSql(table.column(Book::title), 2))
-        assertFailsWith<IllegalArgumentException> { where.groupCountSql(table.column(Book::title), 0) }
-        assertFailsWith<IllegalArgumentException> { where.groupCountSql(table.column(Book::data), 1) }
+        for (dialect in listOf(Dialect.POSTGRESQL, Dialect.SQLSERVER)) {
+            val table = books(dialect)
+            val where = TableWhere(table, null).apply { where(Book::id, Comparison.GT, 5L) }
+            val count = if (dialect == Dialect.SQLSERVER) "COUNT_BIG(*)" else "COUNT(*)"
+            val sql = dialect.quoted("SELECT |display name| AS group_value, $count AS group_count FROM |books| WHERE |id| > :f0 GROUP BY |display name|")
+            assertEquals(sql, where.groupCountSql(table.column(Book::title), 1))
+            assertEquals("$sql HAVING $count >= :minimumCount", where.groupCountSql(table.column(Book::title), 2))
+            assertFailsWith<IllegalArgumentException> { where.groupCountSql(table.column(Book::title), 0) }
+            assertFailsWith<IllegalArgumentException> { where.groupCountSql(table.column(Book::data), 1) }
+        }
     }
 }

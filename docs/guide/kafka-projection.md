@@ -25,7 +25,7 @@ CREATE TABLE vaxcer_projection_checkpoint (
 );
 ```
 
-PostgreSQL에서는 이 DDL을 그대로 쓸 수 있습니다. MySQL과 MariaDB에서는 닫는 괄호 뒤에 `ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin`을 지정하세요. Kafka는 토픽 이름의 대소문자를 구분합니다. 조회 테이블도 트랜잭션을 지원해야 합니다.
+PostgreSQL에서는 이 DDL을 그대로 쓸 수 있습니다. MySQL과 MariaDB에서는 닫는 괄호 뒤에 `ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin`을 지정하세요. `SqlKafkaProjection`은 H2, SQL Server, Oracle을 지원하지 않습니다. Kafka는 토픽 이름의 대소문자를 구분합니다. 조회 테이블도 트랜잭션을 지원해야 합니다.
 
 ## 매출 집계 예제
 

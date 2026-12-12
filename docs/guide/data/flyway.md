@@ -12,23 +12,36 @@ description: HTTP 포트를 열거나 워커를 시작하기 전에 Flyway로 SQ
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-flyway:1.4.0")
+    implementation("io.github.vaxcer:vaxcer-data-flyway:1.5.0")
     runtimeOnly("org.flywaydb:flyway-database-postgresql:13.14.0")
     runtimeOnly("org.postgresql:postgresql:42.7.15")
 }
 ```
 
-[MySQL 또는 MariaDB](./mysql-mariadb/)를 사용하면 `org.flywaydb:flyway-mysql:13.14.0`과 해당 JDBC 드라이버를 추가하세요. MySQL은 `com.mysql:mysql-connector-j:26.10.0`, MariaDB는 `org.mariadb.jdbc:mariadb-java-client:4.0.0`을 사용합니다.
+[MySQL 또는 MariaDB](./mysql-mariadb/)를 사용하면 `org.flywaydb:flyway-mysql:13.14.0`과 해당 JDBC 드라이버를 추가하세요. MySQL은 `com.mysql:mysql-connector-j:26.10.0`, MariaDB는 `org.mariadb.jdbc:mariadb-java-client:4.0.0`을 사용합니다. [H2](./h2#flyway), [SQL Server](./sqlserver#flyway), [Oracle](./oracle#flyway)의 의존성은 각 가이드에서 확인하세요.
 
 ## 마이그레이션 스크립트 작성 {#migration-script}
 
 첫 마이그레이션을 `src/main/resources/db/migration/V1__create_project_roles.sql`에 저장하세요. 다음 SQL은 [복합 키 예제](../../reference/data-access#writes)에서 사용할 테이블을 만듭니다.
+
+PostgreSQL, MySQL, MariaDB, H2, SQL Server에서는 다음 SQL을 사용하세요.
 
 ```sql
 CREATE TABLE project_roles (
     project_id BIGINT NOT NULL,
     name VARCHAR(64) NOT NULL,
     description VARCHAR(255),
+    PRIMARY KEY (project_id, name)
+);
+```
+
+### Oracle {#oracle}
+
+```sql
+CREATE TABLE project_roles (
+    project_id NUMBER(19,0) NOT NULL,
+    name VARCHAR2(64 CHAR) NOT NULL,
+    description VARCHAR2(255 CHAR),
     PRIMARY KEY (project_id, name)
 );
 ```

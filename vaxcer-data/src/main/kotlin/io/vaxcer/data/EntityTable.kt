@@ -21,7 +21,7 @@ public class EntityTable<T : Any, ID : Any> @JvmOverloads @PublishedApi internal
 
     public suspend fun count(filter: TableWhere<T>.() -> Unit = {}): Long {
         val where = TableWhere(mapping, client.database).apply(filter)
-        val query = client.sql("SELECT COUNT(*) FROM ${mapping.tableSql}" + where.whereSql())
+        val query = client.sql("SELECT ${mapping.dialect.countRows} FROM ${mapping.tableSql}" + where.whereSql())
         where.bindConditions(query::bindColumn)
         return query.mapTo<Long>().one()
     }
@@ -31,7 +31,11 @@ public class EntityTable<T : Any, ID : Any> @JvmOverloads @PublishedApi internal
         val key = id.get(entity)
         val query = client.sql(if (key == null) mapping.insertGenerated else mapping.insertAssigned)
         mapping.forEachValue(entity, query::bindColumn)
-        if (key == null) return query.executeReturningKey(mapping.idColumn, idType)
+        if (key == null) {
+            // SQL Server returns the key through the OUTPUT clause. Its driver can only read identity values.
+            if (mapping.dialect == Dialect.SQLSERVER) return query.mapTo(idType).one()
+            return query.executeReturningKey(mapping.generatedKey, idType)
+        }
         query.bindColumn("id", key, idType).execute()
         return key
     }
@@ -79,6 +83,7 @@ internal class TableMapping<T : Any>(
     internal class Column<T>(
         val property: KProperty1<T, *>,
         val type: KClass<*>,
+        val name: String,
         val sql: String,
         val parameter: String,
         private val codec: JsonColumns.Codec?,
@@ -103,6 +108,9 @@ internal class TableMapping<T : Any>(
 
     val keys: List<Column<T>>
     val idColumn: String get() = keys.single().sql
+
+    /** The H2 driver looks up the key column by its plain name. Other drivers insert the name into SQL. */
+    val generatedKey: String get() = if (dialect == Dialect.H2) keys.single().name else idColumn
     val projection: String
     val selectAll: String
     val selectById: String
@@ -127,7 +135,7 @@ internal class TableMapping<T : Any>(
             val column = columnNames[property.name] ?: snakeCase(property.name)
             val valueType = parameter.type.classifier as? KClass<*>
                 ?: throw IllegalArgumentException("Table property ${property.name} requires a concrete type")
-            Column(property, valueType, quote(column, dialect), if (property == id) "id" else "p$index", json[property])
+            Column(property, valueType, column, quote(column, dialect), if (property == id) "id" else "p$index", json[property])
         }
         require(overrides.keys.all { key -> columns.any { it.property == key } }) {
             "Column overrides must refer to mapped constructor properties of ${type.simpleName}"
@@ -153,15 +161,18 @@ internal class TableMapping<T : Any>(
             "UPDATE $tableSql SET $assignments $where"
         }
         insertAssigned = insertSql(columns)
-        insertGenerated = insertSql(values)
+        insertGenerated = insertSql(values, if (dialect == Dialect.SQLSERVER) " OUTPUT INSERTED.${keys.first().sql}" else "")
     }
 
-    fun insertSql(fields: Collection<Column<T>>): String {
-        if (fields.isEmpty()) return if (dialect == Dialect.POSTGRESQL) "INSERT INTO $tableSql DEFAULT VALUES"
-            else "INSERT INTO $tableSql () VALUES ()"
+    fun insertSql(fields: Collection<Column<T>>, output: String = ""): String {
+        if (fields.isEmpty()) return when (dialect) {
+            Dialect.MYSQL, Dialect.MARIADB -> "INSERT INTO $tableSql () VALUES ()"
+            Dialect.ORACLE -> "INSERT INTO $tableSql (${keys.first().sql}) VALUES (DEFAULT)"
+            else -> "INSERT INTO $tableSql$output DEFAULT VALUES"
+        }
         val names = fields.joinToString { it.sql }
         val parameters = fields.joinToString { ":${it.parameter}" }
-        return "INSERT INTO $tableSql ($names) VALUES ($parameters)"
+        return "INSERT INTO $tableSql ($names)$output VALUES ($parameters)"
     }
 
     fun forEachValue(entity: T, bind: (String, Any?, KClass<*>) -> Unit) {
@@ -203,8 +214,14 @@ internal class TableMapping<T : Any>(
 
         fun quote(name: String, dialect: Dialect): String {
             require(name.isNotBlank() && '\u0000' !in name) { "SQL identifiers must be nonblank and must not contain NUL" }
-            val delimiter = if (dialect == Dialect.POSTGRESQL) '"' else '`'
-            return delimiter + name.replace(delimiter.toString(), "$delimiter$delimiter") + delimiter
+            return when (dialect) {
+                Dialect.POSTGRESQL -> "\"${name.replace("\"", "\"\"")}\""
+                // H2 folds the case of backtick identifiers, so they match tables created with unquoted names.
+                Dialect.MYSQL, Dialect.MARIADB, Dialect.H2 -> "`${name.replace("`", "``")}`"
+                Dialect.SQLSERVER -> "[${name.replace("]", "]]")}]"
+                // Oracle stores unquoted names in uppercase.
+                Dialect.ORACLE -> "\"${name.uppercase().replace("\"", "\"\"")}\""
+            }
         }
     }
 }

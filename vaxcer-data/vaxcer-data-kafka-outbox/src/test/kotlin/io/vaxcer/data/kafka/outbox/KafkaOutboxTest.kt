@@ -7,6 +7,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import io.r2dbc.spi.IsolationLevel
 import io.vaxcer.data.DatabaseClient
+import io.vaxcer.data.Dialect
 import io.vaxcer.data.MappedQuery
 import io.vaxcer.data.Query
 import io.vaxcer.data.RowMapper
@@ -20,12 +21,21 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class KafkaOutboxTest {
-    private val db = mockk<DatabaseClient>()
+    private val db = mockk<DatabaseClient> { every { dialect } returns Dialect.POSTGRESQL }
     private val outbox = KafkaOutbox(db)
     private val event = PendingEvent("5d3a986b-d498-46ff-86a3-5cdd76b8d07b", "orders", byteArrayOf(1), byteArrayOf(2))
     private val publisher = mockk<MessagePublisher>()
     private val rows = mockk<MappedQuery<PendingEvent>>()
     private val delete = mockk<Query>()
+
+    @Test
+    fun `when the dialect cannot lock and skip rows with the outbox query then construction fails`() {
+        for (dialect in Dialect.entries) {
+            val client = mockk<DatabaseClient> { every { this@mockk.dialect } returns dialect }
+            if (dialect == Dialect.SQLSERVER || dialect == Dialect.ORACLE) assertFailsWith<IllegalArgumentException> { KafkaOutbox(client) }
+            else KafkaOutbox(client)
+        }
+    }
 
     @Test
     fun `enqueue requires an active transaction and the relay requires its own transaction`() = runBlocking {

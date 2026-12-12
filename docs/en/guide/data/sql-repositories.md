@@ -37,7 +37,7 @@ Inject `AccountRoles` into your service through its constructor. Calling `findId
 
 Write one `SELECT` statement per method. Leading comments and one trailing semicolon are allowed. Match each named parameter, such as `:accountId`, to a Kotlin argument. Declare one argument for each name, even if the name occurs more than once. Use database permissions to enforce read-only access.
 
-KSP reports unbound SQL parameters and unused Kotlin arguments together without connecting to a database. It defers names that PostgreSQL and MySQL or MariaDB interpret differently. When the container creates the repository, it checks the names again with the configured database dialect.
+KSP reports unbound SQL parameters and unused Kotlin arguments together without connecting to a database. KSP skips names that database dialects interpret differently. When the container creates the repository, it checks the names again with the configured database dialect.
 
 ## Choose the return type
 

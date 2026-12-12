@@ -90,7 +90,10 @@ public open class TableWhere<T : Any> internal constructor(
 
     public fun not(block: TableWhere<T>.() -> Unit) { group(" AND ", "NOT ", block) }
 
-    /** Matches a JSON string at an object-key path. Each path segment and the value are bound parameters. */
+    /**
+     * Matches a JSON string at an object-key path. Each path segment and the value are bound parameters.
+     * Requires PostgreSQL, MySQL, or MariaDB.
+     */
     public fun whereJsonText(property: KProperty1<T, *>, path: List<String>, value: String) {
         val column = mapping.column(property)
         require(column.storageType == SqlJson::class) { "A JSON path requires a JSON column" }
@@ -107,6 +110,7 @@ public open class TableWhere<T : Any> internal constructor(
                 val node = "JSON_EXTRACT(${column.sql}, CONCAT('$.', $keyPath))"
                 "(JSON_TYPE($node) = 'STRING' AND JSON_UNQUOTE($node) = $expected)"
             }
+            else -> throw IllegalArgumentException("whereJsonText is unsupported on ${mapping.dialect}. Use explicit SQL")
         }
     }
 

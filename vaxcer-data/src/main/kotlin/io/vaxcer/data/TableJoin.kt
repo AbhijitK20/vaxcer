@@ -1,6 +1,7 @@
 package io.vaxcer.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlin.reflect.KProperty1
 
 /** Streams each matching pair from an equality join. */
@@ -11,6 +12,7 @@ public fun <L : Any, R : Any, K> EntityTable<L, *>.innerJoin(
     configure: TableJoin<L, R>.() -> Unit = {},
 ): Flow<Pair<L, R>> {
     val join = join(other, leftKey, rightKey, configure)
+    if (join.empty) return emptyFlow()
     return join.query(client, outer = false).map { row ->
         val left = rowMapper.map(row.projection(join.left.labels, 0))
         val right = other.rowMapper.map(row.projection(join.right.labels, join.left.labels.size))
@@ -26,6 +28,7 @@ public fun <L : Any, R : Any, K> EntityTable<L, *>.leftJoin(
     configure: TableJoin<L, R>.() -> Unit = {},
 ): Flow<Pair<L, R?>> {
     val join = join(other, leftKey, rightKey, configure)
+    if (join.empty) return emptyFlow()
     return join.query(client, outer = true).map { row ->
         val left = rowMapper.map(row.projection(join.left.labels, 0))
         val marker = join.left.labels.size
@@ -61,7 +64,8 @@ public class TableJoin<L : Any, R : Any> internal constructor(
     internal val right = rightTable.joinProjection("r")
     private val leftFilter = TableWhere(leftTable, database, "lf")
     private val rightFilter = TableWhere(rightTable, database, "rf")
-    private val page = SelectPage("l.${leftTable.idColumn}", "r.${rightTable.idColumn}")
+    private val page = SelectPage(leftTable.dialect, "l.${leftTable.idColumn}", "r.${rightTable.idColumn}")
+    internal val empty: Boolean get() = page.empty
 
     init {
         leftColumn.requireComparableTo(rightColumn)

@@ -126,8 +126,19 @@ public class DatabaseClient(public val database: Database) {
         currentCoroutineContext().ensureActive()
         // Finish an in-flight operation before handing a borrowed session back to its caller.
         val driverContext = if (callerOwnsConnection) NonCancellable else EmptyCoroutineContext
+        var replacedH2Level: String? = null
         val outcome = runCatching {
-            withContext(driverContext) { connection.beginTransaction(definition(isolation, readOnly)).awaitFirstOrNull() }
+            val level = when (dialect) {
+                Dialect.H2 -> {
+                    if (isolation != null) withContext(driverContext) { replacedH2Level = replaceH2Level(connection, isolation.asSql()) }
+                    null
+                }
+                // The Oracle driver requires exactly one attribute. An Oracle read-only transaction is already serializable.
+                Dialect.ORACLE -> if (readOnly) isolation.takeUnless { it == IsolationLevel.SERIALIZABLE }
+                    else isolation ?: connection.transactionIsolationLevel
+                else -> isolation
+            }
+            withContext(driverContext) { connection.beginTransaction(definition(level, readOnly)).awaitFirstOrNull() }
             val result = withTransactionConnection(connection, block)
             currentCoroutineContext().ensureActive()
             withContext(driverContext) { connection.commitTransaction().awaitFirstOrNull() }
@@ -138,12 +149,25 @@ public class DatabaseClient(public val database: Database) {
             try {
                 if (failure != null) connection.rollbackTransaction().awaitFirstOrNull()
                 if (callerOwnsConnection && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
+                replacedH2Level?.let { setH2Level(connection, it) }
             } catch (cleanup: Throwable) {
                 if (failure == null) throw cleanup
                 failure.addSuppressed(cleanup)
             }
         }
         return outcome.getOrThrow()
+    }
+
+    /** The H2 driver does not apply isolation levels to the session. Set the level with SQL and return the one it replaced. */
+    private suspend fun replaceH2Level(connection: Connection, level: String): String? {
+        val previous = sql(connection, "SELECT ISOLATION_LEVEL FROM INFORMATION_SCHEMA.SESSIONS WHERE SESSION_ID = SESSION_ID()").mapTo<String>().one()
+        if (previous == level) return null
+        setH2Level(connection, level)
+        return previous
+    }
+
+    private suspend fun setH2Level(connection: Connection, level: String) {
+        sql(connection, "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL $level").execute()
     }
 
     /**

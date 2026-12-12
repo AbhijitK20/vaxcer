@@ -12,23 +12,36 @@ The example application uses a [PostgreSQL datasource](./postgresql/) for R2DBC 
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-flyway:1.4.0")
+    implementation("io.github.vaxcer:vaxcer-data-flyway:1.5.0")
     runtimeOnly("org.flywaydb:flyway-database-postgresql:13.14.0")
     runtimeOnly("org.postgresql:postgresql:42.7.15")
 }
 ```
 
-For [MySQL or MariaDB](./mysql-mariadb/), use `org.flywaydb:flyway-mysql:13.14.0` and the JDBC driver for your database. Use `com.mysql:mysql-connector-j:26.10.0` for MySQL or `org.mariadb.jdbc:mariadb-java-client:4.0.0` for MariaDB.
+For [MySQL or MariaDB](./mysql-mariadb/), use `org.flywaydb:flyway-mysql:13.14.0` and the JDBC driver for your database. Use `com.mysql:mysql-connector-j:26.10.0` for MySQL or `org.mariadb.jdbc:mariadb-java-client:4.0.0` for MariaDB. For [H2](./h2#flyway), [SQL Server](./sqlserver#flyway), or [Oracle](./oracle#flyway), use the dependencies in its guide.
 
 ## Write a migration script {#migration-script}
 
 Save the first migration as `src/main/resources/db/migration/V1__create_project_roles.sql`. The script creates the table used in the [composite key example](../../reference/data-access#writes).
+
+Use this SQL for PostgreSQL, MySQL, MariaDB, H2, and SQL Server.
 
 ```sql
 CREATE TABLE project_roles (
     project_id BIGINT NOT NULL,
     name VARCHAR(64) NOT NULL,
     description VARCHAR(255),
+    PRIMARY KEY (project_id, name)
+);
+```
+
+### Oracle {#oracle}
+
+```sql
+CREATE TABLE project_roles (
+    project_id NUMBER(19,0) NOT NULL,
+    name VARCHAR2(64 CHAR) NOT NULL,
+    description VARCHAR2(255 CHAR),
     PRIMARY KEY (project_id, name)
 );
 ```

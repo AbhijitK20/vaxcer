@@ -2,7 +2,7 @@ package io.vaxcer.data
 
 /** SQL with named parameters and the lexical rules of the selected database. */
 internal class NamedSql(val sql: String, private val dialect: Dialect, selectMethod: String? = null) {
-    private val parameters = SqlParameterScanner(sql, dialect == Dialect.POSTGRESQL, selectMethod).parse()
+    private val parameters = SqlParameterScanner(sql, dialect.syntax, selectMethod).parse()
     private val names = parameters.mapTo(LinkedHashSet()) { it.name }
 
     sealed interface Binding {
@@ -55,8 +55,13 @@ internal class NamedSql(val sql: String, private val dialect: Dialect, selectMet
     private fun appendArgument(binding: Binding, arguments: MutableList<Binding>): String {
         val marker = dialect.placeholder(arguments.size)
         arguments += binding
-        // PostgreSQL receives JSON text as VARCHAR and needs a cast to parse it as a document.
-        return if (binding.isJson && dialect == Dialect.POSTGRESQL) "CAST($marker AS json)" else marker
+        // PostgreSQL and H2 receive JSON text as VARCHAR. Tell them to parse it as a document.
+        return when {
+            !binding.isJson -> marker
+            dialect == Dialect.POSTGRESQL -> "CAST($marker AS json)"
+            dialect == Dialect.H2 -> "$marker FORMAT JSON"
+            else -> marker
+        }
     }
 
     private fun expand(binding: Binding): List<Binding> {

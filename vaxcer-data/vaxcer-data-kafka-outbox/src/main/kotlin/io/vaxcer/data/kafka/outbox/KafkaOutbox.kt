@@ -2,6 +2,7 @@ package io.vaxcer.data.kafka.outbox
 
 import io.r2dbc.spi.IsolationLevel
 import io.vaxcer.data.DatabaseClient
+import io.vaxcer.data.Dialect
 import io.vaxcer.messaging.Message
 import io.vaxcer.messaging.MessageHeader
 import io.vaxcer.messaging.MessagePublisher
@@ -9,6 +10,13 @@ import java.util.UUID
 
 /** Stores Kafka events in the caller's SQL transaction and relays committed rows to a publisher. */
 public class KafkaOutbox(private val database: DatabaseClient) {
+    init {
+        require(database.dialect != Dialect.SQLSERVER && database.dialect != Dialect.ORACLE) { "KafkaOutbox does not support ${database.dialect}" }
+    }
+
+    // H2 rejects LIMIT in some compatibility modes. MySQL has no FETCH FIRST.
+    private val firstRow = if (database.dialect == Dialect.H2) "FETCH FIRST 1 ROW ONLY" else "LIMIT 1"
+
     /**
      * Inserts an event into vaxcer_kafka_outbox. The business write must use the same database transaction.
      * [eventId] is sent in the [EVENT_ID_HEADER] header on every delivery. A null payload is a Kafka tombstone.
@@ -46,7 +54,7 @@ public class KafkaOutbox(private val database: DatabaseClient) {
             val published = database.transactional(isolation = IsolationLevel.READ_COMMITTED) {
                 val event = database.sql("""
                     SELECT event_id, topic, message_key, payload FROM vaxcer_kafka_outbox
-                    ORDER BY sequence_id LIMIT 1 FOR UPDATE SKIP LOCKED
+                    ORDER BY sequence_id $firstRow FOR UPDATE SKIP LOCKED
                 """.trimIndent()).map { row ->
                     PendingEvent(row.get("event_id"), row.get("topic"), row.getOrNull("message_key"), row.getOrNull("payload"))
                 }.oneOrNull() ?: return@transactional false

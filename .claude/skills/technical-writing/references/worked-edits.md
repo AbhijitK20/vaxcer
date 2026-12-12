@@ -22,11 +22,11 @@ A Redis guide says that setting `fail-fast = false` defers the connection until 
 
 A reader deciding whether to handle the error needs the last two sentences. “Redis keeps retrying” would imply a background retry loop. If all you have is the draft, verify the retry behavior before supplying that detail.
 
-## Put the release choice beside the setting
+## Check the configuration key against the source
 
 Suppose a quickstart installs vaxcer `1.2.1` but shows `[vaxcer.server]` from the development branch. A TOML syntax check passes. The installed release reads the port from `[server]`.
 
-For this quickstart, introduce the example with “In vaxcer `1.2.1`, set the server port in the `[server]` table.” Put the release example immediately below that sentence. A guide covering both versions can identify the development branch's table in a separate, labeled example. Verify each name against the version it describes.
+Check the key against the current implementation and run the quickstart with the local checkout. Use `[vaxcer.server]` in the quickstart. Explain the change from `[server]` in the release notes, where readers upgrading an application need both names.
 
 ## Keep the condition when shortening a reference
 

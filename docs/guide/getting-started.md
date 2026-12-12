@@ -25,7 +25,7 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0")
+    implementation("io.github.vaxcer:vaxcer:1.5.0")
 }
 ```
 

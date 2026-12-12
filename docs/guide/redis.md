@@ -8,7 +8,7 @@ Redis에 연결하려면 `vaxcer-data-redis` 모듈을 추가하세요.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-redis:1.4.0")
+    implementation("io.github.vaxcer:vaxcer-data-redis:1.5.0")
 }
 ```
 

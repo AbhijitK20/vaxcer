@@ -31,4 +31,24 @@ class SqlBindingsTest {
             assertEquals(listOf("Unbound SQL parameters: :required"), sqlBindingErrors(sql, arguments))
         }
     }
+
+    @Test
+    fun `when one dialect ignores a name then only common unbound parameters are reported`() {
+        for (sql in listOf(
+            "SELECT :required // :h2",
+            "SELECT :required AS [column:sqlServer]",
+            "SELECT :required, q'[it's :oracle]' FROM dual",
+        )) {
+            assertEquals(listOf("Unbound SQL parameters: :required"), sqlBindingErrors(sql, emptySet()))
+        }
+    }
+
+    @Test
+    fun `when only one dialect uses an argument then it is not reported as unused`() {
+        val sql = "SELECT [owner's name] FROM accounts WHERE id = :id"
+        assertEquals(
+            listOf("Method arguments without matching SQL parameters: extra"),
+            sqlBindingErrors(sql, setOf("id", "extra")),
+        )
+    }
 }

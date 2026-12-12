@@ -1,10 +1,10 @@
-// Asynchronous PostgreSQL, MySQL, and MariaDB access through R2DBC. Add the driver for the database you use.
+// SQL access to PostgreSQL, MySQL, MariaDB, H2, SQL Server, and Oracle through R2DBC. Add the driver for the database you use.
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.publish")
 }
 
-description = "SQL access to PostgreSQL, MySQL, and MariaDB through R2DBC"
+description = "SQL access to PostgreSQL, MySQL, MariaDB, H2, SQL Server, and Oracle through R2DBC"
 
 kotlin.sourceSets.main { kotlin.srcDir("src/shared/kotlin") }
 
