@@ -91,6 +91,26 @@ class HttpInterfaceClientTest {
         }
     }
 
+    private interface GenericStream {
+        @GetMapping
+        fun <T> rows(): Flow<Map<String, List<T>>>
+    }
+
+    private interface ProjectedStream {
+        @GetMapping
+        fun rows(): Flow<List<*>>
+    }
+
+    @Test
+    fun `when a nested record type is unresolved then client creation identifies the method`() {
+        WebClient.create().use { client ->
+            for (type in listOf(GenericStream::class, ProjectedStream::class)) {
+                val error = assertFailsWith<IllegalArgumentException> { HttpInterfaceClients.create(type, client) }
+                assertTrue("${type.simpleName}.rows" in error.message.orEmpty())
+            }
+        }
+    }
+
     private interface InvalidStream {
         @GetMapping
         fun ids(): Flow<Int?>

@@ -78,7 +78,11 @@ class PaymentGateway(webClient: WebClient) {
 
 ## Read an NDJSON response as a stream {#ndjson}
 
-When the server sends one JSON value per line, declare a `Flow<T>` on the `@HttpClient` interface. This example reads up to ten orders from the order query API. Use a concrete, non-null type for `T`. This feature only reads NDJSON. It does not decode JSON arrays or SSE streams.
+When the server sends one JSON value per line, declare a `Flow<T>` on the `@HttpClient` interface. This feature only reads NDJSON. It cannot stream individual elements of a single JSON array or read SSE streams.
+
+Use a concrete, non-null type for `T`. For example, use `Flow<List<Order>>` if each line contains an array of orders. If a nested type argument contains an unresolved type parameter or a star projection (`*`), client creation fails with an error that names the method.
+
+This example reads up to ten orders from an API that sends one order per line.
 
 ```kotlin
 import io.vaxcer.web.annotation.GetMapping

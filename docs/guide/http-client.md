@@ -78,7 +78,11 @@ class PaymentGateway(webClient: WebClient) {
 
 ## NDJSON 응답을 스트림으로 읽기 {#ndjson}
 
-서버가 한 줄에 JSON 값 하나를 보내면 `@HttpClient`에서 `Flow<T>`를 반환하세요. 다음 예제는 주문 조회 API에서 주문을 최대 10개 읽습니다. `T`에는 `null`을 허용하지 않는 구체적인 타입을 지정하세요. 이 방식은 NDJSON 전용입니다. JSON 배열과 SSE는 지원하지 않습니다.
+서버가 한 줄에 JSON 값 하나를 보내면 `@HttpClient`에서 `Flow<T>`를 반환하세요. 이 방식은 NDJSON 전용입니다. 단일 JSON 배열의 원소를 하나씩 읽거나 SSE를 처리할 수는 없습니다.
+
+`T`에는 `null`을 허용하지 않는 구체적인 타입을 지정하세요. 한 줄에 주문 배열 하나를 받는다면 `Flow<List<Order>>`를 사용하세요. 중첩된 타입 인자에 타입 변수나 `*`가 남아 있으면 클라이언트를 생성할 때 해당 메서드 이름과 함께 오류가 발생합니다.
+
+다음 예제는 한 줄에 주문 하나를 보내는 API에서 주문을 최대 10개 읽습니다.
 
 ```kotlin
 import io.vaxcer.web.annotation.GetMapping

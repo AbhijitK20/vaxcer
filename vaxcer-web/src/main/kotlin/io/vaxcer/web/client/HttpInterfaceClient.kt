@@ -17,6 +17,7 @@ import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
+import kotlin.reflect.KType
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.jvm.javaMethod
 import kotlin.reflect.jvm.javaType
@@ -37,7 +38,7 @@ import kotlinx.coroutines.flow.Flow
  * ```
  *
  * Declare methods as suspend functions unless they return a [Flow].
- * - `Flow<T>` reads NDJSON records. Each collection sends a new request.
+ * - `Flow<T>` reads NDJSON records. Specify concrete types for all nested type arguments. Each collection sends a new request.
  * - A non-null value requires a 2xx status. Other statuses raise [WebClientResponseException].
  * - A nullable value returns null on 404.
  * - `Unit` discards the response body.
@@ -151,8 +152,8 @@ public object HttpInterfaceClients {
 
                 if (classifier == Flow::class) {
                     val element = returns.arguments.singleOrNull()?.type
-                    require(!returns.isMarkedNullable && element != null && !element.isMarkedNullable && element.classifier is KClass<*>) {
-                        "$where: NDJSON requires a non-null Flow<T> with a concrete, non-null element type"
+                    require(!returns.isMarkedNullable && element != null && !element.isMarkedNullable && element.isConcrete()) {
+                        "$where: NDJSON requires a non-null Flow<T> with a concrete, non-null element type. Found $returns"
                     }
                     return MethodCall(method, fullPath, args, element.javaType, Kind.NDJSON)
                 }
@@ -164,6 +165,9 @@ public object HttpInterfaceClients {
                 }
                 return MethodCall(method, fullPath, args, returns.javaType, kind)
             }
+
+            private fun KType.isConcrete(): Boolean =
+                classifier is KClass<*> && arguments.all { it.type?.isConcrete() == true }
 
             private fun argument(where: String, parameter: KParameter): Arg {
                 val name = parameter.name ?: "arg${parameter.index}"
