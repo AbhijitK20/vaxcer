@@ -294,7 +294,7 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 - 같은 `Database` 풀을 쓰는 클라이언트는 블록 안에서 연결 하나를 공유합니다. 블록에서 호출한 함수에도 트랜잭션이 이어집니다.
 - 블록 밖으로 예외가 전파되면 트랜잭션을 롤백하고 호출한 쪽에 예외를 전달합니다.
 - 다른 풀에서 연 트랜잭션은 독립적으로 커밋하거나 롤백합니다.
-- 격리 수준과 읽기 전용 여부는 `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다.
+- 격리 수준과 읽기 전용 여부는 `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다. H2와 SQL Server에서는 읽기 전용으로 지정해도 쓰기를 막지 않습니다.
 - 한 트랜잭션의 쿼리는 같은 연결에서 순서대로 실행하세요. 여러 코루틴에서 동시에 실행하지 마세요.
 
 ### R2DBC 연결 직접 사용 {#connections}

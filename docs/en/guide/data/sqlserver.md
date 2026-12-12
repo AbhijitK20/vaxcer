@@ -61,7 +61,7 @@ dependencies {
 
 ## Run Flyway migrations {#flyway}
 
-Add the vaxcer Flyway module, `flyway-sqlserver`, and the SQL Server JDBC driver. Flyway connects to the server and database in the datasource URL.
+Add the vaxcer Flyway module, `flyway-sqlserver`, and the SQL Server JDBC driver. Flyway connects to the server and database in the datasource URL. If Flyway uses a separate login, the datasource URL must include the database name.
 
 ```kotlin
 dependencies {
@@ -83,6 +83,9 @@ The JDBC driver validates the server certificate. If your local server uses a se
 ## SQL Server behavior {#differences}
 
 - `forUpdate` uses the table hint `WITH (UPDLOCK, ROWLOCK)`. `forShare` uses `WITH (REPEATABLEREAD, ROWLOCK)`.
+- Another transaction can still read a row locked by `forUpdate` with a shared lock.
+- `transactional(readOnly = true)` still allows writes. The driver ignores the read-only flag.
+- `insert(entity)` reads the generated key through an `OUTPUT` clause. SQL Server rejects this statement on a table with an `INSERT` trigger. If the key of such a table is an `IDENTITY` column, write the `INSERT` statement and call `executeReturningKey`.
 - To insert a row with your own value in an `IDENTITY` column, turn on `IDENTITY_INSERT` for the table in the same session.
 - The driver cannot bind `Instant`. Use `OffsetDateTime` in models that you write. Reading `DATETIMEOFFSET` into `Instant` works.
 - The driver reads `@@VERSION` and similar functions as parameters. Do not combine them with bound parameters in one statement.

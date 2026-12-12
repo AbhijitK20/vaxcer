@@ -61,7 +61,7 @@ dependencies {
 
 ## Flyway 마이그레이션 {#flyway}
 
-vaxcer의 Flyway 모듈과 `flyway-sqlserver`, SQL Server JDBC 드라이버를 추가하세요. Flyway는 데이터소스 URL의 서버와 데이터베이스에 연결합니다.
+vaxcer의 Flyway 모듈과 `flyway-sqlserver`, SQL Server JDBC 드라이버를 추가하세요. Flyway는 데이터소스 URL의 서버와 데이터베이스에 연결합니다. Flyway에 별도 계정을 사용하면 데이터소스 URL에 데이터베이스 이름을 지정해야 합니다.
 
 ```kotlin
 dependencies {
@@ -83,6 +83,9 @@ JDBC 드라이버는 서버 인증서를 검증합니다. 로컬 서버가 자�
 ## SQL Server에서 다른 점 {#differences}
 
 - `forUpdate`는 테이블 힌트 `WITH (UPDLOCK, ROWLOCK)`을, `forShare`는 `WITH (REPEATABLEREAD, ROWLOCK)`을 사용합니다.
+- `forUpdate`로 잠근 행도 다른 트랜잭션이 공유 잠금으로 읽을 수 있습니다.
+- `transactional(readOnly = true)` 안에서도 데이터를 변경할 수 있습니다. 드라이버가 읽기 전용 설정을 무시합니다.
+- `insert(entity)`는 `OUTPUT` 절로 생성 키를 받습니다. SQL Server는 `INSERT` 트리거가 있는 테이블에서 이 문장을 거부합니다. 이런 테이블의 키가 `IDENTITY` 열이면 `INSERT` SQL을 작성하고 `executeReturningKey`를 호출하세요.
 - `IDENTITY` 열에 직접 정한 값을 넣으려면 같은 세션에서 해당 테이블의 `IDENTITY_INSERT`를 켜세요.
 - 드라이버는 `Instant`를 바인딩하지 못합니다. 저장할 모델에는 `OffsetDateTime`을 사용하세요. `DATETIMEOFFSET`을 `Instant`로 읽을 수는 있습니다.
 - 드라이버는 `@@VERSION` 같은 함수를 파라미터로 읽습니다. 한 문장에서 바인딩 파라미터와 함께 쓰지 마세요.
