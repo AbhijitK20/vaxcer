@@ -53,13 +53,22 @@ internal class VaxcerProcessor(
         val files = resolver.getAllFiles().toList()
         val classes = files.flatMap { file -> file.declarations.flatMap(::withNested) }.filterIsInstance<KSClassDeclaration>()
         done = true
-        generateHandlers(classes, files)
         val components = classes
             .filter(::isConcreteComponent)
             .sortedBy { it.qualifiedName!!.asString() }
         val clientInterfaces = classes
             .filter { it.classKind == ClassKind.INTERFACE && it.annotation(HTTP_CLIENT) != null }
             .sortedBy { it.qualifiedName!!.asString() }
+        val routes = RouteValidator(resolver, ::error)
+        for (type in components) {
+            if (type.annotation("io.vaxcer.web.annotation.Controller") != null ||
+                type.annotation("io.vaxcer.web.annotation.RestController") != null) {
+                routes.controller(type, conditional = type.annotation(PROFILE) != null || type.annotation(CONDITIONAL_ON_PROPERTY) != null)
+            }
+        }
+        clientInterfaces.forEach(routes::client)
+        if (errors > 0) return emptyList()
+        generateHandlers(classes, files)
         generateNativeMetadata(classes, components, clientInterfaces, files, resolver)
         if (components.isEmpty() && clientInterfaces.isEmpty()) return emptyList()
 
@@ -111,15 +120,6 @@ internal class VaxcerProcessor(
         if (!seen.add(name) || name.startsWith("kotlin.") || name.startsWith("java.")) return false
         return type.annotations.any { isComponentAnnotation(it.declarationOrNull(), seen) }
     }
-
-    private fun KSAnnotation.declarationOrNull(): KSClassDeclaration? = annotationType.resolve().declaration as? KSClassDeclaration
-
-    private fun KSAnnotated.annotation(qualifiedName: String): KSAnnotation? =
-        annotations.firstOrNull { it.declarationOrNull()?.qualifiedName?.asString() == qualifiedName }
-
-    private fun KSAnnotation.argument(name: String): Any? =
-        arguments.firstOrNull { it.name?.asString() == name }?.value
-            ?: defaultArguments.firstOrNull { it.name?.asString() == name }?.value
 
     // ---------------- Rendering ----------------
 
@@ -266,12 +266,6 @@ internal class VaxcerProcessor(
             }
             current = current.parentDeclaration
         }
-    }
-
-    private fun actual(type: KSType): KSDeclaration {
-        var declaration = type.declaration
-        while (declaration is KSTypeAlias) declaration = declaration.type.resolve().declaration
-        return declaration
     }
 
     private fun classLiteral(type: KSType, where: String): String {
@@ -700,11 +694,7 @@ internal class VaxcerProcessor(
         const val INVOKER_REGISTRY = "io.vaxcer.web.mvc.GeneratedInvokerRegistry"
         const val MISSING = "io.vaxcer.web.mvc.ArgumentBinder.Missing"
         const val MAX_DEFAULTS = 3
-        val HANDLER_ANNOTATIONS = listOf(
-            "io.vaxcer.web.annotation.GetMapping", "io.vaxcer.web.annotation.PostMapping", "io.vaxcer.web.annotation.PutMapping",
-            "io.vaxcer.web.annotation.PatchMapping", "io.vaxcer.web.annotation.DeleteMapping", "io.vaxcer.web.annotation.RequestMapping",
-            "io.vaxcer.web.annotation.ExceptionHandler",
-        )
+        val HANDLER_ANNOTATIONS = MAPPING_ANNOTATIONS + "io.vaxcer.web.annotation.ExceptionHandler"
         const val SELECT = "io.vaxcer.data.Select"
         const val REPOSITORY = "io.vaxcer.core.Repository"
         const val HTTP_CLIENT = "io.vaxcer.web.client.HttpClient"
@@ -727,3 +717,18 @@ internal class VaxcerProcessor(
         )
     }
 }
+
+private fun actual(type: KSType): KSDeclaration {
+    var declaration = type.declaration
+    while (declaration is KSTypeAlias) declaration = declaration.type.resolve().declaration
+    return declaration
+}
+
+internal fun KSAnnotation.declarationOrNull(): KSClassDeclaration? = actual(annotationType.resolve()) as? KSClassDeclaration
+
+internal fun KSAnnotated.annotation(qualifiedName: String): KSAnnotation? =
+    annotations.firstOrNull { it.declarationOrNull()?.qualifiedName?.asString() == qualifiedName }
+
+internal fun KSAnnotation.argument(name: String): Any? =
+    arguments.firstOrNull { it.name?.asString() == name }?.value
+        ?: defaultArguments.firstOrNull { it.name?.asString() == name }?.value

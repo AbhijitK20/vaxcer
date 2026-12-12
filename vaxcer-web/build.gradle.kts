@@ -5,6 +5,8 @@ plugins {
 
 description = "Request routing, annotated controllers, JSON binding, and an HTTP client"
 
+kotlin.sourceSets.main { kotlin.srcDir("src/shared/kotlin") }
+
 dependencies {
     api(project(":vaxcer-core"))
     api(project(":vaxcer-runtime"))

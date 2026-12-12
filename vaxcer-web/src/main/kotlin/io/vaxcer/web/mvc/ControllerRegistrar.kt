@@ -21,6 +21,7 @@ import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.json.JsonCodec
+import io.vaxcer.web.routing.MappingPaths
 import io.vaxcer.web.routing.PathPattern
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteHandler
@@ -107,7 +108,7 @@ public class ControllerRegistrar(
             val description = "${type.simpleName}.${function.name}()"
             val mapping = function.resolveMapping { error("$description: $it") } ?: continue
             check(mapping.methods.isNotEmpty()) { "$description: specify an HTTP method in @RequestMapping" }
-            val path = join(prefix, mapping.path)
+            val path = MappingPaths.controllerPath(prefix, mapping.path)
             val handler = createHandler(controller, function, path, description, classBlocking, localHandlers)
             for (method in mapping.methods) {
                 routes += router.add(method, path, handler)
@@ -219,11 +220,6 @@ public class ControllerRegistrar(
             val name = annotation.name.ifBlank { parameter.name }
             check(name in declared) { "$description: path '$path' has no variable {$name}" }
         }
-    }
-
-    private fun join(prefix: String, path: String): String {
-        val segments = listOf(prefix, path).flatMap { it.split('/') }.filter { it.isNotEmpty() }
-        return "/" + segments.joinToString("/")
     }
 
     private companion object {

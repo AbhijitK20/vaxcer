@@ -34,6 +34,17 @@ Using 12 generated Vaxel definitions; skipping classpath scanning
 Registered 8 handlers, 8 with generated invokers
 ```
 
+## Compile-time validation {#validation}
+
+KSP reports the source location and fails the build for the following declarations.
+
+- A controller binds a `@PathVariable` that does not occur in the combined class and method path. For example, use `@PathVariable("id") userId: Long` for a parameter named `userId` on `/users/{id}`. A controller may omit unused variables.
+- Two unconditional controller handlers in the same module and package register the same HTTP method and path. Renaming a path variable does not change the route. The error points to both declarations.
+- A controller or HTTP client uses a `method` name in `@RequestMapping` that does not match any `HttpMethod` entry. Matching is case-insensitive. For example, `"get"` is valid and `"GEET"` is invalid.
+- An [HTTP client](./http-client) method has no mapping or more than one mapping. Each method must specify exactly one HTTP method, bind all path variables, and declare at most one `@RequestBody`.
+
+Each application can scan different packages. The runtime checks for collisions across packages and modules when the application registers its routes. It also checks routes that depend on profiles or properties and routes registered in code.
+
 ## Rules
 
 - KSP reports a compile error if a [SQL repository](./data/sql-repositories) query has an unbound named parameter or an unused argument. Names that depend on the database dialect are checked when the container creates the repository.

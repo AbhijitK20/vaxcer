@@ -10,6 +10,8 @@ description: 선언형 @HttpClient 인터페이스와 WebClient
 
 ## @HttpClient
 
+[KSP](./ksp#validation)는 빌드할 때 매핑을 검사합니다.
+
 스캔 대상 패키지에 인터페이스를 선언하고 `@HttpClient`를 붙이세요. 각 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다. 다른 Vaxel의 생성자에서 이 인터페이스를 받을 수 있습니다.
 
 ```kotlin

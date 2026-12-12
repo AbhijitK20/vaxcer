@@ -34,6 +34,17 @@ Using 12 generated Vaxel definitions; skipping classpath scanning
 Registered 8 handlers, 8 with generated invokers
 ```
 
+## 컴파일 시점 검증 {#validation}
+
+KSP는 다음 오류를 발견하면 소스 위치와 원인을 표시하고 빌드를 중단합니다.
+
+- 컨트롤러의 `@PathVariable`이 클래스와 메서드의 경로를 합친 결과에 없습니다. 예를 들어 `/users/{id}`에서 인자 이름이 `userId`라면 `@PathVariable("id") userId: Long`으로 지정하세요. 사용하지 않는 경로 변수는 인자에서 생략해도 됩니다.
+- 같은 모듈과 패키지에서 조건 없이 등록되는 컨트롤러 핸들러 두 개가 같은 HTTP 메서드와 경로를 사용합니다. 경로 변수의 이름만 바꿔도 같은 경로입니다. 오류는 두 선언을 모두 가리킵니다.
+- 컨트롤러나 HTTP 클라이언트의 `@RequestMapping`에 지정한 `method` 값이 `HttpMethod`에 없습니다. 대소문자는 구분하지 않습니다. 예를 들어 `"get"`은 허용하지만 `"GEET"`는 오류입니다.
+- [HTTP 클라이언트](./http-client)의 메서드에 매핑이 없거나 여러 개입니다. HTTP 메서드도 하나만 지정해야 합니다. 경로 변수는 모두 바인딩해야 하며 `@RequestBody`는 최대 하나만 사용할 수 있습니다.
+
+앱마다 스캔하는 패키지가 다를 수 있습니다. 서로 다른 패키지나 모듈에 있는 라우트는 앱이 실제로 등록할 때 충돌을 검사합니다. 프로필이나 설정값에 따라 등록되는 컨트롤러와 코드로 추가하는 라우트도 런타임에 검사합니다.
+
 ## 규칙
 
 - KSP는 [SQL 저장소](./data/sql-repositories)의 이름 파라미터에 대응하는 인자가 없거나 사용하지 않는 인자가 있으면 컴파일 오류를 보고합니다. 데이터베이스 문법에 따라 해석이 달라지는 이름은 저장소를 생성할 때 검사합니다.

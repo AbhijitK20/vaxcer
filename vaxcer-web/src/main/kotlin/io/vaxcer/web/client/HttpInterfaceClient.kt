@@ -8,6 +8,7 @@ import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.resolveMapping
 import io.vaxcer.web.annotation.resolveName
 import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.routing.MappingPaths
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -143,10 +144,10 @@ public object HttpInterfaceClients {
                     ?: throw IllegalArgumentException("$where: missing a mapping annotation such as @GetMapping or @PostMapping")
                 val method = mapping.methods.singleOrNull()
                     ?: throw IllegalArgumentException("$where: specify exactly one HTTP method in @RequestMapping")
-                val fullPath = joinPath(prefix, mapping.path)
+                val fullPath = MappingPaths.clientPath(prefix, mapping.path)
                 val args = function.parameters.filter { it.kind == KParameter.Kind.VALUE }.map { argument(where, it) }
                 require(args.count { it == Arg.Body } <= 1) { "$where: only one @RequestBody parameter is allowed" }
-                val declared = Regex("\\{([^}]+)}").findAll(fullPath).map { it.groupValues[1] }.toSet()
+                val declared = MappingPaths.clientVariables(fullPath)
                 val bound = args.filterIsInstance<Arg.Path>().map { it.name }.toSet()
                 require(declared == bound) { "$where: variables $declared in path '$fullPath' do not match @PathVariable parameters $bound" }
 
@@ -178,11 +179,6 @@ public object HttpInterfaceClients {
                 throw IllegalArgumentException(
                     "$where: annotate parameter '$name' with @PathVariable, @RequestParam, @RequestHeader, or @RequestBody",
                 )
-            }
-
-            private fun joinPath(prefix: String, path: String): String {
-                val joined = "/" + listOf(prefix, path).map { it.trim('/') }.filter { it.isNotEmpty() }.joinToString("/")
-                return joined
             }
         }
     }
