@@ -11,7 +11,7 @@ Apply `vaxcer-ksp` to generate Vaxel registration and handler invocation code at
 | Vaxel definitions | Register Vaxels. When the generated code can call a constructor directly, it creates the Vaxel without reflection |
 | Handler calls | Call handler functions directly without going through `Method.invoke` |
 | Native image metadata | Supplies reflection metadata for a [native image build](./native-image) |
-| SQL repository implementations | Bind named arguments and map rows for suspend methods declared with `@Select`. [SQL repositories](./data/sql-repositories) |
+| SQL repository implementations | Bind named arguments for `@Select` methods and return a single result, a list, or a `Flow`. [SQL repositories](./data/sql-repositories) |
 
 ```kotlin
 plugins {

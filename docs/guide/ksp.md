@@ -11,7 +11,7 @@ description: KSP로 Vaxel 정의, 핸들러 호출 코드, 네이티브 이미�
 | Vaxel 정의 | 생성된 정의로 Vaxel을 등록합니다. 생성자를 직접 호출할 수 있는 Vaxel은 리플렉션 없이 생성합니다 |
 | 핸들러 호출 코드 | 요청을 처리할 때 `Method.invoke`를 거치지 않고 핸들러 함수를 직접 호출합니다 |
 | 네이티브 이미지 메타데이터 | [네이티브 이미지](./native-image) 빌드에 필요한 리플렉션 정보 |
-| SQL 저장소 구현체 | `@Select`를 붙인 suspend 메서드의 인자를 바인딩하고 결과 행을 매핑합니다. [SQL 저장소](./data/sql-repositories) |
+| SQL 저장소 구현체 | `@Select` 메서드의 인자를 바인딩하고 결과를 단건, 목록 또는 `Flow`로 반환합니다. [SQL 저장소](./data/sql-repositories) |
 
 ```kotlin
 plugins {

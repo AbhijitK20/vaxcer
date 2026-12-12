@@ -405,30 +405,40 @@ internal class VaxcerProcessor(
     private fun sqlMethod(type: KSClassDeclaration, function: KSFunctionDeclaration, index: Int, resolver: Resolver): String {
         val name = function.simpleName.asString()
         val method = "${type.qualifiedName!!.asString()}.$name"
-        if (!function.isAbstract || Modifier.SUSPEND !in function.modifiers || function.extensionReceiver != null ||
+        if (!function.isAbstract || function.extensionReceiver != null ||
             function.typeParameters.isNotEmpty() || function.parameters.any { it.isVararg }) {
-            throw Fallback("$name must be an abstract suspend query without type parameters, an extension receiver or varargs")
+            throw Fallback("$name must be an abstract query without type parameters, an extension receiver or varargs")
         }
         val sql = function.annotation(SELECT)!!.argument("sql") as String
         if (sql.isBlank()) throw Fallback("$name has empty SQL")
         val returned = function.returnType?.resolve()?.let { resolver.sqlType(it) } ?: throw Fallback("$name requires a return type")
-        val many = actual(returned).qualifiedName?.asString() == "kotlin.collections.List"
+        val returnName = actual(returned).qualifiedName?.asString()
+        val streaming = returnName == "kotlinx.coroutines.flow.Flow"
+        val many = streaming || returnName == "kotlin.collections.List"
+        val suspending = Modifier.SUSPEND in function.modifiers
+        if (!suspending && !streaming) throw Fallback("$name must be suspend unless it returns Flow<T>")
         val element = if (many) returned.arguments.singleOrNull()?.type?.resolve() else returned.makeNotNullable()
         val kind = element?.let(::actual) as? KSClassDeclaration
         if (element == null || element.isError || element.isMarkedNullable || element.arguments.isNotEmpty() ||
             (many && returned.isMarkedNullable) || kind == null || kind.classKind !in setOf(ClassKind.CLASS, ClassKind.ENUM_CLASS) ||
             kind.qualifiedName?.asString() in setOf("kotlin.Unit", "kotlin.Nothing", "kotlin.Any")) {
-            throw Fallback("$name must return a mapped row T, T? or List<T>")
+            throw Fallback("$name must return a mapped row T, T?, List<T> or Flow<T>")
         }
 
         val names = function.parameters.map { it.name!!.asString() }
         val types = function.parameters.map { resolver.sqlType(it.type.resolve()) }
         val arguments = names.zip(types).joinToString { (parameter, type) -> "${escape(parameter)}: ${renderType(type)}" }
         val constructor = (listOf(str(sql), str(method)) + names.map(::str)).joinToString()
-        val result = if (many) "list()" else if (returned.isMarkedNullable) "oneOrNull()" else "one()"
+        val result = when {
+            streaming -> "flow()"
+            many -> "list()"
+            returned.isMarkedNullable -> "oneOrNull()"
+            else -> "one()"
+        }
+        val suspendModifier = if (suspending) "suspend " else ""
         return buildString {
             appendLine("    private val __statement$index = io.vaxcer.data.RepositoryQuery(db, $constructor)")
-            appendLine("    override suspend fun ${escape(name)}($arguments): ${renderType(returned)} =")
+            appendLine("    override ${suspendModifier}fun ${escape(name)}($arguments): ${renderType(returned)} =")
             appendLine("        this.__statement$index.newQuery()")
             for ((paramName, paramType) in names.zip(types)) {
                 if (paramType.isMarkedNullable) {
