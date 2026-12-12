@@ -16,6 +16,13 @@ To test one module while you work, run its `test` task. For example, this comman
 ./gradlew :vaxcer-web:test
 ```
 
+If your change depends on reflection, resources, or code generation, also run the native image check. It requires Docker and takes several minutes.
+
+```sh
+docker build -f samples/native-check/Dockerfile -t vaxcer-native-check .
+docker run --rm vaxcer-native-check
+```
+
 ## What to test
 
 Limit unit tests to core framework logic. Test decisions that affect callers, such as which route handles a request or whether a failed transaction rolls back. Include a boundary or failure case when it changes the expected result.
@@ -41,6 +48,8 @@ For a file with one main type, use the type name as the file name, as in `Router
 
 ## Change a public API
 
+Library modules use Kotlin's explicit API mode. Declare the visibility and return type of each public API.
+
 If the ABI check reports a difference, review the affected declaration. If the change is intentional, regenerate the ABI files.
 
 ```sh
@@ -55,7 +64,25 @@ Write the README, guides, and API reference for `main`. Update the Korean and En
 
 A stable release tag triggers the documentation deployment. To deploy the guides from `main` manually, run the CD workflow with the `docs` target.
 
+To check the documentation, use Node.js 24 and build the site. The build fails on dead links.
+
+```sh
+cd docs
+npm ci
+npm run build
+```
+
+## Commit your changes
+
+Split your work into the smallest functional, logical units. Keep code and the tests or documentation it needs in the same commit. If possible, sign off each commit with `-s`. This option adds a `Signed-off-by` line with your Git name and email address.
+
+```sh
+git commit -s
+```
+
 ## Open a pull request
+
+CI runs the Gradle build, the documentation build, and the native image check on each pull request.
 
 Describe what changed and how you checked it. Use the [security policy](SECURITY.md) to report a vulnerability privately.
 
