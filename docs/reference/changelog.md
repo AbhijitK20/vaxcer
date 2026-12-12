@@ -4,7 +4,7 @@ description: vaxcer 버전별 주요 변경 사항과 업그레이드할 때 바
 
 # 버전별 변경 사항
 
-설치한 버전보다 높은 항목에서 앱에 필요한 변경을 확인하세요. Maven Central에 배포된 최신 릴리스는 `1.4.0`입니다. [배포된 버전 목록](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions)
+업그레이드할 때는 목표 버전과 중간에 건너뛰는 버전의 변경 사항을 함께 확인하세요. 릴리스 배포 여부는 [Maven Central의 버전 목록](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions)에서 확인하세요.
 
 | 버전 | 주요 변경 사항 |
 |---|---|

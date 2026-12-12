@@ -4,7 +4,7 @@ description: Changes by vaxcer version, including dependency coordinates, Java r
 
 # Changelog
 
-If you are upgrading, read the entries for versions newer than the one you use. The latest release on Maven Central is `1.4.0`. [Published versions](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions)
+Read the entry for your target release and any releases you skip when upgrading. Check [Maven Central for published versions](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions).
 
 | Version | Main changes |
 |---|---|
