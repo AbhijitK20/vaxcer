@@ -117,6 +117,23 @@ class VaxelContainerTest {
         assertContains(e.message!!, "AnyStore")
     }
 
+    class TextIndex(val stores: List<TypedStore<String>>)
+    class IndexedNumberStore(val index: TextIndex) : TypedStore<Int>
+
+    @Test
+    fun `when a list requests type arguments then implementations with other arguments are not created for it`() {
+        val c = container(TextStore::class, IndexedNumberStore::class, TextIndex::class)
+        assertEquals(listOf(c.get<TextStore>()), c.get<TextIndex>().stores)
+    }
+
+    class NamedTextStores(@Qualifier("numberStore") val stores: List<TypedStore<String>>)
+
+    @Test
+    fun `when a qualified list names an implementation with other type arguments then that implementation is not injected`() {
+        val c = container(NumberStore::class, NamedTextStores::class)
+        assertEquals(emptyList(), c.get<NamedTextStores>().stores)
+    }
+
     class Missing
     class OptionalDeps(val missing: Missing?, val label: String = "default")
 

@@ -182,8 +182,9 @@ public class VaxelContainer(
             .let { all -> if (point.qualifier != null) all.filter { it.name == point.qualifier } else all }
 
         if (point.multiple) {
+            val vaxels = if (point is ElementPoint) point.select(candidates, ::instanceOf) else candidates.map(::instanceOf)
             @Suppress("UNCHECKED_CAST")
-            return candidates.map { target.cast(instanceOf(it)) } as T
+            return vaxels.map(target::cast) as T
         }
 
         val chosen = when (candidates.size) {
