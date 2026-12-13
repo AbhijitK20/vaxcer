@@ -30,6 +30,7 @@ Set the Prometheus scrape target to the application's address and `/metrics`. If
 | `vaxcer_event_loop_lag_seconds` | Delay between the scheduled time and actual start of a sample on each I/O event loop (`loop`). |
 | `vaxcer_http_requests_active` | Requests in progress, including those waiting for the final write or disconnect. |
 | `vaxcer_http_requests_rejected_total` | Requests that received 503 because the server reached its concurrency limit. |
+| `vaxcer_http_response_write_timeouts_total` | Response streams closed after a write timeout. |
 | `vaxcer_blocking_running` | Tasks executing on blocking workers. |
 | `vaxcer_blocking_pending` | Tasks waiting for a blocking worker. |
 | `vaxcer_blocking_queue_wait_seconds` | Time tasks spent in the blocking queue. |

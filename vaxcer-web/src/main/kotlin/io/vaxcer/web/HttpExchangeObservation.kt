@@ -18,6 +18,7 @@ public interface HttpServerObserver : HttpExchangeObserver {
     /** +1 at admission, -1 after the final write or disconnect. */
     public fun activeRequests(delta: Int) {}
     public fun requestRejected() {}
+    public fun responseWriteTimedOut() {}
 }
 
 /** Observation data shared by the transport and router for a single request. */

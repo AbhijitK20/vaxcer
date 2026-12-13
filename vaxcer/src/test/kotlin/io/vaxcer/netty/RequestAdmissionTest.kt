@@ -9,6 +9,7 @@ import io.netty.channel.ChannelPromise
 import io.netty.channel.embedded.EmbeddedChannel
 import io.netty.handler.codec.http.DefaultFullHttpRequest
 import io.netty.handler.codec.http.FullHttpResponse
+import io.netty.handler.codec.http.HttpContent
 import io.netty.handler.codec.http.HttpMethod
 import io.netty.handler.codec.http.HttpVersion
 import io.netty.handler.codec.http.LastHttpContent
@@ -19,11 +20,15 @@ import io.vaxcer.web.server.ServerConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.nanoseconds
 
 class RequestAdmissionTest {
     private val observer = mockk<HttpServerObserver>(relaxed = true)
@@ -102,6 +107,44 @@ class RequestAdmissionTest {
         assertEquals(200, first.status())
         assertEquals(503, first.status())
         assertEquals(0, runtime.active)
+    }
+
+    @Test
+    fun `when a pending write expires then the producer is cancelled and releases its slot once`() {
+        var cancelled = false
+        coEvery { web.handle(any()) } returns HttpResponse.stream(flow {
+            try {
+                emit(byteArrayOf(1))
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        })
+        lateinit var stalled: ChannelPromise
+        val hold = object : ChannelOutboundHandlerAdapter() {
+            override fun write(ctx: ChannelHandlerContext, msg: Any, promise: ChannelPromise) {
+                if (msg is HttpContent) {
+                    msg.release()
+                    stalled = promise
+                } else ctx.write(msg, promise)
+            }
+        }
+        val channel = EmbeddedChannel(hold, handler(ServerConfig(responseWriteTimeout = 1.nanoseconds)))
+        try {
+            channel.freezeTime()
+            channel.request()
+            channel.advanceTimeBy(1, TimeUnit.SECONDS)
+            channel.runPendingTasks()
+            stalled.trySuccess()
+            channel.runPendingTasks()
+            assertFalse(channel.isActive)
+            assertTrue(cancelled)
+            assertEquals(0, runtime.active)
+            verify(exactly = 1) { observer.responseWriteTimedOut() }
+            verify(exactly = 1) { observer.activeRequests(-1) }
+        } finally {
+            channel.finishAndReleaseAll()
+        }
     }
 
     @Test
