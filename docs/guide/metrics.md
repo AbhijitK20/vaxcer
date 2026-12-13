@@ -26,6 +26,10 @@ Prometheus 수집 대상에 앱의 주소와 `/metrics` 경로를 지정하세�
 | 지표 | 용도 |
 |---|---|
 | `vaxcer_http_request_duration_seconds` | 요청이 디스패치된 시점부터 마지막 쓰기 완료 또는 연결 종료까지 측정합니다. 요청 수는 히스토그램의 `_count`로 조회합니다. |
+| `vaxcer_blocking_running` | 워커에서 실행 중인 작업 수입니다. |
+| `vaxcer_blocking_pending` | 빈 워커를 기다리는 작업 수입니다. |
+| `vaxcer_blocking_queue_wait_seconds` | 작업이 워커 대기열에 머문 시간입니다. |
+| `vaxcer_blocking_rejected_total` | 대기열이 가득 찼거나(`reason="full"`) 대기 시간을 넘긴(`reason="timeout"`) 작업 수입니다. |
 | `vaxcer_message_attempts_total` | 구독 그룹·목적지별 성공 및 실패 횟수를 집계합니다. 재시도도 한 번의 시도로 셉니다. |
 | `vaxcer_message_age_seconds` | Kafka 레코드 시각부터 처리에 성공한 시각까지 걸린 시간입니다. 일반 구독과 SQL 조회 모델 갱신에서 기록합니다. |
 | `vaxcer_message_offset_lag` | 구독·파티션별로 마지막 처리 위치와 Kafka 끝 오프셋의 차이를 주기적으로 측정합니다. 메시지 압축 등으로 오프셋에 빈 구간이 있을 수 있습니다. |

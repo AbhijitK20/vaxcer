@@ -195,6 +195,8 @@ internal data class VaxcerProperties(
 
 internal data class BlockingProperties(
     val threads: Int = BlockingDispatcher.DEFAULT_PARALLELISM,
+    val maxPending: Int? = null,
+    val queueTimeout: Duration? = null,
     val detection: Boolean = true,
     val warnThreshold: Duration = BlockingMonitor.DEFAULT_THRESHOLD,
 )

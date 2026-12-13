@@ -30,7 +30,22 @@ suspend fun file(@PathVariable name: String): ByteArray =
     blocking { Files.readAllBytes(Path.of("data", name)) }
 ```
 
-`vaxcer.blocking.threads` sets the number of worker threads for blocking code. The default is 64.
+### Limit the worker queue
+
+By default, up to 64 blocking tasks run at once. Other tasks wait without a limit on queue size or wait time. To limit the queue, set `max-pending` and `queue-timeout` in `application.toml`.
+
+```toml
+[vaxcer.blocking]
+threads = 64
+max-pending = 256
+queue-timeout = "500ms"
+```
+
+With these settings, when all 64 workers are busy, up to 256 tasks wait. vaxcer rejects the next task immediately. Set `max-pending = 0` to reject a task whenever all workers are busy.
+
+If a task waits 500 ms for a worker, vaxcer cancels it. The timeout applies only to the wait. When a coroutine suspends, it releases its worker. It can wait again when it resumes. A nested `blocking { }` call on a worker uses that worker.
+
+If the queue is full or the wait expires, the default HTTP error handler returns `503 Service Unavailable`. If the server has already sent the response headers, it stops the stream instead.
 
 ## Blocking detection
 

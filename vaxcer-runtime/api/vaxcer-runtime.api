@@ -13,7 +13,10 @@ public final class io/vaxcer/runtime/BlockingDispatcher {
 	public static final field DEFAULT_PARALLELISM I
 	public static final field INSTANCE Lio/vaxcer/runtime/BlockingDispatcher;
 	public final fun configure (I)V
+	public final fun configure-moChb0s (ILjava/lang/Integer;Lkotlin/time/Duration;)V
 	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun observe (Lio/vaxcer/runtime/BlockingWorkerObserver;)V
+	public final fun stopObserving (Lio/vaxcer/runtime/BlockingWorkerObserver;)V
 }
 
 public final class io/vaxcer/runtime/BlockingDispatcherKt {
@@ -36,6 +39,16 @@ public final class io/vaxcer/runtime/BlockingMonitor : java/lang/AutoCloseable {
 public final class io/vaxcer/runtime/BlockingMonitor$Companion {
 	public final fun getDEFAULT_THRESHOLD-UwyO8pc ()J
 	public final fun logBlocked (Lio/vaxcer/runtime/BlockedThreadEvent;)V
+}
+
+public abstract interface class io/vaxcer/runtime/BlockingWorkerObserver {
+	public abstract fun pending (I)V
+	public abstract fun rejected (Z)V
+	public abstract fun running (I)V
+	public abstract fun waited (J)V
+}
+
+public final class io/vaxcer/runtime/BlockingWorkerRejectedException : java/util/concurrent/CancellationException {
 }
 
 public final class io/vaxcer/runtime/LoggingContextKt {

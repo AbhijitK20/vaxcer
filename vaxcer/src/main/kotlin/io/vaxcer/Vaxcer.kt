@@ -11,6 +11,7 @@ import io.vaxcer.core.health.HealthIndicator
 import io.vaxcer.core.sortedByOrder
 import io.vaxcer.netty.NettyHttpServer
 import io.vaxcer.runtime.BlockingDispatcher
+import io.vaxcer.runtime.BlockingWorkerObserver
 import io.vaxcer.web.HttpExchangeObserver
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.annotation.Controller
@@ -142,7 +143,7 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
     val settings = builder.resolveSettings()
     val codec = JacksonJsonCodec(defaultJsonMapper())
     val router = Router().apply { builder.routeBlocks.forEach { routes(it) } }
-    BlockingDispatcher.configure(settings.blockingThreads)
+    builder.configureBlocking(settings.blocking)
     val webHandler = WebHandler(
         router, DefaultErrorHandler(codec), (builder.filters + settings.frameworkFilters).sortedByOrder(),
         access = settings.routeAccess(builder.routeAccess),
@@ -241,11 +242,10 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val environment: Environment,
         private val server: ServerProperties,
         private val builder: VaxcerBuilder,
-        blocking: BlockingProperties,
+        val blocking: BlockingProperties,
         private val static: StaticProperties = StaticProperties(),
         val health: HealthProperties = HealthProperties(),
     ) {
-        val blockingThreads: Int = builder.blockingThreads ?: blocking.threads
         /** `vaxcer.server.shutdown = "immediate"` skips the grace period. A builder value wins over both settings. */
         val shutdownGracePeriod: Duration = builder.shutdownGracePeriod
             ?: if (server.shutdown == ShutdownMode.IMMEDIATE) Duration.ZERO else server.shutdownGracePeriod
@@ -308,9 +308,12 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         )
     }
 
+    internal fun configureBlocking(blocking: BlockingProperties) {
+        BlockingDispatcher.configure(blockingThreads ?: blocking.threads, blocking.maxPending, blocking.queueTimeout)
+    }
+
     internal fun prepare(environment: Environment, settings: Settings? = null): VaxelContainer {
-        val threads = settings?.blockingThreads ?: blockingThreads ?: environment.bind<VaxcerProperties>("vaxcer").blocking.threads
-        BlockingDispatcher.configure(threads)
+        configureBlocking(settings?.blocking ?: environment.bind<VaxcerProperties>("vaxcer").blocking)
         val container = VaxelContainer(environment)
         try {
             routeAccess?.let { container.registerInstance("builderRouteAccess", it) }
@@ -335,6 +338,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val workers: List<ApplicationWorker>
         try {
             container.refresh()
+            container.getOrNull<BlockingWorkerObserver>()?.let(BlockingDispatcher::observe)
             workers = container.getAll<ApplicationWorker>().sortedByOrder()
             server = settings?.let { startServer(container, it, stopping) }
         } catch (e: Throwable) {

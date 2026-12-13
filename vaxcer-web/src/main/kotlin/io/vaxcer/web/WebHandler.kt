@@ -1,5 +1,6 @@
 package io.vaxcer.web
 
+import io.vaxcer.runtime.BlockingWorkerRejectedException
 import io.vaxcer.runtime.currentRequestContextOrNull
 import io.vaxcer.web.error.ErrorHandler
 import io.vaxcer.web.error.MethodNotAllowedException
@@ -67,7 +68,7 @@ public class WebHandler(
         try {
             if (requestTimeout == null) return guarded(request) { filterAt(0, request) }
             return withTimeoutOrNull(requestTimeout) { guarded(request) { filterAt(0, request) } }
-                ?: errorHandler.handle(request, ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Request timed out after $requestTimeout"))
+                ?: handleError(request, ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Request timed out after $requestTimeout"))
         } finally {
             Form.deleteTemporaryFiles()
         }
@@ -98,7 +99,17 @@ public class WebHandler(
             block()
         } catch (e: Throwable) {
             if (e is CancellationException) currentCoroutineContext().ensureActive()
-            errorHandler.handle(request, e)
+            val error = if (e is BlockingWorkerRejectedException) ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, cause = e) else e
+            handleError(request, error)
+        }
+
+    private suspend fun handleError(request: HttpRequest, error: Throwable): HttpResponse =
+        try {
+            errorHandler.handle(request, error)
+        } catch (_: BlockingWorkerRejectedException) {
+            // Advice and custom error handlers can also require a worker. Do not call them again.
+            currentCoroutineContext().ensureActive()
+            HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE)
         }
 
     /** Handles a GET or HEAD request that matches no route. */

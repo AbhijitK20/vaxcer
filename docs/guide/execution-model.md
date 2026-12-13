@@ -30,7 +30,22 @@ suspend fun file(@PathVariable name: String): ByteArray =
     blocking { Files.readAllBytes(Path.of("data", name)) }
 ```
 
-`vaxcer.blocking.threads`는 블로킹 코드가 실행되는 워커 풀의 스레드 수입니다. 기본값은 64입니다.
+### 워커 대기열 제한
+
+기본 설정에서는 블로킹 작업을 최대 64개까지 동시에 실행합니다. 나머지 작업은 대기 개수와 시간에 제한 없이 기다립니다. 대기열을 제한하려면 `application.toml`에 `max-pending`과 `queue-timeout`을 설정하세요.
+
+```toml
+[vaxcer.blocking]
+threads = 64
+max-pending = 256
+queue-timeout = "500ms"
+```
+
+이 설정에서 워커 64개가 모두 작업 중이면 최대 256개 작업이 기다립니다. 대기열이 가득 차면 vaxcer가 다음 작업을 즉시 거절합니다. 워커가 없을 때 작업을 대기시키지 않으려면 `max-pending = 0`으로 설정하세요.
+
+워커를 500ms 동안 기다린 작업은 취소됩니다. 실행 시간은 이 제한에 포함되지 않습니다. 코루틴이 일시 중단되면 워커를 반납하고, 재개할 때 다시 기다릴 수 있습니다. 워커에서 `blocking { }`을 중첩 호출하면 같은 워커를 사용합니다.
+
+대기열이 가득 차거나 대기 시간이 지나면 기본 HTTP 오류 핸들러는 `503 Service Unavailable`을 반환합니다. 이미 응답 헤더를 보냈다면 서버는 스트림을 종료합니다.
 
 ## 블로킹 감지
 

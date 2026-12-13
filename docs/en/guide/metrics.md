@@ -26,6 +26,10 @@ Set the Prometheus scrape target to the application's address and `/metrics`. If
 | Metric | What it measures |
 |---|---|
 | `vaxcer_http_request_duration_seconds` | Time from request dispatch until the last write completes or the connection closes. Use the histogram's `_count` for the request count. |
+| `vaxcer_blocking_running` | Tasks executing on blocking workers. |
+| `vaxcer_blocking_pending` | Tasks waiting for a blocking worker. |
+| `vaxcer_blocking_queue_wait_seconds` | Time tasks spent in the blocking queue. |
+| `vaxcer_blocking_rejected_total` | Tasks rejected because the queue was full (`reason="full"`) or the wait expired (`reason="timeout"`). |
 | `vaxcer_message_attempts_total` | Successful and failed attempts by subscription group and destination. Each retry counts as an attempt. |
 | `vaxcer_message_age_seconds` | Time from the Kafka record timestamp until processing succeeds. Recorded for subscriptions and SQL projections. |
 | `vaxcer_message_offset_lag` | Difference between the last processed position and the Kafka end offset, sampled periodically per subscription and partition. Log compaction can leave gaps in offsets. |

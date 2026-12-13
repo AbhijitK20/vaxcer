@@ -89,6 +89,8 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 |---|---|---|
 | `vaxcer.profiles.active` | 없음 | 활성화할 프로필 이름의 배열 또는 쉼표로 구분한 문자열 |
 | `vaxcer.blocking.threads` | `64` | `@Blocking`, `blocking { }` 워커 풀 크기 |
+| `vaxcer.blocking.max-pending` | 무제한 | 워커를 기다릴 수 있는 작업 수. `0`이면 빈 워커가 없을 때 즉시 거절 |
+| `vaxcer.blocking.queue-timeout` | 무제한 | 워커를 기다릴 수 있는 최대 시간. 양의 기간 |
 | `vaxcer.blocking.detection` | `true` | 이벤트 루프 블로킹 감지 |
 | `vaxcer.blocking.warn-threshold` | `200ms` | 이벤트 루프에서 코루틴이 중단 없이 실행될 때 경고를 기록하는 기준 시간 |
 | `vaxcer.di.mode` | `auto` | `auto`: KSP 생성 정의가 있으면 사용. `generated`: 생성 정의만. `reflection`: 생성 코드를 쓰지 않음 |

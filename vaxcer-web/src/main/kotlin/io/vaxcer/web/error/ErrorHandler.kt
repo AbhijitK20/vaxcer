@@ -1,5 +1,6 @@
 package io.vaxcer.web.error
 
+import io.vaxcer.runtime.BlockingWorkerRejectedException
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
@@ -29,7 +30,9 @@ public class DefaultErrorHandler(private val codec: JsonCodec) : ErrorHandler {
             is InvalidPathException -> HttpStatus.BAD_REQUEST to error.message
             else -> HttpStatus.INTERNAL_SERVER_ERROR to null
         }
-        if (status.code >= 500) {
+        // An overloaded worker pool can reject many requests. Avoid logging a stack trace for each one.
+        val rejected = status == HttpStatus.SERVICE_UNAVAILABLE && error.cause is BlockingWorkerRejectedException
+        if (status.code >= 500 && !rejected) {
             log.error("Request failed: {} {}", request.method, request.path, error)
         } else {
             log.debug("Request failed ({}): {} {}: {}", status.code, request.method, request.path, error.message)
