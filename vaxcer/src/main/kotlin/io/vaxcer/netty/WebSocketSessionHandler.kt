@@ -17,6 +17,7 @@ import io.netty.handler.codec.http.websocketx.WebSocketFrame
 import io.netty.handler.timeout.IdleState
 import io.netty.handler.timeout.IdleStateEvent
 import io.netty.util.ReferenceCountUtil
+import io.vaxcer.runtime.BlockingWorkerRejectedException
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.websocket.WebSocketHandler
 import io.vaxcer.web.websocket.WebSocketMessage
@@ -71,6 +72,9 @@ internal class WebSocketSessionHandler(
             try {
                 handler.handle(this@WebSocketSessionHandler)
                 closeQuietly(NORMAL, "")
+            } catch (e: BlockingWorkerRejectedException) {
+                log.debug("WebSocket worker rejected: {}", e.message)
+                closeQuietly(TRY_AGAIN_LATER, "Blocking worker unavailable")
             } catch (e: CancellationException) {
                 closeQuietly(GOING_AWAY, "Server shutting down")
                 throw e
@@ -220,5 +224,6 @@ internal class WebSocketSessionHandler(
         private const val PROTOCOL_ERROR = 1002
         private const val TOO_BIG = 1009
         private const val INTERNAL_ERROR = 1011
+        private const val TRY_AGAIN_LATER = 1013
     }
 }

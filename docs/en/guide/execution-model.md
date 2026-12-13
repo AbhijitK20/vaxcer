@@ -45,7 +45,11 @@ With these settings, when all 64 workers are busy, up to 256 tasks wait. vaxcer 
 
 If a task waits 500 ms for a worker, vaxcer cancels it. The timeout applies only to the wait. When a coroutine suspends, it releases its worker. It can wait again when it resumes. A nested `blocking { }` call on a worker uses that worker.
 
-If the queue is full or the wait expires, the default HTTP error handler returns `503 Service Unavailable`. If the server has already sent the response headers, it stops the stream instead.
+If the queue is full or the wait expires, the default HTTP error handler returns `503 Service Unavailable`. If the server has already sent the response headers, it stops the stream instead. If a WebSocket handler fails because a worker rejected a task, the server closes the session with code 1013 (Try Again Later).
+
+Use `blocking { }` or `async(BlockingDispatcher.dispatcher) { ... }.await()` if the caller must detect rejection. A rejected `launch(BlockingDispatcher.dispatcher)` ends as a cancelled child, so its parent can still complete successfully.
+
+If a blocking handler must suspend during cleanup, use `withContext(NonCancellable + Dispatchers.IO) { ... }` for that cleanup. `NonCancellable` alone keeps the same dispatcher. The worker queue can still reject a resumption. Keep this block short and do not submit new work through `blocking { }`.
 
 ## Blocking detection
 
