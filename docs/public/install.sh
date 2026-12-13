@@ -20,6 +20,12 @@ main() {
   root="$HOME/.vaxcer"
   bin="$HOME/.local/bin"
 
+  # Replace only a link that this script created.
+  if [ -e "$bin/vaxcer" ] || [ -L "$bin/vaxcer" ]; then
+    [ "$(readlink "$bin/vaxcer")" = "$root/cli/bin/vaxcer" ] ||
+      fail "$bin/vaxcer already exists and does not belong to this installation. Move or remove it, then run the script again."
+  fi
+
   mkdir -p "$root" "$bin"
   tmp=$(mktemp -d "$root/install.XXXXXX")
   trap cleanup EXIT
