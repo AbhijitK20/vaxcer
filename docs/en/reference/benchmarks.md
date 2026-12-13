@@ -4,21 +4,21 @@ description: HTTP throughput, latency, and server CPU per request for Vaxcer, Kt
 
 # Benchmarks
 
-On December 12, 2026, we ran Vaxcer 1.4.0-SNAPSHOT, Ktor 3.6.2, and Spring WebFlux with Spring Boot 4.2.0 in sequence on one machine. The two Vaxcer applications used the same controller source. One used reflection. The other used KSP to generate controller calls.
+On December 13, 2026, we ran Vaxcer 1.5.0-SNAPSHOT, Ktor 3.6.2, and Spring WebFlux with Spring Boot 4.2.0 in sequence on one machine. Both Vaxcer applications used the same controller source. One used reflection. The other used KSP to generate controller calls.
 
-To repeat these measurements, use commit `e98be8c` for the framework and benchmark code.
+We used [commit `c20fe04`](https://github.com/vaxcer/vaxcer/tree/c20fe043e3a0e7ed9679f36c731c9ea9eaa33d2e). The [December 12 run](https://github.com/vaxcer/vaxcer/blob/47432d9600b6940a53cf59ffad204987d9d805ab/docs/en/reference/benchmarks.md) used an Apple M4 Pro running macOS. The hardware and operating system changed, so these runs cannot isolate the effect of upgrading Vaxcer.
 
 ## Environment and method
 
-- Apple M4 Pro (14 cores), macOS 27.2.1, JBR 25.0.5.1. Each server used `-Xms1g -Xmx1g`. The server and load generator shared the CPU.
-- The Netty load generator used six threads. Each keep-alive connection sent its next request after receiving a response. Each scenario had a five-second warm-up and a ten-second measurement window.
+- AMD Ryzen 5 7600 (6 cores, 12 threads), Ubuntu 24.04.5 LTS on WSL 2, Eclipse Temurin 25.0.5.1+2. Each server used `-Xms1g -Xmx1g`. The server and load generator shared the CPU.
+- Each application ran in a fresh JVM. We measured each path once in the order shown, with a five-second warm-up and a ten-second measurement window per path. The Netty load generator used six threads. Each keep-alive connection sent its next request after receiving a response.
 - Vaxcer and WebFlux used annotated controllers. Ktor used its routing DSL. All four applications used Jackson. Ktor serialized JSON through its `ContentNegotiation` plugin.
-- Throughput and latency measurement starts after all connection attempts finish. The runner counts requests sent and completed within the measurement window.
-- Server CPU per request is the change in process CPU time (user and system time, including GC) divided by the completed request count. The runner calls `ps` just before and just after the window. A `ps` call took a median of 2.29 ms over ten samples on this machine, so the CPU sampling boundaries can differ from the request timing boundaries by a few milliseconds.
+- Measurement started after all connection attempts finished. Throughput and latency include only requests sent and completed within the measurement window. Errors include connection failures, exceptions, and responses with a status other than HTTP 200. This comparison did not check response bodies.
+- Server CPU per request is the change in process CPU time (user and system time, including GC) divided by the completed request count. On this system, `ps -o time=` reports cumulative CPU time in whole seconds. For one million completed requests, a one-second step represents 1 µs per request.
 
-The December 4 tables included responses received while connections were opening. Earlier runners also included the CPU used to open and close connections. Both counts have changed. A percentage difference from the December 4 tables would mix the change in measurement with any change in performance.
+`GET /users/42?q=hello` reads a path variable and a query parameter and returns JSON. It makes no database calls, so these results do not measure the cost of mapping SQL rows.
 
-Run these commands from the repository root to measure all four targets and install the runner for the single-path experiments. To use the default three targets, omit `-PbenchArgs`. Each report is saved to `build/benchmarks/run-<timestamp>.md`.
+Set `JAVA_HOME` to JDK 25 and run this command from the repository root to measure all four applications and install the runner for the single-path experiments. To exclude KSP, omit `-PbenchArgs`. The runner saves each report to `build/benchmarks/run-<timestamp>.md`. On Linux, use `lscpu` to check the CPU model if the report shows a `sysctl` error.
 
 ```sh
 ./gradlew :benchmarks:runner:installDist :benchmarks:runner:bench \
@@ -29,71 +29,80 @@ Run these commands from the repository root to measure all four targets and inst
 
 | Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (reflection) | 166,180 | 0.76 ms | 0.97 ms | 1.81 ms | 18.2 µs | 0 |
-| Vaxcer (KSP) | 167,773 | 0.76 ms | 0.97 ms | 1.58 ms | 17.9 µs | 0 |
-| Ktor (Netty) | 154,852 | 0.76 ms | 2.57 ms | 5.13 ms | 51.0 µs | 0 |
-| Spring WebFlux | 166,953 | 0.77 ms | 0.90 ms | 1.76 ms | 24.4 µs | 0 |
+| Vaxcer (reflection) | 241,288 | 0.28 ms | 4.51 ms | 10.65 ms | 24.9 µs | 0 |
+| Vaxcer (KSP) | 237,606 | 0.32 ms | 4.03 ms | 8.37 ms | 25.3 µs | 0 |
+| Ktor (Netty) | 224,489 | 0.39 ms | 2.84 ms | 5.40 ms | 31.2 µs | 0 |
+| Spring WebFlux | 162,952 | 0.34 ms | 5.40 ms | 11.15 ms | 40.5 µs | 0 |
 
 ## JSON (`GET /json`, 128 connections)
 
 | Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (reflection) | 166,655 | 0.77 ms | 0.96 ms | 1.43 ms | 18.6 µs | 0 |
-| Vaxcer (KSP) | 167,169 | 0.76 ms | 0.96 ms | 1.51 ms | 18.5 µs | 0 |
-| Ktor (Netty) | 38,643 | 0.55 ms | 59.49 ms | 129.00 ms | 302.9 µs | 0 |
-| Spring WebFlux | 166,738 | 0.77 ms | 0.86 ms | 1.64 ms | 25.3 µs | 0 |
+| Vaxcer (reflection) | 259,940 | 0.29 ms | 3.69 ms | 7.20 ms | 23.9 µs | 0 |
+| Vaxcer (KSP) | 198,254 | 0.32 ms | 5.54 ms | 22.95 ms | 27.7 µs | 0 |
+| Ktor (Netty) | 40,075 | 2.46 ms | 19.06 ms | 62.33 ms | 237.1 µs | 0 |
+| Spring WebFlux | 115,223 | 0.40 ms | 10.21 ms | 22.44 ms | 55.5 µs | 0 |
 
 ## Path, query, and JSON (`GET /users/42?q=hello`, 128 connections)
 
 | Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (reflection) | 165,717 | 0.77 ms | 0.96 ms | 1.65 ms | 19.1 µs | 0 |
-| Vaxcer (KSP) | 166,068 | 0.77 ms | 0.96 ms | 1.59 ms | 19.0 µs | 0 |
-| Ktor (Netty) | 38,052 | 0.80 ms | 51.85 ms | 123.00 ms | 304.7 µs | 0 |
-| Spring WebFlux | 167,819 | 0.76 ms | 1.02 ms | 2.00 ms | 28.2 µs | 0 |
+| Vaxcer (reflection) | 266,938 | 0.29 ms | 3.61 ms | 6.95 ms | 24.0 µs | 0 |
+| Vaxcer (KSP) | 204,209 | 0.36 ms | 4.99 ms | 15.79 ms | 28.9 µs | 0 |
+| Ktor (Netty) | 31,028 | 3.08 ms | 22.35 ms | 62.06 ms | 277.2 µs | 0 |
+| Spring WebFlux | 145,567 | 0.39 ms | 5.91 ms | 10.74 ms | 50.8 µs | 0 |
 
 ## 10 ms suspending delay (`GET /delay`, 1,000 connections)
 
 | Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (reflection) | 88,866 | 11.30 ms | 11.96 ms | 12.78 ms | 34.9 µs | 0 |
-| Vaxcer (KSP) | 78,087 | 12.96 ms | 14.95 ms | 15.90 ms | 36.7 µs | 0 |
-| Ktor (Netty) | 78,078 | 12.83 ms | 14.66 ms | 15.27 ms | 34.1 µs | 0 |
-| Spring WebFlux | 76,828 | 13.14 ms | 15.27 ms | 33.64 ms | 41.3 µs | 0 |
-
-We repeated only `/delay` with the reflection application in two fresh JVMs on JDK 27.0.1.0.2 on the same machine. The p99 values were 12.82 and 28.87 ms. The p99.9 values were 16.94 and 77.61 ms. These runs did not identify the cause of the variation.
+| Vaxcer (reflection) | 92,266 | 10.47 ms | 15.61 ms | 39.89 ms | 49.9 µs | 0 |
+| Vaxcer (KSP) | 89,300 | 10.60 ms | 20.30 ms | 51.81 ms | 47.0 µs | 0 |
+| Ktor (Netty) | 64,173 | 13.11 ms | 50.99 ms | 85.85 ms | 77.9 µs | 0 |
+| Spring WebFlux | 66,969 | 14.85 ms | 20.85 ms | 23.88 ms | 77.6 µs | 0 |
 
 ## Startup time and memory
 
 | Framework | Time to first response | RSS after measurement |
 |---|---:|---:|
-| Vaxcer (reflection) | 860 ms | 831 MiB |
-| Vaxcer (KSP) | 902 ms | 890 MiB |
-| Ktor (Netty) | 582 ms | 869 MiB |
-| Spring WebFlux | 998 ms | 936 MiB |
+| Vaxcer (reflection) | 1,500 ms | 899 MiB |
+| Vaxcer (KSP) | 1,219 ms | 890 MiB |
+| Ktor (Netty) | 923 ms | 922 MiB |
+| Spring WebFlux | 2,086 ms | 909 MiB |
 
 The runner starts the JVM process and sends `GET /plaintext`. If it does not receive HTTP 200, it waits 50 ms before retrying. Startup time ends when the runner reads the first HTTP 200 status code. It reads RSS after the last load scenario for that application. Single-path runs use the same `/plaintext` startup probe.
 
 ## KSP and incremental builds
 
-For the GET request with path and query parameters and a JSON response, both Vaxcer applications recorded a p99 of 0.96 ms. Server CPU per request was 19.1 µs with reflection and 19.0 µs with KSP. With the reflection application running first, time to first response was 860 ms with reflection and 902 ms with KSP.
+### Launch order and warm-up
 
-We also started the KSP application first and measured only this GET path. With KSP, the first response took 1,166 ms, p99 was 13.05 ms, and CPU per request was 22.4 µs. With reflection, the figures were 2,076 ms, 3.51 ms, and 24.0 µs. In the full comparison, each JVM handled plaintext and JSON requests before this scenario. The single-path run warmed up only this path in a fresh JVM. Both order and warm-up history changed, so the two runs cannot isolate a KSP startup or p99 advantage. The KSP startup log confirmed that all four handlers used generated invokers.
+In the four-application run, the reflection application started first. Each Vaxcer JVM handled `/plaintext` and `/json` before `GET /users/42?q=hello`. We then reversed the application order and measured only `GET /users/42?q=hello` in fresh JVMs. The KSP startup log confirmed that all four handlers used generated invokers.
+
+| Run | Application | First response | Query req/s | Query p99 | Server CPU per request |
+|---|---|---:|---:|---:|---:|
+| All four paths | Reflection | 1,500 ms | 266,938 | 3.61 ms | 24.0 µs |
+| All four paths | KSP | 1,219 ms | 204,209 | 4.99 ms | 28.9 µs |
+| Query only | KSP | 1,464 ms | 245,804 | 4.08 ms | 23.6 µs |
+| Query only | Reflection | 1,526 ms | 244,407 | 3.76 ms | 24.5 µs |
+
+The throughput gap narrowed in the single-path run. Both the launch order and the paths used for warm-up changed, so these runs cannot isolate the effect of KSP.
+
+### Incremental build time
 
 We changed the body of one controller method to measure incremental build time. One build per project populated the compiler caches. We then ran four builds per project and alternated which target ran first. We invoked the Gradle wrapper each time with the Gradle build cache disabled. Wall time includes the Gradle invocation and Kotlin compilation.
 
 | Application | Median incremental build | Min–max |
 |---|---:|---:|
-| Vaxcer (reflection) | 873 ms | 761–1,039 ms |
-| Vaxcer (KSP) | 840 ms | 772–921 ms |
+| Vaxcer (reflection) | 1,932 ms | 1,415–2,243 ms |
+| Vaxcer (KSP) | 1,845.5 ms | 1,718–1,979 ms |
 
 The script used a temporary source directory and separate class output for each project. The ranges overlap. Four builds of this small application do not establish a consistent change in incremental build time with KSP.
 
-After the Gradle command above downloads the dependencies, run the following commands to repeat the build measurement and measure startup and the same GET path with KSP first. Set `JAVA_HOME` to JDK 25 for the installed runner.
+To repeat both experiments, first run the Gradle command above to install the runner and download dependencies. Keep `JAVA_HOME` set to JDK 25. The first command below measures the single path with KSP first. The second requires Python 3 and measures incremental builds.
 
 ```sh
-python3 benchmarks/measure-ksp-build.py
 benchmarks/runner/build/install/runner/bin/runner --targets ksp,vaxcer --path '/users/42?q=hello'
+python3 benchmarks/measure-ksp-build.py
 ```
 
 ## Routing cost with a streaming input route
@@ -109,10 +118,10 @@ done
 
 | Input mode | Median CPU per request (range) | Median req/s (range) | Range of per-run p99 |
 |---|---:|---:|---:|
-| `streaming` | 19.8 µs (19.6–19.8) | 165,983 (165,746–166,304) | 0.95–0.97 ms |
-| `buffered` | 19.6 µs (19.5–21.1) | 166,133 (141,610–166,223) | 0.95–6.94 ms |
+| `streaming` | 25.8 µs (25.4–31.4) | 229,006 (181,455–235,766) | 4.17–6.03 ms |
+| `buffered` | 25.2 µs (25.1–26.7) | 235,412 (213,322–238,211) | 3.93–4.87 ms |
 
-All six runs recorded zero HTTP errors. Skipping the first lookup reduced median CPU per request by 0.2 µs in this sample. The ranges overlap. The last `buffered` run had lower throughput and a higher p99, so these runs do not establish a consistent performance gain.
+All six runs recorded zero errors. In `buffered` mode, median CPU time per request was 0.6 µs lower and median throughput was higher. The ranges overlap for both metrics, so these runs do not establish a consistent benefit from skipping the first lookup.
 
 ## Synchronous calls and `@Blocking`
 
@@ -120,10 +129,10 @@ The server uses two Netty I/O threads. The client schedules 100 fast requests an
 
 | Round | Where the synchronous call ran | Fast request p99 | Synchronous call p99 |
 |---:|---|---:|---:|
-| 1 | Event loop | 52.920 ms | 60.944 ms |
-| 2 | Worker thread (`@Blocking`) | 1.730 ms | 57.719 ms |
-| 3 | Worker thread (`@Blocking`) | 3.125 ms | 57.916 ms |
-| 4 | Event loop | 52.274 ms | 56.625 ms |
+| 1 | Event loop | 46.972 ms | 55.221 ms |
+| 2 | Worker thread (`@Blocking`) | 0.747 ms | 55.373 ms |
+| 3 | Worker thread (`@Blocking`) | 0.702 ms | 55.001 ms |
+| 4 | Event loop | 47.449 ms | 54.573 ms |
 
 These p99 values measure time from the actual send until the complete response body arrives. Each round measured 1,200 fast requests and 120 synchronous calls. All 5,280 requests returned HTTP 200 and the expected body. Moving the synchronous calls off the event loop let fast requests on the same server complete without waiting for those calls.
 
@@ -135,7 +144,7 @@ With Python 3 installed, run the following command. Results go to `benchmarks/mi
 
 ## JVM and native startup for the same application
 
-We built `samples/native-check` with Oracle GraalVM 25.0.4 on macOS. Both the JVM and native executable used the same KSP-generated definitions, Netty NIO, and their runtime's default heap settings. We launched three fresh processes of each kind. A client polled `GET /health/live` over loopback at 10 ms intervals. Time to first response runs from just before process launch to receipt of the complete first HTTP 200 body. We read RSS immediately afterward.
+This table shows results from December 12, 2026, for `samples/native-check` at [commit `e98be8c`](https://github.com/vaxcer/vaxcer/tree/e98be8c8ea77a5d3fa0c76b71dd51eeb41904deb). We built the sample with Oracle GraalVM 25.0.4 on an Apple M4 Pro running macOS 27.2.1. Both the JVM and native executable used the same KSP-generated definitions, Netty NIO, and their runtime's default heap settings. We launched three fresh processes of each kind. A client polled `GET /health/live` over loopback at 10 ms intervals. Time to first response runs from just before process launch to receipt of the complete first HTTP 200 body. We read RSS immediately afterward.
 
 | Runtime | Median time to first response (range) | Median RSS after first response |
 |---|---:|---:|
