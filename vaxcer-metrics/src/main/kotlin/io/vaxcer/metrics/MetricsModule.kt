@@ -7,6 +7,8 @@ import io.prometheus.metrics.model.registry.PrometheusRegistry
 import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 public class MetricsModule : VaxcerModule {
     override val name: String = "metrics"
@@ -24,7 +26,11 @@ public class MetricsModule : VaxcerModule {
                 JvmThreadsMetrics.builder().register(registry)
                 JvmGarbageCollectorMetrics.builder().register(registry)
             }
-            VaxcerMetrics(registry, env.getOrDefault("vaxcer.metrics.path", "/metrics"))
+            VaxcerMetrics(
+                registry,
+                env.getOrDefault("vaxcer.metrics.path", "/metrics"),
+                env.property<Duration>("vaxcer.metrics.event-loop-lag-interval") ?: 1.seconds,
+            )
         })
     }
 }
