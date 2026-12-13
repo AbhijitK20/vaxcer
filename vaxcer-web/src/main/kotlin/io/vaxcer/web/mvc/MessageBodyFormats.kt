@@ -1,6 +1,7 @@
 package io.vaxcer.web.mvc
 
 import io.vaxcer.web.http.MediaType
+import io.vaxcer.web.http.baseType
 import io.vaxcer.web.json.readBody
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.dataformat.cbor.CBORMapper
@@ -46,8 +47,6 @@ public interface MessageBodyReader {
     /** Throws [io.vaxcer.web.error.BindingException] for malformed input. */
     public fun read(bytes: ByteArray, type: KType, contentType: String): Any?
 }
-
-internal fun baseType(contentType: String): String = contentType.substringBefore(';').trim().lowercase()
 
 /** Returns whether a list of supported media types covers [contentType], directly or through its structured suffix. */
 internal fun List<String>.cover(contentType: String): Boolean {

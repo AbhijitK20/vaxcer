@@ -3,6 +3,7 @@ package io.vaxcer.data
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.IsolationLevel
 import io.r2dbc.spi.Option
+import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
 import kotlinx.coroutines.CoroutineScope
@@ -284,7 +285,16 @@ public class Query @JvmOverloads internal constructor(
     internal fun <T : Any> rows(mapper: RowMapper<T>, batchSize: Int = Channel.BUFFERED): Flow<T> = flow {
         withConnection { connection ->
             statement(connection).execute().asFlow().collect { result ->
-                result.map { row, metadata -> mapper.map(Row(row, metadata)) }.asFlow().buffer(batchSize).collect { emit(it) }
+                // Drivers pass the same metadata for every row of a result. Resolve the column names once.
+                var described: RowMetadata? = null
+                lateinit var columns: RowColumns
+                result.map { row, metadata ->
+                    if (metadata !== described) {
+                        columns = RowColumns(metadata)
+                        described = metadata
+                    }
+                    mapper.map(Row(row, columns))
+                }.asFlow().buffer(batchSize).collect { emit(it) }
             }
         }
     }

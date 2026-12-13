@@ -4,6 +4,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import io.netty.channel.embedded.EmbeddedChannel
 import io.netty.handler.codec.http.DefaultFullHttpRequest
+import io.netty.handler.codec.http.DefaultHttpRequest
 import io.netty.handler.codec.http.FullHttpResponse
 import io.netty.handler.codec.http.HttpHeaderNames
 import io.netty.handler.codec.http.HttpMethod
@@ -75,6 +76,22 @@ class RequestDispatchHandlerTest {
             try {
                 assertEquals("3", response.headers().get(HttpHeaderNames.CONTENT_LENGTH))
                 assertEquals(if (method == HttpMethod.HEAD) 0 else 3, response.content().readableBytes())
+            } finally {
+                response.release()
+            }
+        }
+    }
+
+    @Test
+    fun `when the query string has invalid percent encoding then the response is 400 and the connection stays open`() {
+        val head = DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, "/?q=%zz")
+        val body = NettyBodyStream(channel, 0, -1).apply { complete() }
+        for (request in listOf(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/?q=%"), StreamingRequest(head, body))) {
+            channel.writeInbound(request)
+            val response = channel.readOutbound<FullHttpResponse>()
+            try {
+                assertEquals(400, response.status().code())
+                assertTrue(channel.isActive)
             } finally {
                 response.release()
             }

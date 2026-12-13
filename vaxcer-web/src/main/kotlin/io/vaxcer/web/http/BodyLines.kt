@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.flow
 import java.io.ByteArrayOutputStream
 
 internal fun isNdjson(contentType: String): Boolean =
-    contentType.substringBefore(';').trim().lowercase() in NDJSON_TYPES
+    baseType(contentType) in NDJSON_TYPES
 
 private val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
 

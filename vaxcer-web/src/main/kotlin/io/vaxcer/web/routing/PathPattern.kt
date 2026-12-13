@@ -10,7 +10,7 @@ public class PathPattern private constructor(
     public val raw: String,
     internal val segments: List<Segment>,
 ) {
-    public val variableNames: List<String> get() = segments.filterIsInstance<Segment.Variable>().map { it.name }
+    public val variableNames: List<String> = segments.filterIsInstance<Segment.Variable>().map { it.name }
 
     override fun toString(): String = raw
 

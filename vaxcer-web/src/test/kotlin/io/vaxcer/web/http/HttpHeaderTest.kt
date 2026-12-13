@@ -21,6 +21,20 @@ class HttpHeaderTest {
     }
 
     @Test
+    fun `when set replaces a repeated field then other lines keep their order and a copy keeps the old values`() {
+        val headers = HttpHeaders.of("Vary" to "Origin", "X-Id" to "1", "vary" to "Accept", "X-ID" to "2")
+        val copy = headers.copy()
+        headers["VARY"] = "*"
+
+        val originalLines = buildList { copy.forEach { name, value -> add("$name: $value") } }
+        assertEquals(listOf("Vary: Origin", "X-Id: 1", "vary: Accept", "X-ID: 2"), originalLines)
+        val lines = buildList { headers.forEach { name, value -> add("$name: $value") } }
+        assertEquals(listOf("VARY: *", "X-Id: 1", "X-ID: 2"), lines)
+        assertEquals(setOf("VARY", "X-Id"), headers.names)
+        assertEquals(listOf("Origin", "Accept"), copy.getAll("vary"))
+    }
+
+    @Test
     fun `when a header parameter declares its name then resolution selects or infers one unambiguous name`() {
         assertEquals("Authorization", RequestHeader(header = HttpHeader.AUTHORIZATION).resolveName("token"))
         assertEquals("X-Tenant", RequestHeader("X-Tenant").resolveName("tenantId"))

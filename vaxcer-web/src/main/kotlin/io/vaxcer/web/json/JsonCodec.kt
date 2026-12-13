@@ -1,6 +1,7 @@
 package io.vaxcer.web.json
 
 import io.vaxcer.web.error.BindingException
+import io.vaxcer.web.http.baseType
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JavaType
 import tools.jackson.databind.ObjectMapper
@@ -21,7 +22,7 @@ public interface JsonCodec {
 
         public fun isJson(contentType: String?): Boolean {
             if (contentType == null) return false
-            val mime = contentType.substringBefore(';').trim().lowercase()
+            val mime = baseType(contentType)
             return mime == "application/json" || mime.endsWith("+json")
         }
     }
