@@ -93,6 +93,13 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.blocking.warn-threshold` | `200ms` | 이벤트 루프에서 코루틴이 중단 없이 실행될 때 경고를 기록하는 기준 시간 |
 | `vaxcer.di.mode` | `auto` | `auto`: KSP 생성 정의가 있으면 사용. `generated`: 생성 정의만. `reflection`: 생성 코드를 쓰지 않음 |
 
+## 로컬 셸과 진단 명령 {#local-shell}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.shell.enabled` | `vaxcer.devtools.enabled`의 값. 둘 다 생략하면 `false` | `vaxcer-shell`이 있는 앱을 대화형 터미널에서 `runVaxcer`로 실행하면 [내장 셸](../guide/shell)을 시작합니다. `false`를 지정하면 진단 명령을 활성화해도 셸은 시작하지 않습니다. |
+| `vaxcer.devtools.enabled` | `false` | `vaxcer-devtools`의 [진단 명령](../guide/devtools)을 등록합니다. |
+
 ## vaxcer.http.client {#http-client}
 
 | 키 | 기본값 | 설명 |

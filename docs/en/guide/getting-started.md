@@ -8,7 +8,7 @@ Build a controller with JDK 25, then send a request to `/greet/kim`. See [Compat
 
 ## Dependencies
 
-Start with a Kotlin application that uses JDK 25 and a Gradle Wrapper. Add the following configuration to its `build.gradle.kts`.
+For a new project, [use the CLI to generate an application with a Gradle Wrapper](./project-cli). For an existing Kotlin application with a Gradle Wrapper, use JDK 25 and add the following configuration to its `build.gradle.kts`.
 
 For release versions, see the [list on Maven Central](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions). To run the example from `main`, [include your local checkout](#build-from-source).
 

@@ -45,6 +45,31 @@ jobs:
           cache-dependency-path: docs/package-lock.json
       - name: Install Documentation Dependencies
         run: npm ci
+      - name: Set Up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      # Generated projects need the libraries of the same version. Build the latest stable tag that is on Maven Central.
+      - name: Add CLI Archives to Documentation
+        working-directory: .
+        run: |
+          for tag in $(git tag --list 'v*' --sort=-v:refname | sed '/-/d'); do
+            pom="https://repo1.maven.org/maven2/io/github/vaxcer/vaxcer/${tag#v}/vaxcer-${tag#v}.pom"
+            status=$(curl -sSI --retry 3 -o "$RUNNER_TEMP/pom-headers" -w '%{http_code}' "$pom")
+            case "$status" in
+              200) break ;;
+              404) ;;
+              *) echo "::error::Maven Central returned HTTP $status for $pom."; exit 1 ;;
+            esac
+          done
+          git worktree add "$RUNNER_TEMP/cli" "$tag"
+          cd "$RUNNER_TEMP/cli"
+          # Tags before v1.5.0 do not contain the CLI.
+          [ -d vaxcer-cli ] || exit 0
+          ./gradlew :vaxcer-cli:distZip :vaxcer-cli:distTar -PreleaseVersion="${tag#v}"
+          mkdir -p "$GITHUB_WORKSPACE/docs/public/cli"
+          cp vaxcer-cli/build/distributions/vaxcer.* "$GITHUB_WORKSPACE/docs/public/cli/"
       - name: Build Documentation
         run: npm run build
       - name: Upload GitHub Pages Artifact

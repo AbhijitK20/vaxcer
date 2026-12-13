@@ -8,7 +8,7 @@ JDK 25로 컨트롤러를 작성하고 `/greet/kim`에 요청을 보냅니다. �
 
 ## 의존성
 
-JDK 25와 Gradle 래퍼가 있는 Kotlin 앱의 `build.gradle.kts`에 아래 설정을 추가하세요.
+새 프로젝트가 필요하면 [CLI로 Gradle 래퍼가 포함된 앱을 생성하세요](./project-cli). 기존 Kotlin 앱에는 JDK 25와 Gradle 래퍼를 준비하고 `build.gradle.kts`에 아래 설정을 추가하세요.
 
 릴리스 버전은 [Maven Central의 배포 목록](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions)에서 확인하세요. `main`의 소스로 예제를 실행하려면 [로컬 체크아웃을 연결하세요](#build-from-source).
 

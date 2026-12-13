@@ -8,17 +8,46 @@ description: Generate a Gradle project with the vaxcer command and send your fir
 
 ## Prepare the CLI
 
-Install JDK 25 and build the CLI from the root of the vaxcer repository.
+Install JDK 25, then run the command for your operating system to install the CLI from the documentation site. If the install script or archive is unavailable, or you want to use the CLI from your working copy, [build it from source](#build-from-source).
 
-```bash
-./gradlew :vaxcer-cli:installDist
+::: code-group
+
+```bash [macOS · Linux]
+curl -fsSL https://vaxcer.github.io/vaxcer/install.sh -o vaxcer-install.sh && sh vaxcer-install.sh
 ```
 
-In Windows PowerShell, run `.\gradlew.bat :vaxcer-cli:installDist`. Add `vaxcer-cli/build/install/vaxcer/bin` to your `PATH`. Use `vaxcer version` to check the CLI version and `vaxcer help` to list commands. To use the CLI on another computer, build the distribution with `:vaxcer-cli:distZip` and extract the archive there.
+```powershell [Windows PowerShell]
+Invoke-RestMethod -Uri https://vaxcer.github.io/vaxcer/install.ps1 -ErrorAction Stop | Invoke-Expression
+```
+
+:::
+
+On macOS and Linux, the script installs the command as `~/.local/bin/vaxcer`. If the script prints a `PATH` message, add `~/.local/bin` to your `PATH`. On Windows, the script installs the CLI in `%LOCALAPPDATA%\vaxcer\cli\bin` and adds that directory to your user `PATH`. Open a new terminal to use it.
+
+Use `vaxcer version` to check the CLI version and `vaxcer help` to list commands. To update to the latest version, run the install command again.
+
+### Build from source
+
+From the root of the vaxcer repository, build the CLI and add the absolute path of its launcher directory to `PATH` for this terminal session.
+
+::: code-group
+
+```bash [macOS · Linux]
+./gradlew :vaxcer-cli:installDist
+export PATH="$PWD/vaxcer-cli/build/install/vaxcer/bin:$PATH"
+```
+
+```powershell [Windows PowerShell]
+.\gradlew.bat :vaxcer-cli:installDist
+$cliBin = (Resolve-Path '.\vaxcer-cli\build\install\vaxcer\bin').Path
+$env:Path = "$cliBin;$env:Path"
+```
+
+:::
 
 ## Send the first request
 
-Run these commands in the directory where you keep your projects.
+Run these commands in the directory where you keep your projects. If a file or directory already has the project name, `vaxcer new` prints the path and stops.
 
 ```bash
 vaxcer new my-service
@@ -34,7 +63,9 @@ In another terminal, run `curl http://localhost:8080/hello` or open that address
 {"message":"Hello, Vaxcer!"}
 ```
 
-Start the project name with a letter. Use ASCII letters, digits, hyphens, and underscores. If a file or directory already exists with that name, the CLI prints the path and stops. The default package is `com.example`. To change it, pass a dot-separated Kotlin package name to `--package`.
+A development build of the CLI generates projects that use a vaxcer release from Maven Central. Check the application's `build.gradle.kts` for its dependency version and run `vaxcer version` for the CLI version. To run the application against your working copy of vaxcer, [include the local checkout in the Gradle build](./getting-started#build-from-source).
+
+Start the project name with a letter. Use ASCII letters, digits, hyphens, and underscores. The CLI rejects reserved names such as `CON` and `nul` on every operating system. The default package is `com.example`. To change it, pass a dot-separated Kotlin package name to `--package`.
 
 ## Select features
 

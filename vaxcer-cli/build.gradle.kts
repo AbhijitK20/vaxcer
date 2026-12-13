@@ -17,6 +17,10 @@ val versions = mapOf(
     "kspVersion" to libs.versions.ksp.get(),
 )
 
+// The install scripts download these archives from fixed URLs on the documentation site.
+tasks.distZip { archiveVersion = "" }
+tasks.distTar { archiveVersion = "" }
+
 tasks.processResources {
     inputs.properties(versions)
     filesMatching("io/vaxcer/cli/versions.properties") { expand(versions) }

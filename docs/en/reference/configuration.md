@@ -93,6 +93,13 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.blocking.warn-threshold` | `200ms` | Log a warning when a coroutine runs on an event loop without suspending for this long |
 | `vaxcer.di.mode` | `auto` | `auto` uses KSP definitions when available. `generated` requires generated definitions. `reflection` uses reflection |
 
+## Local shell and diagnostic commands {#local-shell}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.shell.enabled` | Inherits `vaxcer.devtools.enabled`. Defaults to `false` if both are omitted. | Starts the [embedded shell](../guide/shell) when you launch an app that includes `vaxcer-shell` with `runVaxcer` in an interactive terminal. Set it to `false` to keep the shell off even when diagnostic commands are enabled. |
+| `vaxcer.devtools.enabled` | `false` | Registers the [diagnostic commands](../guide/devtools) from `vaxcer-devtools`. |
+
 ## vaxcer.http.client {#http-client}
 
 | Key | Default | Description |
