@@ -27,8 +27,9 @@ public class VaxelContainer(
             field = value
         }
 
-    /** Snapshot of registered definitions. Reading it never creates a Vaxel. */
-    public val vaxelDefinitions: List<VaxelDefinition> get() = definitions.values.toList()
+    /** Snapshot of the definitions selected for refresh. Reading it never creates a Vaxel. */
+    public val vaxelDefinitions: List<VaxelDefinition>
+        get() = if (state == State.REGISTERING) definitions.values.filterNot(::isShadowedFallback) else definitions.values.toList()
 
     @Volatile
     private var state = State.REGISTERING
@@ -147,7 +148,7 @@ public class VaxelContainer(
     public fun refresh() {
         check(state == State.REGISTERING) { "The container has already been refreshed" }
         state = State.REFRESHING
-        dropShadowedFallbacks()
+        definitions.values.removeAll(::isShadowedFallback)
         try {
             definitions.values.toList().forEach(::instanceOf)
             (instances["eventPublisher"] as? ApplicationEvents)?.bind(created.map { it.instance }, definitionMode == "generated")
@@ -160,16 +161,10 @@ public class VaxelContainer(
         log.debug("Created {} Vaxels", created.size)
     }
 
-    /** Removes fallback definitions when a user-defined Vaxel supplies the same type. */
-    private fun dropShadowedFallbacks() {
-        val fallbacks = definitions.values.filter { it.fallback }
-        for (fallback in fallbacks) {
-            val shadowed = definitions.values.any {
-                !it.fallback && fallback.fallbackType.javaObjectType.isAssignableFrom(it.type.javaObjectType)
-            }
-            if (shadowed) definitions.remove(fallback.name)
+    private fun isShadowedFallback(definition: VaxelDefinition): Boolean =
+        definition.fallback && definitions.values.any {
+            !it.fallback && definition.fallbackType.javaObjectType.isAssignableFrom(it.type.javaObjectType)
         }
-    }
 
     private fun instanceOf(definition: VaxelDefinition): Any {
         instances[definition.name]?.let { return it }

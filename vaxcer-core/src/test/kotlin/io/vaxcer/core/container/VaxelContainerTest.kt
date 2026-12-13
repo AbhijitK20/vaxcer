@@ -232,6 +232,28 @@ class VaxelContainerTest {
         assertEquals("default", c.get<Codec>().name)
     }
 
+    @Test
+    fun `when inspecting definitions before refresh then fallback selection runs without creating Vaxels`() {
+        val fallback = VaxelDefinition("defaultStore", MemoryStore::class, fallbackFor = Store::class, source = "default") {
+            error("The replaced fallback must not be created")
+        }
+        var created = false
+        VaxelContainer().use { container ->
+            container.register(fallback)
+            assertContains(container.vaxelDefinitions, fallback)
+            container.register(VaxelDefinition("store", DiskStore::class) {
+                created = true
+                DiskStore()
+            })
+            val selected = container.vaxelDefinitions
+            assertTrue(fallback !in selected)
+            assertTrue(!created)
+            container.refresh()
+            assertTrue(created)
+            assertEquals(selected, container.vaxelDefinitions)
+        }
+    }
+
     // ---------- Lifecycle ----------
 
     class Events {
