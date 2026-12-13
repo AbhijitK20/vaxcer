@@ -16,10 +16,15 @@ public abstract interface class io/vaxcer/web/HttpExchangeObserver {
 }
 
 public abstract interface class io/vaxcer/web/HttpServerObserver : io/vaxcer/web/HttpExchangeObserver {
-	public abstract fun activeRequests (I)V
+	public fun activeRequests (I)V
 	public abstract fun eventLoopLag (IJ)V
 	public abstract fun getEventLoopLagInterval-UwyO8pc ()J
-	public abstract fun requestRejected ()V
+	public fun requestRejected ()V
+}
+
+public final class io/vaxcer/web/HttpServerObserver$DefaultImpls {
+	public static fun activeRequests (Lio/vaxcer/web/HttpServerObserver;I)V
+	public static fun requestRejected (Lio/vaxcer/web/HttpServerObserver;)V
 }
 
 public final class io/vaxcer/web/WebHandler {
