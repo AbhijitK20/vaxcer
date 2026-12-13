@@ -8,6 +8,8 @@ description: Vaxcer, Ktor, Spring WebFlux의 처리량, 지연 시간, 요청당
 
 측정에는 [커밋 `c20fe04`](https://github.com/vaxcer/vaxcer/tree/c20fe043e3a0e7ed9679f36c731c9ea9eaa33d2e)를 사용했습니다. [12월 12일 결과](https://github.com/vaxcer/vaxcer/blob/47432d9600b6940a53cf59ffad204987d9d805ab/docs/reference/benchmarks.md)는 Apple M4 Pro와 macOS에서 측정했습니다. 장비와 운영체제가 달라 두 표의 차이로 버전별 성능 개선율을 계산할 수 없습니다.
 
+[HTTP 요청당 힙 할당량과 GC](#http-costs)에서 Vaxcer의 경로별 처리 비용을 확인하세요.
+
 ## 측정 환경과 방법
 
 - AMD Ryzen 5 7600(6코어 12스레드), WSL 2의 Ubuntu 24.04.5 LTS, Eclipse Temurin 25.0.5.1+2를 사용했습니다. 서버 JVM의 힙 설정은 `-Xms1g -Xmx1g`이었습니다. 서버와 부하 생성기는 CPU를 공유했습니다.
@@ -141,6 +143,60 @@ Python 3을 설치한 뒤 다음 명령을 실행하세요. 결과는 `benchmark
 ```sh
 ./gradlew :benchmarks:mixed:bench
 ```
+
+## Vaxcer HTTP 요청당 힙 할당량과 GC {#http-costs}
+
+이슈 #71~#76의 변경 사항을 적용한 서버에서 측정했습니다. 아래 수치와 객체 할당 지점은 이 빌드의 결과입니다. 다른 커밋에서 실행하면 결과가 달라질 수 있습니다.
+
+2026년 12월 14일에 Windows 11, AMD Ryzen 5 7600, Eclipse Temurin 25.0.5.1+2에서 리플렉션을 사용하는 Vaxcer 앱을 측정했습니다. 서버는 G1과 512MiB 힙, I/O 스레드 2개를 사용했습니다. Netty 클라이언트는 같은 장비의 별도 JVM에서 스레드 4개로 실행했습니다. 위의 프레임워크 비교와는 별도로 측정했습니다.
+
+`JAVA_HOME`을 HotSpot JDK 25로 설정하고 저장소 루트에서 다음 명령을 실행하세요. PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용하세요.
+
+```sh
+./gradlew :benchmarks:runner:httpCosts
+```
+
+각 경로를 2초간 워밍업하고 4초간 측정합니다. 두 구간을 늘리려면 `-PcostWarmup=5 -PcostDuration=10`을 추가하세요. `build/benchmarks/http-costs-<timestamp>/`에서 `summary.csv`로 결과를, `environment.txt`로 JVM 정보와 측정 시간을 확인하세요. 러너는 단계마다 새 서버 JVM을 시작합니다.
+
+| 단계 | 서버에서 측정하는 항목 | 결과 파일 |
+|---|---|---|
+| `control` | 측정 시작과 종료 시점의 누적 힙 할당량과 CPU 시간 | CSV |
+| `gc` | `control` 항목과 Java Flight Recorder(JFR)로 기록한 GC 횟수와 일시 정지 시간 | CSV, `gc.jfr` |
+| `profile` | `gc` 항목과 객체 할당 시점의 호출 스택 표본 | CSV, `profile.jfr`, 경로별 TSV |
+
+### 요청당 처리 비용
+
+다음 표는 `gc` 단계의 결과입니다. 각 keep-alive 연결은 응답 본문을 모두 받은 뒤 다음 요청을 보냈습니다. 연결은 `/delay`에 128개, 나머지 경로에 32개를 사용했습니다. 측정한 요청은 모두 HTTP 200을 반환했습니다.
+
+| 경로 | 초당 요청 수 | 힙 할당량(B/건) | CPU(µs/건) | p99(ms) | p99.9(ms) | GC 횟수 | 총 일시 정지 시간(ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `GET /plaintext` | 88,830 | 4,410 | 23.26 | 0.72 | 1.09 | 6 | 30.65 |
+| `GET /json` | 91,465 | 4,675 | 21.95 | 0.70 | 1.06 | 6 | 19.32 |
+| `GET /users/42?q=hello` | 79,012 | 5,371 | 24.87 | 0.88 | 1.32 | 5 | 3.87 |
+| `POST /body` | 67,623 | 6,882 | 28.48 | 1.04 | 1.46 | 5 | 3.71 |
+| `GET /flow` | 12,801 | 21,151 | 149.84 | 4.23 | 5.67 | 3 | 2.06 |
+| `GET /delay` | 10,592 | 5,134 | 37.25 | 13.83 | 14.29 | 0 | 0.00 |
+
+`POST /body`는 `{"name":"Ada"}`를 역직렬화하고 Hibernate Validator로 `@NotBlank` 조건을 확인한 뒤 이름 길이를 반환합니다. `GET /flow`는 1KiB 바이트 배열을 8개 만들어 차례로 전송합니다. `GET /delay`는 코루틴을 10ms 동안 중단합니다.
+
+- `ThreadMXBean.getTotalThreadAllocatedBytes()`와 `OperatingSystemMXBean.getProcessCpuTime()`의 증가량을 측정 구간 안에 보내고 응답까지 받은 요청 수로 나눴습니다. 서버의 다른 스레드가 사용한 자원도 포함합니다. CPU 시간은 GC를 포함하고 힙 할당량은 네이티브 버퍼를 제외합니다. 카운터를 읽고 제어 메시지를 주고받는 동안 측정 시점에 약간의 차이가 생길 수 있습니다.
+- 측정 구간 안에 끝난 `jdk.GarbageCollection` 이벤트를 셌습니다. `jdk.GCPhasePause` 이벤트는 측정 구간과 겹치는 시간만 합산했습니다. 동시 GC 한 번에도 여러 차례 일시 정지가 발생할 수 있습니다.
+
+### 대용량 JSON 전송 중 다른 요청의 지연 시간
+
+연결 32개로 `/plaintext`를 호출했을 때 p99는 업로드 전 0.71ms, 업로드 후 0.74ms였습니다. 연결 2개로 4초 동안 `/body`에 POST 요청 2,360건을 추가로 보냈습니다. 이때 조회 p99는 4.19ms, p99.9는 5.28ms였습니다. 각 POST 요청의 JSON 객체에는 ASCII 문자로 채운 1MiB 크기의 이름을 넣었습니다.
+
+`mixed` 행의 지연 시간과 처리량은 조회 요청만 집계합니다. 프로세스 전체의 카운터로는 두 경로의 비용을 분리할 수 없어 요청당 비용 두 칸은 비워 둡니다. 동시 전송 구간에 GC가 140번 발생했고 일시 정지 시간은 총 83.06ms였습니다.
+
+부하 생성기에서 조회 연결과 업로드 연결은 이벤트 루프 4개를 공유했습니다. 이벤트 루프가 POST 본문을 쓰는 동안 이미 도착한 조회 응답을 늦게 읽을 수 있습니다. 조회 지연 시간에는 이 대기도 포함됩니다. 이 실험만으로는 클라이언트의 대기, 서버의 JSON 역직렬화와 GC, 네트워크 전송이 각각 지연에 미친 영향을 구분할 수 없습니다.
+
+### 주요 할당 지점과 측정 도구의 영향
+
+`GET /json`의 요청당 CPU 시간은 카운터만 읽었을 때 21.76µs, GC를 기록했을 때 21.95µs, 객체 할당 표본도 수집했을 때 21.73µs였습니다. 단계마다 다른 JVM에서 한 번씩 측정했으므로 실행 간 편차도 포함됩니다. `control`에도 카운터를 두 번 읽는 비용이 포함됩니다.
+
+JFR의 객체 할당 표본 수집 목표를 초당 500건으로 설정했습니다. TSV 파일은 할당한 객체의 클래스와 호출 스택에서 처음 나타나는 `io.vaxcer` 메서드별로 표본 가중치를 합산합니다. 해당 메서드가 없으면 최상단 프레임을 사용합니다. 가중치는 상대적인 할당 비중을 추정하는 데 사용하세요.
+
+`plaintext.tsv`에서 `RequestDispatchHandler.dispatch` 경로의 `CombinedContext`가 전체 표본 가중치의 5.03%를 차지했습니다. `mixed.tsv`에서 `JsonCodecKt.readBody` 경로의 `char[]`와 `byte[]`가 각각 56.05%, 19.77%를 차지했습니다. `RequestDispatchHandler.dispatch` 경로의 `byte[]`는 17.16%였습니다. 호출 스택은 `profile.jfr`에서 확인할 수 있습니다.
 
 ## 같은 앱을 JVM과 네이티브 이미지로 기동하기
 

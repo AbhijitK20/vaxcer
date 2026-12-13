@@ -17,3 +17,22 @@ tasks.register<JavaExec>("bench") {
     workingDir = rootProject.projectDir
     args = options
 }
+
+// Keep the validation provider and the profiling harness out of the comparison runner.
+val costs = sourceSets.create("costs")
+dependencies {
+    add(costs.implementationConfigurationName, sourceSets.main.get().output)
+    add(costs.implementationConfigurationName, project(":benchmarks:vaxcer-app"))
+    add(costs.implementationConfigurationName, project(":vaxcer"))
+    add(costs.implementationConfigurationName, libs.hibernate.validator)
+}
+
+// Compile the harness during CI without starting a benchmark.
+tasks.named("check") { dependsOn(costs.classesTaskName) }
+
+tasks.register<JavaExec>("httpCosts") {
+    classpath = costs.runtimeClasspath
+    mainClass.set("costs.HttpCostsKt")
+    workingDir = rootProject.projectDir
+    args(providers.gradleProperty("costWarmup").getOrElse("2"), providers.gradleProperty("costDuration").getOrElse("4"))
+}

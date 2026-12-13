@@ -8,6 +8,8 @@ On December 13, 2026, we ran Vaxcer 1.5.0-SNAPSHOT, Ktor 3.6.2, and Spring WebFl
 
 We used [commit `c20fe04`](https://github.com/vaxcer/vaxcer/tree/c20fe043e3a0e7ed9679f36c731c9ea9eaa33d2e). The [December 12 run](https://github.com/vaxcer/vaxcer/blob/47432d9600b6940a53cf59ffad204987d9d805ab/docs/en/reference/benchmarks.md) used an Apple M4 Pro running macOS. The hardware and operating system changed, so these runs cannot isolate the effect of upgrading Vaxcer.
 
+See [HTTP heap allocation and GC](#http-costs) for the Vaxcer workload measurements.
+
 ## Environment and method
 
 - AMD Ryzen 5 7600 (6 cores, 12 threads), Ubuntu 24.04.5 LTS on WSL 2, Eclipse Temurin 25.0.5.1+2. Each server used `-Xms1g -Xmx1g`. The server and load generator shared the CPU.
@@ -141,6 +143,60 @@ With Python 3 installed, run the following command. Results go to `benchmarks/mi
 ```sh
 ./gradlew :benchmarks:mixed:bench
 ```
+
+## Heap allocation and GC per HTTP workload {#http-costs}
+
+We measured a server build that included the changes for issues #71–#76. The figures and allocation sites below describe that build. Running the benchmark on another revision can produce different results.
+
+On December 14, 2026, we measured Vaxcer with reflection on Windows 11, an AMD Ryzen 5 7600 and Eclipse Temurin 25.0.5.1+2. The server ran G1 with a 512 MiB heap and two I/O threads. A separate Netty client JVM used four threads on the same machine. We ran this experiment separately from the framework comparison.
+
+Set `JAVA_HOME` to a HotSpot JDK 25 and run the following command from the repository root. In PowerShell, use `.\gradlew.bat` in place of `./gradlew`.
+
+```sh
+./gradlew :benchmarks:runner:httpCosts
+```
+
+Each path warms up for two seconds and runs for four seconds. Use `-PcostWarmup=5 -PcostDuration=10` to extend both intervals. Under `build/benchmarks/http-costs-<timestamp>/`, open `summary.csv` for the measurements and `environment.txt` for the JVM and timing settings. The runner starts a new server JVM for each of three passes.
+
+| Pass | Server measurements | Output |
+|---|---|---|
+| `control` | Heap allocation and CPU counters at each window boundary | CSV only |
+| `gc` | Same counters plus Java Flight Recorder (JFR) collections and pauses | CSV and `gc.jfr` |
+| `profile` | Same as `gc` plus sampled allocation stacks | CSV, `profile.jfr` and one TSV per workload |
+
+### Cost per request
+
+The table shows the `gc` pass. Each keep-alive connection waited for the full response before sending another request. We used 32 connections, except for `/delay`, which used 128. All measured requests returned HTTP 200.
+
+| Workload | req/s | Heap B/req | CPU µs/req | p99 ms | p99.9 ms | Collections | Total pause ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `GET /plaintext` | 88,830 | 4,410 | 23.26 | 0.72 | 1.09 | 6 | 30.65 |
+| `GET /json` | 91,465 | 4,675 | 21.95 | 0.70 | 1.06 | 6 | 19.32 |
+| `GET /users/42?q=hello` | 79,012 | 5,371 | 24.87 | 0.88 | 1.32 | 5 | 3.87 |
+| `POST /body` | 67,623 | 6,882 | 28.48 | 1.04 | 1.46 | 5 | 3.71 |
+| `GET /flow` | 12,801 | 21,151 | 149.84 | 4.23 | 5.67 | 3 | 2.06 |
+| `GET /delay` | 10,592 | 5,134 | 37.25 | 13.83 | 14.29 | 0 | 0.00 |
+
+`POST /body` decodes `{"name":"Ada"}`, validates `@NotBlank` with Hibernate Validator and returns the name length. `GET /flow` creates and sends eight 1 KiB byte arrays. `GET /delay` suspends for 10 ms.
+
+- We divided the changes in `ThreadMXBean.getTotalThreadAllocatedBytes()` and `OperatingSystemMXBean.getProcessCpuTime()` by the number of requests sent and completed within the window. These process-wide estimates include other server threads. CPU includes GC. Heap allocation excludes native buffers. The two counter reads and control messages can shift the sample boundaries slightly.
+- We counted `jdk.GarbageCollection` events that ended in the window. We summed the portions of `jdk.GCPhasePause` events inside the window. A concurrent collection can have several pauses.
+
+### Latency during large JSON uploads
+
+With 32 connections to `/plaintext`, p99 was 0.71 ms before the uploads and 0.74 ms afterward. Two additional connections sent 2,360 POST requests in four seconds. In that interval, plaintext p99 reached 4.19 ms and p99.9 reached 5.28 ms. Each POST sent a JSON object with a 1 MiB ASCII name to `/body`.
+
+In the `mixed` row, latency and throughput cover only plaintext. The shared process counters cannot separate the two workloads, so the runner leaves both per-request cost fields blank. The mixed window included 140 collections and 83.06 ms of GC pauses.
+
+The plaintext and upload connections shared four event loops in the load generator. Writing a POST body can delay a loop's processing of a plaintext response that has already arrived. The measured plaintext latency includes this wait. The experiment cannot separate the effects of client delays, server-side JSON decoding and GC, and network traffic.
+
+### Allocation sites and profiler overhead
+
+For `GET /json`, CPU time per request was 21.76 µs with counters alone, 21.95 µs with GC recording and 21.73 µs with allocation sampling enabled. Each mode ran once in a different JVM. These differences include run-to-run variation. The control includes the cost of the two counter snapshots.
+
+We set the JFR allocation sampling target to 500 events per second. The TSV files group sample weights by allocated class and the first `io.vaxcer` method on the stack, falling back to the top frame. Weights estimate relative allocation pressure.
+
+In `plaintext.tsv`, `CombinedContext` under `RequestDispatchHandler.dispatch` accounted for 5.03% of the sample weight. In `mixed.tsv`, `char[]` and `byte[]` under `JsonCodecKt.readBody` accounted for 56.05% and 19.77%, respectively. Another 17.16% came from `byte[]` under `RequestDispatchHandler.dispatch`. Use `profile.jfr` to inspect the full recorded stacks.
 
 ## JVM and native startup for the same application
 

@@ -64,9 +64,12 @@ data class LoadResult(
     val latency: Histogram,
     val serverCpuSeconds: Double,
     val errorCauses: Map<String, Int> = emptyMap(),
+    val backgroundRequests: Long = 0,
 ) {
     val rps: Double get() = requests / seconds
 }
+
+data class BackgroundPost(val path: String, val json: ByteArray, val connections: Int)
 
 /** Sends the next request on each of the [connections] connections as soon as its response arrives. */
 class LoadGenerator(private val threads: Int) : AutoCloseable {
@@ -75,18 +78,38 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
     private val all = java.util.concurrent.CopyOnWriteArrayList<Histogram>()
     private val causes = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-    fun run(host: String, port: Int, path: String, connections: Int, seconds: Int, readServerCpuSeconds: () -> Double = { 0.0 }): LoadResult {
+    fun run(
+        host: String,
+        port: Int,
+        path: String,
+        connections: Int,
+        seconds: Int,
+        json: ByteArray? = null,
+        background: BackgroundPost? = null,
+        readServerCpuSeconds: () -> Double = { 0.0 },
+    ): LoadResult {
         all.clear()
         causes.clear()
         val errors = AtomicLong()
         val measurementStart = AtomicLong()
         val durationNanos = TimeUnit.SECONDS.toNanos(seconds.toLong())
-        val template = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, path, Unpooled.EMPTY_BUFFER).apply {
-            headers().set(HttpHeaderNames.HOST, "$host:$port")
+        val backgroundRequests = AtomicLong()
+        fun request(path: String, body: ByteArray?): DefaultFullHttpRequest {
+            val method = if (body == null) HttpMethod.GET else HttpMethod.POST
+            val content = if (body == null) Unpooled.EMPTY_BUFFER else Unpooled.wrappedBuffer(body)
+            return DefaultFullHttpRequest(HttpVersion.HTTP_1_1, method, path, content).apply {
+                headers().set(HttpHeaderNames.HOST, "$host:$port")
+                if (body != null) {
+                    headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json")
+                    headers().setInt(HttpHeaderNames.CONTENT_LENGTH, body.size)
+                }
+            }
         }
+        val primary = request(path, json)
+        val secondary = background?.let { request(it.path, it.json) }
         group.forEach { executor -> executor.submit { histograms.remove() }.syncUninterruptibly() }
 
-        val bootstrap = Bootstrap().group(group).channel(NioSocketChannel::class.java)
+        fun client(template: DefaultFullHttpRequest) = Bootstrap().group(group).channel(NioSocketChannel::class.java)
             .option(ChannelOption.TCP_NODELAY, true)
             .handler(object : ChannelInitializer<SocketChannel>() {
                 override fun initChannel(ch: SocketChannel) {
@@ -109,7 +132,8 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
                                     return
                                 }
                                 if (sentAt - start >= 0) {
-                                    histograms.get().record(receivedAt - sentAt)
+                                    if (template === primary) histograms.get().record(receivedAt - sentAt)
+                                    else backgroundRequests.incrementAndGet()
                                     if (msg.status().code() != 200) errors.incrementAndGet()
                                 }
                             }
@@ -127,9 +151,11 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
             })
 
         // Connect in batches to stay within the default macOS accept backlog of 128.
-        val channels = (1..connections).chunked(100).flatMap { batch ->
+        fun connect(bootstrap: Bootstrap, count: Int) = (1..count).chunked(100).flatMap { batch ->
             batch.map { bootstrap.connect(host, port) }.onEach { it.awaitUninterruptibly() }
         }
+        val channels = connect(client(primary), connections).toMutableList()
+        if (background != null) channels += connect(client(checkNotNull(secondary)), background.connections)
         val failed = channels.count { !it.isSuccess }
         if (failed > 0) {
             causes.merge("Connection failed: ${channels.first { !it.isSuccess }.cause()?.message}", failed, Int::plus)
@@ -149,11 +175,12 @@ class LoadGenerator(private val threads: Int) : AutoCloseable {
                 channel.close().syncUninterruptibly()
             }
         }
-        template.release()
+        primary.release()
+        secondary?.release()
 
         val merged = Histogram()
         all.forEach { merged.merge(it) }
-        return LoadResult(merged.count, errors.get(), seconds.toDouble(), merged, serverCpuSeconds, causes.toMap())
+        return LoadResult(merged.count, errors.get(), seconds.toDouble(), merged, serverCpuSeconds, causes.toMap(), backgroundRequests.get())
     }
 
     override fun close() {
