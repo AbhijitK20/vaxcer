@@ -74,6 +74,28 @@ class ApplicationEventsTest {
         assertEquals(1, target.received)
     }
 
+    data class Subscriber(val name: String) {
+        var received = 0
+
+        @EventListener
+        fun receive(event: Created) { received++ }
+    }
+
+    @Test
+    fun `when names share a listener then each distinct instance receives the event once`() = runTest {
+        val first = Subscriber("news")
+        val second = first.copy()
+        VaxelContainer().use { container ->
+            container.registerInstance("first", first)
+            container.registerInstance("alias", first)
+            container.registerInstance("second", second)
+            container.refresh()
+            container.get<EventPublisher>().publish(Created)
+            assertEquals(1, first.received)
+            assertEquals(1, second.received)
+        }
+    }
+
     @Test
     fun `when a listener fails then the same error reaches the caller and later listeners are skipped`() = runTest {
         val failure = IllegalArgumentException("failed")

@@ -4,6 +4,8 @@ import io.vaxcer.core.Component
 import io.vaxcer.core.EventPublisher
 import io.vaxcer.core.env.Environment
 import org.slf4j.LoggerFactory
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.reflect.KClass
 
 /**
@@ -151,7 +153,7 @@ public class VaxelContainer(
         definitions.values.removeAll(::isShadowedFallback)
         try {
             definitions.values.toList().forEach(::instanceOf)
-            (instances["eventPublisher"] as? ApplicationEvents)?.bind(created.map { it.instance }, definitionMode == "generated")
+            (instances["eventPublisher"] as? ApplicationEvents)?.bind(eventTargets(), definitionMode == "generated")
         } catch (e: Throwable) {
             destroyCreated()
             state = State.CLOSED
@@ -165,6 +167,12 @@ public class VaxelContainer(
         definition.fallback && definitions.values.any {
             !it.fallback && definition.fallbackType.javaObjectType.isAssignableFrom(it.type.javaObjectType)
         }
+
+    /** Keep the first occurrence of each instance in creation order, even when several factories return it. */
+    private fun eventTargets(): List<Any> {
+        val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>(created.size))
+        return created.mapNotNull { it.instance.takeIf(seen::add) }
+    }
 
     private fun instanceOf(definition: VaxelDefinition): Any {
         instances[definition.name]?.let { return it }

@@ -142,6 +142,7 @@ class WelcomeListener(private val mail: MailService) {
 Declare a regular or `suspend` method with one event parameter. A listener receives events of that type and its subtypes. Use star projections such as `Batch<*>` because runtime dispatch cannot distinguish generic arguments. [KSP](./ksp) generates direct listener calls when the methods are accessible.
 
 - Publish after the container finishes initialization and before shutdown. Do not publish inside `@PostConstruct`.
+- If you register the same instance under several names, each listener on that instance runs once per matching event.
 - `publish` runs one listener at a time in the caller's coroutine. `Ordered` takes precedence over `@Order`. Lower order values run first. Ties follow Vaxel creation order. Methods on the same Vaxel run in order of function name, then event class name.
 - If no listener matches, `publish` returns immediately. A listener failure or coroutine cancellation stops dispatch and propagates to the caller.
 
