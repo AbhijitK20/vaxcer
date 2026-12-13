@@ -6,6 +6,7 @@ import io.vaxcer.web.http.HttpHeader
 import io.vaxcer.web.http.HttpRequest
 import org.junit.jupiter.api.Test
 import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -56,6 +57,30 @@ class RateLimitFilterTest {
         Executors.newFixedThreadPool(8).use { pool ->
             val requests = List(50) { Callable { filter.rejectIfLimited(first) == null } }
             assertEquals(2, pool.invokeAll(requests).count { it.get() })
+        }
+    }
+
+    @Test
+    fun `parallel registrations share one key limit and one reset time`() {
+        val clients = List(8) { request("client-$it") }
+        val start = CyclicBarrier(clients.size)
+        Executors.newFixedThreadPool(clients.size).use { pool ->
+            repeat(2) {
+                val calls = clients.map { client ->
+                    Callable {
+                        start.await()
+                        filter.rejectIfLimited(client) == null
+                    }
+                }
+                val admitted = pool.invokeAll(calls).map { it.get() }
+                assertEquals(2, admitted.count { it })
+                clock += 1500.milliseconds
+                clients.forEachIndexed { index, client ->
+                    assertEquals(admitted[index], filter.rejectIfLimited(client) == null)
+                    assertEquals("2", filter.rejectIfLimited(client)?.headers?.get(HttpHeader.RETRY_AFTER))
+                }
+                clock += 1500.milliseconds
+            }
         }
     }
 

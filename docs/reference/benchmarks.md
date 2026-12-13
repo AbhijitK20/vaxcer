@@ -158,3 +158,7 @@ export GRAALVM_HOME="/path/to/graalvm"
 JAVA_HOME="$GRAALVM_HOME" ./gradlew :samples:native-check:installDist :samples:native-check:nativeCompile
 python3 benchmarks/measure-native-startup.py
 ```
+
+## 요청 제한 필터의 락 경합
+
+[요청 제한 필터 벤치마크](https://github.com/vaxcer/vaxcer/blob/main/benchmarks/rate-limit.md)에서는 HTTP 전송을 제외하고 락 경합을 측정했습니다.

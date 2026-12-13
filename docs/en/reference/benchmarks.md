@@ -158,3 +158,7 @@ export GRAALVM_HOME="/path/to/graalvm"
 JAVA_HOME="$GRAALVM_HOME" ./gradlew :samples:native-check:installDist :samples:native-check:nativeCompile
 python3 benchmarks/measure-native-startup.py
 ```
+
+## Rate limit filter contention
+
+The [rate limiter benchmark](https://github.com/vaxcer/vaxcer/blob/main/benchmarks/rate-limit.md) measures lock contention without HTTP traffic.
