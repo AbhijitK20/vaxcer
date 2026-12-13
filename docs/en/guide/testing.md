@@ -125,3 +125,5 @@ startTestApplication<App> { properties("feature.beta" to true) }.use { app ->
     val repo = app.vaxel<UserRepository>()
 }
 ```
+
+To test workers, call `startTestApplication<App> { mode = ApplicationMode.WORKER }`. Use `app.vaxel<T>()` to access services. Leaving the `use` block stops the workers. In worker mode, accessing `app.client` or `app.port` throws `IllegalStateException`.
