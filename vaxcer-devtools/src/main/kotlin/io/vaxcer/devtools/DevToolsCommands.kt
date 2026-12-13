@@ -11,7 +11,10 @@ import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteMatch
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -98,7 +101,10 @@ internal class DevToolsCommands(private val container: VaxelContainer, private v
     private suspend fun result(name: String, check: suspend () -> DiagnosticStatus): String {
         val timeout = environment.property<Duration>("vaxcer.health.timeout") ?: 5.seconds
         val status = try {
-            withTimeoutOrNull(timeout) { check() } ?: return "[FAIL] $name (timed out)"
+            withTimeout(timeout) { check() }
+        } catch (_: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            return "[FAIL] $name (timed out)"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -7,7 +7,9 @@ import io.vaxcer.core.health.Health
 import io.vaxcer.core.health.HealthIndicator
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.routing.Router
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -86,6 +88,22 @@ class DevToolsCommandsTest {
         startup.dependency("b", "c")
         startup.dependency("c", "d")
         assertEquals("a\n  b\n    c\n      d\n  c (already shown)", startup.tree("a"))
+    }
+
+    @Test
+    fun `a health indicator timeout fails only that check`() = runTest {
+        container.use {
+            it.registerInstance("db", object : HealthIndicator {
+                override val name = "database"
+                override suspend fun check(): Health = withTimeout(10) { awaitCancellation() }
+            })
+            it.registerInstance("cache", object : HealthIndicator {
+                override val name = "cache"
+                override suspend fun check(): Health = Health.up()
+            })
+            it.refresh()
+            assertEquals("[FAIL] database (timed out)\n[PASS] cache", commands.health())
+        }
     }
 
     @Test
