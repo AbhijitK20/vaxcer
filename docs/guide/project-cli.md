@@ -47,7 +47,7 @@ $env:Path = "$cliBin;$env:Path"
 
 ## 첫 요청 보내기
 
-프로젝트를 보관할 디렉터리에서 다음 명령을 실행하세요.
+프로젝트를 보관할 디렉터리에서 다음 명령을 실행하세요. `vaxcer new`는 프로젝트와 같은 이름의 파일이나 디렉터리가 이미 있으면 해당 경로를 표시하고 중단합니다.
 
 ```bash
 vaxcer new my-service
@@ -63,7 +63,9 @@ Windows PowerShell에서는 마지막 줄 대신 `.\gradlew.bat run`을 실행�
 {"message":"Hello, Vaxcer!"}
 ```
 
-프로젝트 이름은 영문자로 시작하고 영문자, 숫자, 하이픈, 밑줄로 구성하세요. 이름과 같은 파일이나 디렉터리가 있으면 CLI가 해당 경로를 표시하고 종료합니다. 기본 패키지는 `com.example`입니다. `--package`에는 점으로 구분한 Kotlin 패키지 이름을 지정하세요.
+개발용 CLI는 Maven Central에 배포된 vaxcer를 앱의 의존성으로 지정합니다. 앱의 의존성 버전은 `build.gradle.kts`에서, CLI 버전은 `vaxcer version`으로 확인하세요. 현재 작업 중인 vaxcer 소스로 앱을 실행하려면 [앱의 Gradle 빌드에 로컬 소스를 포함하세요](./getting-started#build-from-source).
+
+프로젝트 이름은 영문자로 시작하고 영문자, 숫자, 하이픈, 밑줄로 구성하세요. `CON`, `nul` 같은 예약 이름은 어느 운영체제에서도 사용할 수 없습니다. 기본 패키지는 `com.example`입니다. `--package`에는 점으로 구분한 Kotlin 패키지 이름을 지정하세요.
 
 ## 기능 선택하기
 

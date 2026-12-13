@@ -47,7 +47,7 @@ $env:Path = "$cliBin;$env:Path"
 
 ## Send the first request
 
-Run these commands in the directory where you keep your projects.
+Run these commands in the directory where you keep your projects. If a file or directory already has the project name, `vaxcer new` prints the path and stops.
 
 ```bash
 vaxcer new my-service
@@ -63,7 +63,9 @@ In another terminal, run `curl http://localhost:8080/hello` or open that address
 {"message":"Hello, Vaxcer!"}
 ```
 
-Start the project name with a letter. Use ASCII letters, digits, hyphens, and underscores. If a file or directory already exists with that name, the CLI prints the path and stops. The default package is `com.example`. To change it, pass a dot-separated Kotlin package name to `--package`.
+A development build of the CLI generates projects that use a vaxcer release from Maven Central. Check the application's `build.gradle.kts` for its dependency version and run `vaxcer version` for the CLI version. To run the application against your working copy of vaxcer, [include the local checkout in the Gradle build](./getting-started#build-from-source).
+
+Start the project name with a letter. Use ASCII letters, digits, hyphens, and underscores. The CLI rejects reserved names such as `CON` and `nul` on every operating system. The default package is `com.example`. To change it, pass a dot-separated Kotlin package name to `--package`.
 
 ## Select features
 
