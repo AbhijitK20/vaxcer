@@ -2,6 +2,19 @@
 # Installs the latest vaxcer CLI. Run the script again to update.
 set -eu
 
+fail() {
+  echo "$1" >&2
+  exit 1
+}
+
+cleanup() {
+  # Restore the old version if the new one is not in place.
+  if [ -d "$tmp/old" ] && [ ! -e "$root/cli" ]; then
+    mv "$tmp/old" "$root/cli" || return
+  fi
+  rm -rf "$tmp"
+}
+
 main() {
   url="https://vaxcer.github.io/vaxcer/cli/vaxcer.tar"
   root="$HOME/.vaxcer"
@@ -9,13 +22,14 @@ main() {
 
   mkdir -p "$root" "$bin"
   tmp=$(mktemp -d "$root/install.XXXXXX")
-  trap 'rm -rf "$tmp"' EXIT
+  trap cleanup EXIT
 
   curl -fsSL "$url" -o "$tmp/vaxcer.tar"
   tar -xf "$tmp/vaxcer.tar" -C "$tmp"
+  [ -x "$tmp/vaxcer/bin/vaxcer" ] || fail "The downloaded archive does not contain the vaxcer CLI."
 
-  # Replace the old version only after the download and extraction succeed.
-  rm -rf "$root/cli"
+  # Keep the old version until the new one is in place.
+  if [ -d "$root/cli" ]; then mv "$root/cli" "$tmp/old"; fi
   mv "$tmp/vaxcer" "$root/cli"
   ln -sf "$root/cli/bin/vaxcer" "$bin/vaxcer"
 
