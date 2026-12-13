@@ -186,7 +186,9 @@ The table shows the `gc` pass. Each keep-alive connection waited for the full re
 
 With 32 connections to `/plaintext`, p99 was 0.71 ms before the uploads and 0.74 ms afterward. Two additional connections sent 2,360 POST requests in four seconds. In that interval, plaintext p99 reached 4.19 ms and p99.9 reached 5.28 ms. Each POST sent a JSON object with a 1 MiB ASCII name to `/body`.
 
-In the `mixed` row, latency and throughput cover only plaintext. The shared process counters cannot separate the two workloads, so the runner leaves both per-request cost fields blank. The mixed window included 140 collections and 83.06 ms of GC pauses. The experiment cannot separate the effects of JSON decoding, GC and network traffic.
+In the `mixed` row, latency and throughput cover only plaintext. The shared process counters cannot separate the two workloads, so the runner leaves both per-request cost fields blank. The mixed window included 140 collections and 83.06 ms of GC pauses.
+
+The plaintext and upload connections shared four event loops in the load generator. Writing a POST body can delay a loop's processing of a plaintext response that has already arrived. The measured plaintext latency includes this wait. The experiment cannot separate the effects of client delays, server-side JSON decoding and GC, and network traffic.
 
 ### Allocation sites and profiler overhead
 
