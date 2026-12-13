@@ -19,12 +19,13 @@ public fun interface ErrorHandler {
  * `{"status":404,"error":"Not Found","message":"...","path":"/users/1"}`
  * Validation failures also include `"errors":[{"field":"name","message":"..."}]`.
  *
- * The cause of a 5xx error is recorded only in the log.
+ * A rejected cache load returns 503 without logging a stack trace. The response omits the cause of a 5xx error.
  */
 public class DefaultErrorHandler(private val codec: JsonCodec) : ErrorHandler {
 
     override suspend fun handle(request: HttpRequest, error: Throwable): HttpResponse {
         val (status, message) = when (error) {
+            is io.vaxcer.cache.CacheLoadRejectedException -> return response(request, HttpStatus.SERVICE_UNAVAILABLE, error, null)
             is ResponseStatusException -> error.status to error.reason
             is InvalidPathException -> HttpStatus.BAD_REQUEST to error.message
             else -> HttpStatus.INTERNAL_SERVER_ERROR to null
@@ -34,7 +35,10 @@ public class DefaultErrorHandler(private val codec: JsonCodec) : ErrorHandler {
         } else {
             log.debug("Request failed ({}): {} {}: {}", status.code, request.method, request.path, error.message)
         }
+        return response(request, status, error, message)
+    }
 
+    private fun response(request: HttpRequest, status: HttpStatus, error: Throwable, message: String?): HttpResponse {
         val body = LinkedHashMap<String, Any>()
         body["status"] = status.code
         body["error"] = status.reason
