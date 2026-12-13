@@ -56,6 +56,35 @@ import kotlin.reflect.KClass
 import kotlin.reflect.full.findAnnotation
 import kotlin.time.Duration
 
+/** Worker mode initializes the same container without binding an HTTP socket. */
+public enum class ApplicationMode { WEB, WORKER }
+
+/**
+ * Prepare the definitions for a standalone command without constructing the Vaxels.
+ * The caller owns the container. Call [VaxelContainer.refresh] before resolving services.
+ */
+public fun prepareVaxcerContext(application: KClass<*>, configure: VaxcerBuilder.() -> Unit = {}): VaxelContainer {
+    val builder = applicationBuilder(application, configure)
+    return builder.prepare(builder.loadEnvironment())
+}
+
+/** Execute a single task in a managed container, without starting workers or a server. */
+public suspend inline fun <reified T : Any> runVaxcerContext(
+    noinline configure: VaxcerBuilder.() -> Unit = {},
+    noinline block: suspend VaxelContainer.() -> Unit,
+) {
+    prepareVaxcerContext(T::class, configure).use { container ->
+        container.refresh()
+        container.block()
+    }
+}
+
+private fun applicationBuilder(application: KClass<*>, configure: VaxcerBuilder.() -> Unit): VaxcerBuilder {
+    val builder = VaxcerBuilder().apply(configure)
+    if (builder.scanPackages.isEmpty()) builder.scanPackages += application.java.packageName
+    return builder
+}
+
 /**
  * Scans the package of [T] for Vaxels, registers [Controller] routes, and starts the server.
  *
@@ -70,11 +99,8 @@ import kotlin.time.Duration
 public inline fun <reified T : Any> runVaxcer(noinline configure: VaxcerBuilder.() -> Unit = {}): VaxcerApplication =
     runVaxcer(T::class, configure)
 
-public fun runVaxcer(application: KClass<*>, configure: VaxcerBuilder.() -> Unit = {}): VaxcerApplication {
-    val builder = VaxcerBuilder().apply(configure)
-    if (builder.scanPackages.isEmpty()) builder.scanPackages += application.java.packageName
-    return builder.launch()
-}
+public fun runVaxcer(application: KClass<*>, configure: VaxcerBuilder.() -> Unit = {}): VaxcerApplication =
+    applicationBuilder(application, configure).launch()
 
 /**
  * Configures a server with lambda routes and no container, for small services and tests.
@@ -87,6 +113,7 @@ public fun runVaxcer(application: KClass<*>, configure: VaxcerBuilder.() -> Unit
  */
 public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
     val builder = VaxcerBuilder().apply(block)
+    require(builder.mode == ApplicationMode.WEB) { "Use runVaxcer for worker mode" }
     val settings = builder.resolveSettings()
     val codec = JacksonJsonCodec(defaultJsonMapper())
     val router = Router().apply { builder.routeBlocks.forEach { routes(it) } }
@@ -107,6 +134,8 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
  */
 @VaxcerDsl
 public class VaxcerBuilder @PublishedApi internal constructor() {
+    public var mode: ApplicationMode = ApplicationMode.WEB
+
     /** `vaxcer.server.host` defaults to 0.0.0.0. */
     public var host: String? = null
     /** `vaxcer.server.port` defaults to 8080. Use 0 for an ephemeral port. */
@@ -238,8 +267,10 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         )
     }
 
-    internal fun resolveSettings(): Settings {
-        val environment = EnvironmentLoader(overrides = overrides, profiles = activeProfiles).load(literalOverrideKeys)
+    internal fun loadEnvironment(): Environment =
+        EnvironmentLoader(overrides = overrides, profiles = activeProfiles).load(literalOverrideKeys)
+
+    internal fun resolveSettings(environment: Environment = loadEnvironment()): Settings {
         return Settings(
             environment = environment,
             server = environment.bind<ServerProperties>("vaxcer.server"),
@@ -250,88 +281,102 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         )
     }
 
+    internal fun prepare(environment: Environment, settings: Settings? = null): VaxelContainer {
+        val threads = settings?.blockingThreads ?: blockingThreads ?: environment.bind<VaxcerProperties>("vaxcer").blocking.threads
+        BlockingDispatcher.configure(threads)
+        val container = VaxelContainer(environment)
+        try {
+            routeAccess?.let { container.registerInstance("builderRouteAccess", it) }
+            registerFrameworkDefaults(container)
+            container.scan(*scanPackages.toTypedArray())
+            registerHttpClients(container)
+            vaxelRegistrations.forEach { container.it() }
+            return container
+        } catch (e: Throwable) {
+            container.close()
+            throw e
+        }
+    }
+
     internal fun launch(): VaxcerApplication {
         val startedAt = System.nanoTime()
-        val settings = resolveSettings()
-        BlockingDispatcher.configure(settings.blockingThreads)
-
-        val container = VaxelContainer(settings.environment)
+        val environment = loadEnvironment()
+        val settings = if (mode == ApplicationMode.WEB) resolveSettings(environment) else null
+        val container = prepare(environment, settings)
         val stopping = AtomicBoolean(false)
-        routeAccess?.let { container.registerInstance("builderRouteAccess", it) }
-        registerFrameworkDefaults(container)
-        container.scan(*scanPackages.toTypedArray())
-        registerHttpClients(container)
-        vaxelRegistrations.forEach { container.it() }
-
-        val server: HttpServer
+        val server: HttpServer?
         val workers: List<ApplicationWorker>
         try {
             container.refresh()
-            val codec = container.get<JsonCodec>()
-            val router = Router()
-            val registrar = ControllerRegistrar(
-                router = router,
-                codec = codec,
-                customResolvers = container.getAll<ArgumentResolver>().sortedByOrder(),
-                interceptors = container.getAll<HandlerInterceptor>().sortedByOrder(),
-                validator = ValidationSupport.bodyValidator(container),
-                // Reflection mode bypasses generated code for comparison and troubleshooting.
-                invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
-                customBodyWriters = container.getAll<MessageBodyWriter>().sortedByOrder(),
-                customBodyReaders = container.getAll<MessageBodyReader>().sortedByOrder(),
-                templateEngine = container.getOrNull<TemplateEngine>(),
-            )
-            ValidationSupport.configure(registrar, container)
-            container.controllers().forEach { registrar.register(it) }
-            container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
-            routeBlocks.forEach { router.routes(it) }
-            val contributors = container.getAll<RouteContributor>()
-            contributors.forEach { router.routes(it::register) }
-            if (settings.health.enabled) {
-                val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health.path, settings.health.timeout, codec, stopping)
-                val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
-                check(taken.isEmpty()) {
-                    "The built-in health endpoint conflicts with application routes: GET ${taken.joinToString()}. " +
-                        "Remove those routes, change vaxcer.health.path, or set vaxcer.health.enabled = false."
-                }
-                router.routes(health::register)
-            }
-            contributors.forEach { it.afterRoutesRegistered() }
-            if (registrar.generatedHandlerCount > 0) {
-                log.info("Registered {} handlers, {} with generated invokers", registrar.handlerCount, registrar.generatedHandlerCount)
-            }
-
-            val webHandler = WebHandler(
-                router = router,
-                errorHandler = registrar.errorHandler(container.get<ErrorHandler>()),
-                filters = (container.getAll<WebFilter>() + filters + settings.frameworkFilters).sortedByOrder(),
-                access = settings.routeAccess(routeAccess ?: container.getOrNull<RouteAccess>()),
-                requestTimeout = settings.requestTimeout,
-                notFound = settings.staticResources(),
-                multipart = settings.multipart,
-            )
-            // The application manages the shutdown order for workers, server, and container.
             workers = container.getAll<ApplicationWorker>().sortedByOrder()
-            val observer = container.getOrNull<HttpExchangeObserver>()
-            server = NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer).start()
+            server = settings?.let { startServer(container, it, stopping) }
         } catch (e: Throwable) {
             container.close()
             throw e
         }
 
-        val app = VaxcerApplication(container, server, settings.shutdownGracePeriod, stopping)
+        val app = VaxcerApplication(container, server, settings?.shutdownGracePeriod ?: Duration.ZERO, stopping)
         app.startWorkers(workers)
         if (installShutdownHook) {
             try {
                 app.installShutdownHook()
-            } catch (e: IllegalStateException) {
+            } catch (e: Throwable) {
                 app.stop()
                 throw e
             }
         }
         val millis = (System.nanoTime() - startedAt) / 1_000_000
-        log.info("Vaxcer application started in {} ms (port {})", millis, server.port)
+        if (server == null) log.info("Vaxcer workers started in {} ms", millis)
+        else log.info("Vaxcer application started in {} ms (port {})", millis, server.port)
         return app
+    }
+
+    private fun startServer(container: VaxelContainer, settings: Settings, stopping: AtomicBoolean): HttpServer {
+        val codec = container.get<JsonCodec>()
+        val router = Router()
+        val registrar = ControllerRegistrar(
+            router = router,
+            codec = codec,
+            customResolvers = container.getAll<ArgumentResolver>().sortedByOrder(),
+            interceptors = container.getAll<HandlerInterceptor>().sortedByOrder(),
+            validator = ValidationSupport.bodyValidator(container),
+            // Reflection mode bypasses generated code for comparison and troubleshooting.
+            invokers = if (settings.environment["vaxcer.di.mode"].equals("reflection", ignoreCase = true)) GeneratedInvokers.EMPTY else GeneratedInvokers.load(),
+            customBodyWriters = container.getAll<MessageBodyWriter>().sortedByOrder(),
+            customBodyReaders = container.getAll<MessageBodyReader>().sortedByOrder(),
+            templateEngine = container.getOrNull<TemplateEngine>(),
+        )
+        ValidationSupport.configure(registrar, container)
+        container.controllers().forEach { registrar.register(it) }
+        container.vaxelsAnnotatedWith(ControllerAdvice::class).forEach { registrar.registerAdvice(it) }
+        routeBlocks.forEach { router.routes(it) }
+        val contributors = container.getAll<RouteContributor>()
+        contributors.forEach { router.routes(it::register) }
+        if (settings.health.enabled) {
+            val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health.path, settings.health.timeout, codec, stopping)
+            val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
+            check(taken.isEmpty()) {
+                "The built-in health endpoint conflicts with application routes: GET ${taken.joinToString()}. " +
+                    "Remove those routes, change vaxcer.health.path, or set vaxcer.health.enabled = false."
+            }
+            router.routes(health::register)
+        }
+        contributors.forEach { it.afterRoutesRegistered() }
+        if (registrar.generatedHandlerCount > 0) {
+            log.info("Registered {} handlers, {} with generated invokers", registrar.handlerCount, registrar.generatedHandlerCount)
+        }
+
+        val webHandler = WebHandler(
+            router = router,
+            errorHandler = registrar.errorHandler(container.get<ErrorHandler>()),
+            filters = (container.getAll<WebFilter>() + filters + settings.frameworkFilters).sortedByOrder(),
+            access = settings.routeAccess(routeAccess ?: container.getOrNull<RouteAccess>()),
+            requestTimeout = settings.requestTimeout,
+            notFound = settings.staticResources(),
+            multipart = settings.multipart,
+        )
+        val observer = container.getOrNull<HttpExchangeObserver>()
+        return NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer).start()
     }
 
     /** Fallback Vaxels used unless the application registers a matching type. */

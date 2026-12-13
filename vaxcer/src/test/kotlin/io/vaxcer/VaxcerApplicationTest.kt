@@ -58,6 +58,17 @@ class VaxcerApplicationTest {
     }
 
     @Test
+    fun `worker mode shuts down workers without accessing an HTTP server`() {
+        val workerApp = VaxcerApplication(container, null, Duration.ZERO, AtomicBoolean(false))
+        workerApp.startWorkers(listOf(worker("consumer")))
+        assertEquals(null, workerApp.serverOrNull)
+        assertFailsWith<IllegalStateException> { workerApp.server }
+        workerApp.stop()
+        workerApp.stop()
+        assertEquals(listOf("start consumer", "quiesce consumer", "stop consumer", "close container"), events)
+    }
+
+    @Test
     fun `when a worker fails to start then shutdown includes that worker and skips later workers`() {
         val failure = IllegalStateException("failed to start")
         val thrown = assertFailsWith<IllegalStateException> {

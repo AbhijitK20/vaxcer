@@ -169,7 +169,15 @@ public class VaxelContainer(
                 if (cause is VaxelCreationException) throw cause
                 throw VaxelCreationException("Failed to create Vaxel $definition: ${cause.message}", cause)
             }
-            val destroy = Lifecycle.invokePostConstructAndCollectDestroy(definition, instance)
+            val destroy = try {
+                Lifecycle.invokePostConstructAndCollectDestroy(definition, instance)
+            } catch (failure: Throwable) {
+                // Initialization failed before the normal shutdown callbacks could be recorded.
+                if (instance is AutoCloseable) {
+                    runCatching { instance.close() }.onFailure { failure.addSuppressed(it) }
+                }
+                throw failure
+            }
             instances[definition.name] = instance
             created += CreatedVaxel(definition, instance, destroy)
             return instance

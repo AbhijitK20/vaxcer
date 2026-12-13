@@ -261,6 +261,25 @@ class VaxelContainerTest {
         assertEquals(listOf("first:init", "second:init", "second:close", "first:destroy"), events.log)
     }
 
+    class FailedInitialization : AutoCloseable {
+        var closes = 0
+
+        @PostConstruct
+        fun initialize(): Unit = error("Cannot initialize")
+
+        override fun close() { closes++ }
+    }
+
+    @Test
+    fun `a resource whose initializer fails is closed exactly once`() {
+        val resource = FailedInitialization()
+        VaxelContainer().use { container ->
+            container.registerInstance("resource", resource)
+            assertFailsWith<VaxelCreationException> { container.refresh() }
+        }
+        assertEquals(1, resource.closes)
+    }
+
     class FailingFlush(private val events: Events) : AutoCloseable {
         @PreDestroy
         fun flush() {
