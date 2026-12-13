@@ -19,11 +19,19 @@ Diagnostics are off by default. Add the following setting to `application-dev.to
 enabled = true
 ```
 
-Run the installed application in a terminal with the `dev` profile. Replace `demo` with the Gradle project name. On Windows, run `bin\\demo.bat`.
+Replace `demo` with your Gradle project name. On macOS and Linux, install the application and run it with the `dev` profile.
 
 ```bash
 ./gradlew installDist
 VAXCER_PROFILES_ACTIVE=dev build/install/demo/bin/demo
+```
+
+On Windows, run these commands in PowerShell.
+
+```powershell
+.\gradlew.bat installDist
+$env:VAXCER_PROFILES_ACTIVE = "dev"
+.\build\install\demo\bin\demo.bat
 ```
 
 When you use `runVaxcer` in an interactive console, the [local shell](./shell) shares the application container. Set `vaxcer.shell.enabled = false` to prevent the embedded shell from starting.

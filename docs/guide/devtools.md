@@ -19,11 +19,19 @@ dependencies {
 enabled = true
 ```
 
-`dev` 프로필로 앱을 빌드한 터미널에서 실행하세요. 예제의 `demo`를 Gradle 프로젝트 이름으로 바꾸세요. Windows에서는 `bin\\demo.bat`를 실행하세요.
+`demo`를 Gradle 프로젝트 이름으로 바꾸세요. macOS와 Linux에서는 다음 명령으로 앱을 설치하고 `dev` 프로필로 실행하세요.
 
 ```bash
 ./gradlew installDist
 VAXCER_PROFILES_ACTIVE=dev build/install/demo/bin/demo
+```
+
+Windows PowerShell에서는 다음 명령을 실행하세요.
+
+```powershell
+.\gradlew.bat installDist
+$env:VAXCER_PROFILES_ACTIVE = "dev"
+.\build\install\demo\bin\demo.bat
 ```
 
 대화형 콘솔에서 `runVaxcer`를 사용하면 [로컬 셸](./shell)이 앱의 컨테이너를 공유합니다. `vaxcer.shell.enabled = false`를 명시하면 내장 셸을 시작하지 않습니다.

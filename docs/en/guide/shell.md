@@ -95,6 +95,8 @@ Run the launcher with `shell` or no arguments. Press Tab for completion and use 
 
 Use an interactive terminal for completion and Ctrl+C handling. A basic console such as `TERM=dumb` can pass these keystrokes to the operating system instead.
 
+JDK 25 can print a native access warning when JLine opens the terminal. To allow native access in a classpath application, add `--enable-native-access=ALL-UNNAMED` to the JVM options. This option applies to every library on the classpath.
+
 ## Share a running application's services
 
 For an application started by `runVaxcer`, enable the shell in a local profile such as `application-dev.toml`.
