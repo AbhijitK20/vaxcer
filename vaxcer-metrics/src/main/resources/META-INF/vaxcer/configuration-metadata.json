@@ -2,6 +2,7 @@
   "version": 1,
   "properties": [
     {"name": "vaxcer.metrics.enabled", "type": "kotlin.Boolean", "required": false, "nullable": false, "hasDefault": true},
+    {"name": "vaxcer.metrics.event-loop-lag-interval", "type": "kotlin.time.Duration", "required": false, "nullable": false, "hasDefault": true},
     {"name": "vaxcer.metrics.jvm", "type": "kotlin.Boolean", "required": false, "nullable": false, "hasDefault": true},
     {"name": "vaxcer.metrics.path", "type": "kotlin.String", "required": false, "nullable": false, "hasDefault": true}
   ]

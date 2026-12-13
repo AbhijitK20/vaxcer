@@ -15,6 +15,11 @@ public abstract interface class io/vaxcer/web/HttpExchangeObserver {
 	public abstract fun finished (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Integer;ZJ)V
 }
 
+public abstract interface class io/vaxcer/web/HttpServerObserver : io/vaxcer/web/HttpExchangeObserver {
+	public abstract fun eventLoopLag (IJ)V
+	public abstract fun getEventLoopLagInterval-UwyO8pc ()J
+}
+
 public final class io/vaxcer/web/WebHandler {
 	public fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;)V
 	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

@@ -172,6 +172,7 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 | `vaxcer.metrics.enabled` | `false` | HTTP·메시지 계측과 Prometheus 수집 경로 등록 |
 | `vaxcer.metrics.path` | `/metrics` | 수집기가 읽는 고정 GET 경로 |
 | `vaxcer.metrics.jvm` | `true` | JVM 메모리·가비지 컬렉션·스레드 계측 |
+| `vaxcer.metrics.event-loop-lag-interval` | `1s` | 메트릭을 켰을 때 각 I/O 이벤트 루프의 지연을 측정하는 주기. `0s`이면 측정하지 않음 |
 
 ## vaxcer.tracing (vaxcer-tracing) {#tracing-vaxcer-tracing}
 

@@ -9,7 +9,7 @@ import io.vaxcer.messaging.MessageObserver
 import io.vaxcer.messaging.SubscriptionLagObserver
 import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.runtime.BlockingWorkerObserver
-import io.vaxcer.web.HttpExchangeObserver
+import io.vaxcer.web.HttpServerObserver
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
@@ -18,16 +18,25 @@ import io.vaxcer.web.routing.RoutesBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import kotlin.time.Duration
 
 internal class VaxcerMetrics(
     private val registry: PrometheusRegistry,
     private val path: String,
-) : HttpExchangeObserver, BlockingWorkerObserver, MessageObserver, SubscriptionLagObserver, RouteContributor, AutoCloseable {
+    override val eventLoopLagInterval: Duration,
+) : HttpServerObserver, BlockingWorkerObserver, MessageObserver, SubscriptionLagObserver, RouteContributor, AutoCloseable {
     init {
         require(path.startsWith("/") && path.none { it in "{}?#" }) { "vaxcer.metrics.path must be a fixed path starting with /" }
+        require(eventLoopLagInterval.isFinite() && !eventLoopLagInterval.isNegative()) {
+            "vaxcer.metrics.event-loop-lag-interval must be finite and nonnegative"
+        }
     }
 
     private val formats = ExpositionFormats.init()
+    private val loopLag = Histogram.builder()
+        .name("vaxcer_event_loop_lag_seconds").help("Delay beyond each I/O loop's scheduled sample time.")
+        .classicUpperBounds(0.0001, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 5.0)
+        .labelNames("loop").register(registry)
     private val runningWorkers = Gauge.builder()
         .name("vaxcer_blocking_running").help("Blocking tasks currently running.").register(registry)
     private val pendingWorkers = Gauge.builder()
@@ -51,6 +60,10 @@ internal class VaxcerMetrics(
     private val lag = Gauge.builder()
         .name("vaxcer_message_offset_lag").help("Distance from the durable next offset to the partition end.")
         .labelNames("group", "destination", "partition").register(registry)
+
+    override fun eventLoopLag(loopIndex: Int, elapsedNanos: Long) {
+        loopLag.labelValues(loopIndex.toString()).observe(elapsedNanos / 1e9)
+    }
 
     override fun running(delta: Int) = runningWorkers.inc(delta.toDouble())
     override fun pending(delta: Int) = pendingWorkers.inc(delta.toDouble())

@@ -32,6 +32,7 @@ import io.netty.util.concurrent.GlobalEventExecutor
 import io.vaxcer.runtime.BlockedThreadEvent
 import io.vaxcer.runtime.BlockingMonitor
 import io.vaxcer.web.HttpExchangeObserver
+import io.vaxcer.web.HttpServerObserver
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.server.HttpServer
 import io.vaxcer.web.server.ServerConfig
@@ -55,7 +56,10 @@ internal class NettyHttpServer(
     private val hookGracePeriod: Duration = 10.seconds,
 ) : HttpServer {
 
-    private val runtime = ServerRuntime(config.blockedThreadThreshold?.let { BlockingMonitor(it, onBlocked) })
+    private val runtime = ServerRuntime(
+        config.blockedThreadThreshold?.let { BlockingMonitor(it, onBlocked) },
+        observer as? HttpServerObserver,
+    )
     private val hasStreamingRoutes = webHandler.router.routes.any { it.handler.streamingBody }
     /** Built at construction so that a bad certificate or key fails before the server binds. */
     private val sslContext: SslContext? = config.ssl?.let { SslContexts.create(it, config.http2) }
@@ -90,6 +94,7 @@ internal class NettyHttpServer(
         workerGroup = worker
 
         try {
+            runtime.startLagSamplers(worker)
             serverChannel = ServerBootstrap()
                 .group(boss, worker)
                 .channel(selected.serverChannel)
@@ -103,6 +108,7 @@ internal class NettyHttpServer(
                 .sync()
                 .channel()
         } catch (e: Throwable) {
+            runtime.stopLagSamplers()
             runtime.monitor?.close()
             boss.shutdownGracefully(0, 0, TimeUnit.SECONDS)
             worker.shutdownGracefully(0, 0, TimeUnit.SECONDS)
@@ -248,6 +254,7 @@ internal class NettyHttpServer(
 
         // Cancel remaining coroutines and shut down the event loops.
         runtime.scope.cancel()
+        runtime.stopLagSamplers()
         runtime.monitor?.close()
         workerGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()
         bossGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()
