@@ -48,11 +48,30 @@ class ParameterBindingTest {
     private fun unsupported(@RequestParam(strict = true) flag: Boolean) {}
 
     @Suppress("UNUSED_PARAMETER")
-    private fun pages(request: PageRequest, @Pagination(defaultSize = 5, maxSize = 12) custom: PageRequest) {}
+    private fun pages(
+        request: PageRequest,
+        @Pagination(defaultSize = 5, maxSize = 12) custom: PageRequest,
+        optional: PageRequest = PageRequest(size = 50),
+    ) {}
 
     private fun binder(function: KFunction<*>, name: String): ArgumentBinder {
         val parameter = function.valueParameters.single { it.name == name }
         return requireNotNull(resolver.binderFor(MethodParameter(parameter, function.name)))
+    }
+
+    @Test
+    fun `page requests select the Kotlin default only when both query parameters are absent`() = runTest {
+        val request = mockk<HttpRequest>()
+        val optional = binder(::pages, "optional")
+        every { request.queryParameter(any()) } returns null
+        assertSame(ArgumentBinder.Missing, optional.bind(request))
+        every { request.queryParameter("page") } returns "2"
+        assertEquals(PageRequest(2, 20), optional.bind(request))
+        every { request.queryParameter("page") } returns null
+        every { request.queryParameter("size") } returns "8"
+        assertEquals(PageRequest(0, 8), optional.bind(request))
+        every { request.queryParameter("size") } returns ""
+        assertFailsWith<BindingException> { optional.bind(request) }
     }
 
     @Test

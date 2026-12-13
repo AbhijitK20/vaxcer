@@ -81,6 +81,8 @@ class OrderController(private val orders: OrderService) {
 
 `PageRequest`로 `page`와 `size`를 함께 받습니다. 기본값은 첫 페이지인 `page=0`과 `size=20`입니다. 한 번에 최대 100건을 요청할 수 있습니다. 핸들러마다 크기를 조정하려면 `@Pagination`을 붙이세요.
 
+두 쿼리 파라미터를 모두 생략하면 핸들러에 선언한 Kotlin 기본값을 사용합니다. 예를 들어 `request: PageRequest = PageRequest(size = 50)`으로 선언하면 쿼리 파라미터가 없을 때 50건을 요청합니다. `page`만 보내면 `@Pagination`의 `defaultSize`를 사용합니다.
+
 다음 예제는 [테이블 매핑](../reference/data-access#pagination)의 `books`를 사용합니다. `GET /books?page=1` 요청을 보내면 처음 10건을 건너뛰고 최대 10건을 돌려줍니다.
 
 ```kotlin

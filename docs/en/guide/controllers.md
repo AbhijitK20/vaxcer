@@ -81,6 +81,8 @@ Startup fails if the default rules cannot bind an unannotated complex type. To [
 
 Use `PageRequest` to bind `page` and `size` together. The defaults are `page=0` for the first page and `size=20`. The maximum size is 100. To set different sizes for a handler, add `@Pagination`.
 
+If the request omits both query parameters, the handler uses its Kotlin default when declared. For example, `request: PageRequest = PageRequest(size = 50)` requests 50 items when both parameters are absent. A request with only `page` uses `defaultSize` from `@Pagination`.
+
 This example uses the [mapped table](../reference/data-access#pagination) named `books`. A request for `GET /books?page=1` skips the first ten books and returns up to ten more.
 
 ```kotlin

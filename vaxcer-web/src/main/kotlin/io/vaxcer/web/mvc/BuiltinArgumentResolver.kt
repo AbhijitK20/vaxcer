@@ -94,10 +94,13 @@ internal class BuiltinArgumentResolver(
             "$parameter: @Pagination requires 1 <= defaultSize <= maxSize < ${Int.MAX_VALUE}"
         }
         return ArgumentBinder { request ->
-            val page = request.queryParameter("page")?.let {
+            val rawPage = request.queryParameter("page")
+            val rawSize = request.queryParameter("size")
+            if (rawPage == null && rawSize == null && parameter.hasDefault) return@ArgumentBinder ArgumentBinder.Missing
+            val page = rawPage?.let {
                 it.toLongOrNull() ?: throw BindingException("Query parameter 'page' must be an integer")
             } ?: 0L
-            val size = request.queryParameter("size")?.let {
+            val size = rawSize?.let {
                 it.toIntOrNull() ?: throw BindingException("Query parameter 'size' must be an integer")
             } ?: limits.defaultSize
             if (size !in 1..limits.maxSize) throw BindingException("Query parameter 'size' must be between 1 and ${limits.maxSize}")
