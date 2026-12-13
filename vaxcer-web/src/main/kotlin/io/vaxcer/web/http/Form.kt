@@ -4,7 +4,6 @@ import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.runtime.currentRequestContextOrNull
 import io.vaxcer.web.error.ResponseStatusException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
