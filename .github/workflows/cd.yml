@@ -45,6 +45,23 @@ jobs:
           cache-dependency-path: docs/package-lock.json
       - name: Install Documentation Dependencies
         run: npm ci
+      - name: Set Up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      # Build the latest stable tag. A manual docs deployment must not publish unreleased CLI code.
+      - name: Add CLI Archives to Documentation
+        working-directory: .
+        run: |
+          tag=$(git tag --list 'v*' --sort=-v:refname | sed '/-/d' | head -n 1)
+          git worktree add "$RUNNER_TEMP/cli" "$tag"
+          cd "$RUNNER_TEMP/cli"
+          # Tags before v1.5.0 do not contain the CLI.
+          [ -d vaxcer-cli ] || exit 0
+          ./gradlew :vaxcer-cli:distZip :vaxcer-cli:distTar -PreleaseVersion="${tag#v}"
+          mkdir -p "$GITHUB_WORKSPACE/docs/public/cli"
+          cp vaxcer-cli/build/distributions/vaxcer.* "$GITHUB_WORKSPACE/docs/public/cli/"
       - name: Build Documentation
         run: npm run build
       - name: Upload GitHub Pages Artifact
