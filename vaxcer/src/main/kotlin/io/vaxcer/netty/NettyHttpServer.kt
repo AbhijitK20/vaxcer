@@ -58,6 +58,7 @@ internal class NettyHttpServer(
 
     private val runtime = ServerRuntime(
         config.blockedThreadThreshold?.let { BlockingMonitor(it, onBlocked) },
+        config.maxConcurrentRequests,
         observer as? HttpServerObserver,
     )
     private val hasStreamingRoutes = webHandler.router.routes.any { it.handler.streamingBody }

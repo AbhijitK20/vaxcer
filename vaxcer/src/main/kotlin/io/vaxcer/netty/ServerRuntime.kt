@@ -8,7 +8,6 @@ import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.HttpServerObserver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.slf4j.MDCContext
@@ -23,6 +22,7 @@ import kotlin.coroutines.CoroutineContext
 /** Coroutine execution context shared by a server's requests. */
 internal class ServerRuntime(
     val monitor: BlockingMonitor?,
+    private val maxConcurrentRequests: Int? = null,
     private val observer: HttpServerObserver? = null,
 ) {
     val scope = CoroutineScope(SupervisorJob())
@@ -69,9 +69,34 @@ internal class ServerRuntime(
         lagSamplers.clear()
     }
 
-    fun track(job: Job) {
-        activeRequests.incrementAndGet()
-        job.invokeOnCompletion { activeRequests.decrementAndGet() }
+    /** A pipelined request cannot send its 503 until the previous response has finished. */
+    fun rejectIfFull(): Boolean {
+        if (maxConcurrentRequests == null || activeRequests.get() < maxConcurrentRequests) return false
+        observe { requestRejected() }
+        return true
+    }
+
+    /** Reserve before the handler starts. The final write can outlive the handler coroutine. */
+    fun tryAcquire(): Boolean {
+        if (maxConcurrentRequests == null) {
+            activeRequests.incrementAndGet()
+        } else {
+            while (true) {
+                val count = activeRequests.get()
+                if (count >= maxConcurrentRequests) {
+                    observe { requestRejected() }
+                    return false
+                }
+                if (activeRequests.compareAndSet(count, count + 1)) break
+            }
+        }
+        observe { activeRequests(1) }
+        return true
+    }
+
+    fun release() {
+        activeRequests.decrementAndGet()
+        observe { activeRequests(-1) }
     }
 
     inline fun observe(action: HttpServerObserver.() -> Unit) {

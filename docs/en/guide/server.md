@@ -42,6 +42,21 @@ dependencies {
 
 The `vaxcer` module contains the Netty server. Create a server with `runVaxcer` or `vaxcer { }`. `io.vaxcer.netty.NettyHttpServer` is internal. An app that instantiated it directly should replace its `vaxcer-transport-netty` dependency with `vaxcer` and use the `vaxcer { }` builder.
 
+## Limit concurrent requests across the server {#concurrency}
+
+If requests accumulate when a database or external API slows down, set a server-wide limit in `application.toml`.
+
+```toml
+[vaxcer.server]
+max-concurrent-requests = 1000
+```
+
+All HTTP/1.1 and HTTP/2 connections share this limit. The server checks it before running filters. If 1,000 requests are active, the server immediately rejects the next request. On an HTTP/1.1 pipeline, the server sends the 503 after earlier responses to preserve their order.
+
+The final write or a disconnect frees a slot. An open SSE stream holds a slot. Health checks and metrics scrapes count toward the same limit.
+
+Omit this key for unlimited concurrency or set it to a positive integer. To limit requests per client, use [rate limiting](./rate-limiting).
+
 ## Timeouts
 
 On HTTP/1.1, the server limits idle time and the time it takes to read a request. On HTTP/2, the idle timeout applies to connections with no open streams.

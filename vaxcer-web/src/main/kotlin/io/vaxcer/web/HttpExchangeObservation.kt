@@ -15,6 +15,9 @@ public interface HttpServerObserver : HttpExchangeObserver {
     /** Time between samples on each I/O thread. Zero disables sampling. */
     public val eventLoopLagInterval: Duration
     public fun eventLoopLag(loopIndex: Int, elapsedNanos: Long)
+    /** +1 at admission, -1 after the final write or disconnect. */
+    public fun activeRequests(delta: Int) {}
+    public fun requestRejected() {}
 }
 
 /** Observation data shared by the transport and router for a single request. */

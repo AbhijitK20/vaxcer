@@ -1,0 +1,125 @@
+package io.vaxcer.netty
+
+import io.mockk.coEvery
+import io.mockk.mockk
+import io.mockk.verify
+import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelOutboundHandlerAdapter
+import io.netty.channel.ChannelPromise
+import io.netty.channel.embedded.EmbeddedChannel
+import io.netty.handler.codec.http.DefaultFullHttpRequest
+import io.netty.handler.codec.http.FullHttpResponse
+import io.netty.handler.codec.http.HttpMethod
+import io.netty.handler.codec.http.HttpVersion
+import io.netty.handler.codec.http.LastHttpContent
+import io.vaxcer.web.HttpServerObserver
+import io.vaxcer.web.WebHandler
+import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.server.ServerConfig
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class RequestAdmissionTest {
+    private val observer = mockk<HttpServerObserver>(relaxed = true)
+    private val runtime = ServerRuntime(null, 1, observer)
+    private val web = mockk<WebHandler>()
+    private val config = ServerConfig(maxConcurrentRequests = 1)
+    private fun handler(settings: ServerConfig = config) = RequestDispatchHandler(web, runtime, observer, settings)
+    private val first = EmbeddedChannel(handler())
+    private val second = EmbeddedChannel(handler())
+
+    private fun EmbeddedChannel.request() {
+        writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/"))
+    }
+
+    private fun EmbeddedChannel.status(): Int {
+        val response = readOutbound<FullHttpResponse>()
+        return try {
+            response.status().code()
+        } finally {
+            response.release()
+        }
+    }
+
+    @AfterEach
+    fun tearDown() {
+        runtime.scope.cancel()
+        first.finishAndReleaseAll()
+        second.finishAndReleaseAll()
+    }
+
+    @Test
+    fun `when the final stream write is pending then another channel cannot run its handler`() {
+        lateinit var lastWrite: ChannelPromise
+        first.pipeline().addFirst(object : ChannelOutboundHandlerAdapter() {
+            override fun write(ctx: ChannelHandlerContext, msg: Any, promise: ChannelPromise) {
+                if (msg is LastHttpContent) {
+                    msg.release()
+                    lastWrite = promise
+                } else ctx.write(msg, promise)
+            }
+        })
+        var calls = 0
+        coEvery { web.handle(any()) } coAnswers {
+            assertEquals(1, runtime.active)
+            if (++calls == 1) HttpResponse.stream(flowOf(byteArrayOf(1))) else HttpResponse.ok("done")
+        }
+        first.request()
+        second.request()
+        assertEquals(503, second.status())
+        assertEquals(1, calls)
+        assertEquals(1, runtime.active)
+        verify(exactly = 1) { observer.requestRejected() }
+
+        lastWrite.setSuccess()
+        assertEquals(0, runtime.active)
+        second.request()
+        assertEquals(200, second.status())
+        assertEquals(0, runtime.active)
+        verify(exactly = 2) { observer.activeRequests(1) }
+        verify(exactly = 2) { observer.activeRequests(-1) }
+    }
+
+    @Test
+    fun `when a pipelined request arrives at capacity then its body is released and the 503 stays in order`() {
+        val result = CompletableDeferred<HttpResponse>()
+        coEvery { web.handle(any()) } coAnswers { result.await() }
+        first.request()
+        val excess = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, "/")
+        excess.content().writeByte(1)
+        first.writeInbound(excess)
+        assertEquals(0, excess.refCnt())
+        verify(exactly = 1) { observer.requestRejected() }
+        assertTrue(first.outboundMessages().isEmpty())
+        result.complete(HttpResponse.ok("done"))
+        first.runPendingTasks()
+        assertEquals(200, first.status())
+        assertEquals(503, first.status())
+        assertEquals(0, runtime.active)
+    }
+
+    @Test
+    fun `when a client disconnects during suspension then cancellation releases the slot once`() {
+        var cancelled = false
+        coEvery { web.handle(any()) } coAnswers {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        }
+        first.request()
+        assertEquals(1, runtime.active)
+        first.close()
+        first.runPendingTasks()
+        assertTrue(cancelled)
+        assertEquals(0, runtime.active)
+        verify(exactly = 1) { observer.activeRequests(-1) }
+    }
+}

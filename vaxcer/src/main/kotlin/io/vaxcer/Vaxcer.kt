@@ -282,6 +282,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             idleTimeout = server.idleTimeout,
             requestReadTimeout = server.requestReadTimeout,
             bodyReadTimeout = server.bodyReadTimeout,
+            maxConcurrentRequests = server.maxConcurrentRequests,
             ssl = server.ssl.toConfig(),
             http2 = server.http2.enabled,
             http2MaxConcurrentStreams = server.http2.maxConcurrentStreams,

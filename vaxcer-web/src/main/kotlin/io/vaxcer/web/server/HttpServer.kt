@@ -32,6 +32,7 @@ public enum class Transport {
     IO_URING,
 }
 
+@OptIn(ExperimentalVersionOverloading::class)
 public class ServerConfig(
     public val host: String = "0.0.0.0",
     public val port: Int = 8080,
@@ -80,6 +81,8 @@ public class ServerConfig(
     public val webSocketMaxMessageSize: Int = 1024 * 1024,
     /** Accepts the permessage-deflate extension (RFC 7692) when the client offers it. */
     public val webSocketCompression: Boolean = false,
+    /** Maximum active HTTP exchanges across all connections. Null disables admission control. */
+    @IntroducedAt("1.5.0") public val maxConcurrentRequests: Int? = null,
 ) {
     init {
         require(port in 0..65535) { "Invalid port: $port" }
@@ -88,6 +91,7 @@ public class ServerConfig(
         require(!idleTimeout.isNegative()) { "idleTimeout must be nonnegative: $idleTimeout" }
         require(!requestReadTimeout.isNegative()) { "requestReadTimeout must be nonnegative: $requestReadTimeout" }
         require(!bodyReadTimeout.isNegative()) { "bodyReadTimeout must be nonnegative: $bodyReadTimeout" }
+        require(maxConcurrentRequests == null || maxConcurrentRequests > 0) { "maxConcurrentRequests must be positive: $maxConcurrentRequests" }
         require(http2MaxConcurrentStreams > 0) { "http2MaxConcurrentStreams must be positive: $http2MaxConcurrentStreams" }
         require(webSocketMaxFrameSize > 0) { "webSocketMaxFrameSize must be positive: $webSocketMaxFrameSize" }
         require(webSocketMaxMessageSize >= webSocketMaxFrameSize) { "webSocketMaxMessageSize must be at least webSocketMaxFrameSize" }

@@ -39,6 +39,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.slf4j.LoggerFactory
@@ -69,7 +70,8 @@ internal class RequestDispatchHandler(
     private var inFlight: Job? = null
     private var exchange: HttpExchangeObservation? = null
     private var busy = false
-    /** A [FullHttpRequest] or [StreamingRequest]. */
+    /** Only the reply metadata needs to wait when a pipelined request arrives at capacity. */
+    private class Rejection(val version: HttpVersion, val keepAlive: Boolean)
     private val pending = ArrayDeque<Any>()
     private var remoteAddress: String? = null
     private var scheme = "http"
@@ -99,7 +101,7 @@ internal class RequestDispatchHandler(
             return
         }
         if (busy) {
-            pending.addLast(msg)
+            pending.addLast(if (runtime.rejectIfFull()) rejectPipelined(msg) else msg)
             if (pending.size >= MAX_PENDING) ReadGate.of(ctx.channel()).pause(ReadGate.Reason.PIPELINE)
             return
         }
@@ -107,8 +109,17 @@ internal class RequestDispatchHandler(
         handle(ctx, msg)
     }
 
+    private fun rejectPipelined(msg: Any): Rejection {
+        val stream = msg as? StreamingRequest
+        val head = stream?.request ?: msg as FullHttpRequest
+        val rejection = Rejection(head.protocolVersion(), keepAliveAfter(HttpUtil.isKeepAlive(head), stream?.body))
+        ReferenceCountUtil.release(msg)
+        return rejection
+    }
+
     private fun handle(ctx: ChannelHandlerContext, msg: Any) {
         when (msg) {
+            is Rejection -> respond(ctx, HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE), msg.version, msg.keepAlive, head = false, body = null)
             is FullHttpRequest -> try {
                 process(ctx, msg)
             } finally {
@@ -140,58 +151,60 @@ internal class RequestDispatchHandler(
             respond(ctx, HttpResponse.status(HttpStatus.NOT_IMPLEMENTED), msg.protocolVersion(), keepAlive, head = false, body = null)
             return
         }
-        val request = toRequest(msg, method, msg.content())
-            ?: return rejectQuery(ctx, msg, method, body = null)
-        dispatch(ctx, request, keepAlive, body = null, uri = msg.uri())
+        dispatch(ctx, msg, method, keepAlive, msg.content(), body = null)
     }
 
     /** Starts the handler with the headers while chunks continue arriving through [StreamingRequest.body]. */
     private fun processStreaming(ctx: ChannelHandlerContext, msg: StreamingRequest) {
         val head = msg.request
         val method = HttpMethod.resolve(head.method().name())!!
-        val request = toRequest(head, method, Unpooled.EMPTY_BUFFER, msg.body)
-            ?: return rejectQuery(ctx, head, method, msg.body)
-        dispatch(ctx, request, HttpUtil.isKeepAlive(head), body = msg.body, uri = head.uri())
+        dispatch(ctx, head, method, HttpUtil.isKeepAlive(head), Unpooled.EMPTY_BUFFER, msg.body)
     }
 
-    /** Copies the data that must outlive the Netty message. Returns null without copying if the query string has invalid percent encoding. */
-    private fun toRequest(head: NettyRequest, method: HttpMethod, content: ByteBuf, bodyStream: NettyBodyStream? = null): NettyHttpRequest? {
-        val query = QueryStringDecoder(head.uri())
+    private fun dispatch(
+        ctx: ChannelHandlerContext,
+        msg: NettyRequest,
+        method: HttpMethod,
+        keepAlive: Boolean,
+        content: ByteBuf,
+        body: NettyBodyStream?,
+    ) {
+        val uri = msg.uri()
+        val query = QueryStringDecoder(uri)
         val parameters = try {
             query.parameters()
         } catch (_: IllegalArgumentException) {
-            return null
+            val response = HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST)
+            return respond(ctx, response, msg.protocolVersion(), keepAlive, method == HttpMethod.HEAD, body)
         }
-        return NettyHttpRequest(
-            protocolVersion = head.protocolVersion(),
+        if (!runtime.tryAcquire()) {
+            return respond(ctx, HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE), msg.protocolVersion(), keepAlive, method == HttpMethod.HEAD, body)
+        }
+        // Only admitted exchanges own a slot. The event loop clears it once in reportExchange.
+        val observation = HttpExchangeObservation(method)
+        exchange = observation
+        // Copy only admitted requests before Netty releases the message.
+        val request = NettyHttpRequest(
+            protocolVersion = msg.protocolVersion(),
             method = method,
             path = query.rawPath(),
-            headers = copyHeaders(head),
+            headers = copyHeaders(msg),
             queryParameters = parameters,
             pathVariables = emptyMap(),
             body = ByteBufUtil.getBytes(content),
-            bodyStream = bodyStream,
+            bodyStream = body,
             remoteAddress = remoteAddress,
             scheme = scheme,
         )
-    }
-
-    private fun rejectQuery(ctx: ChannelHandlerContext, head: NettyRequest, method: HttpMethod, body: NettyBodyStream?) {
-        val response = HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST)
-        respond(ctx, response, head.protocolVersion(), HttpUtil.isKeepAlive(head), head = method == HttpMethod.HEAD, body)
-    }
-
-    private fun dispatch(ctx: ChannelHandlerContext, request: NettyHttpRequest, keepAlive: Boolean, body: NettyBodyStream?, uri: String) {
         val requestId = request.headers[REQUEST_ID_HEADER]?.takeIf { it.isValidRequestId() } ?: runtime.nextRequestId()
         val baseContext = runtime.requestContext(ctx.channel().eventLoop(), requestId)
-        // Always present so that filters such as tracing can read the matched route.
-        val observation = HttpExchangeObservation(request.method)
-        exchange = observation
         val context = baseContext + observation
 
         // UNDISPATCHED runs up to the first suspension in this call. Monitor that segment for blocking as well.
         val job = monitored {
             runtime.scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
+                // A synchronous write can start the next pipelined request before launch returns.
+                inFlight = coroutineContext.job
                 val response = try {
                     webHandler.handle(request)
                 } catch (e: CancellationException) {
@@ -213,8 +226,6 @@ internal class RequestDispatchHandler(
                 }
             }
         }
-        runtime.track(job)
-        inFlight = job
         job.invokeOnCompletion { cause ->
             if (inFlight === job) inFlight = null
             if (cause != null) ctx.close()
@@ -309,6 +320,7 @@ internal class RequestDispatchHandler(
     private fun reportExchange(completed: Boolean) {
         val current = exchange ?: return
         exchange = null
+        runtime.release()
         try {
             observer?.finished(current.method, current.route, current.status, completed, System.nanoTime() - current.startedAt)
         } catch (e: Exception) {
