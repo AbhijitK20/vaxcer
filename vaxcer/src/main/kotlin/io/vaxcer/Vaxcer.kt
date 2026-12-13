@@ -48,6 +48,9 @@ import io.vaxcer.web.routing.routes
 import io.vaxcer.web.server.HttpServer
 import io.vaxcer.web.server.ServerConfig
 import io.vaxcer.web.server.Transport
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import org.slf4j.LoggerFactory
 import io.vaxcer.web.template.TemplateEngine
 import tools.jackson.databind.json.JsonMapper
@@ -68,14 +71,36 @@ public fun prepareVaxcerContext(application: KClass<*>, configure: VaxcerBuilder
     return builder.prepare(builder.loadEnvironment())
 }
 
-/** Execute a single task in a managed container, without starting workers or a server. */
+/**
+ * Runs [block] with the registered definitions and closes the container when the block finishes.
+ * Call [VaxelContainer.refresh] inside [block] to create the Vaxels only when needed.
+ * Unless [VaxcerBuilder.installShutdownHook] is disabled, JVM shutdown cancels the task and waits
+ * up to five seconds for it to finish before closing the container.
+ */
+public suspend fun withPreparedVaxcerContext(
+    application: KClass<*>,
+    configure: VaxcerBuilder.() -> Unit = {},
+    block: suspend VaxelContainer.() -> Unit,
+) {
+    val builder = applicationBuilder(application, configure)
+    val container = builder.prepare(builder.loadEnvironment())
+    ContextShutdown(container).use { shutdown ->
+        coroutineScope {
+            if (builder.installShutdownHook) shutdown.install(checkNotNull(coroutineContext[Job]))
+            ensureActive()
+            container.block()
+        }
+    }
+}
+
+/** Executes a single task in a managed container, without starting workers or a server. */
 public suspend inline fun <reified T : Any> runVaxcerContext(
     noinline configure: VaxcerBuilder.() -> Unit = {},
     noinline block: suspend VaxelContainer.() -> Unit,
 ) {
-    prepareVaxcerContext(T::class, configure).use { container ->
-        container.refresh()
-        container.block()
+    withPreparedVaxcerContext(T::class, configure) {
+        refresh()
+        block()
     }
 }
 

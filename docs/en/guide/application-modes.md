@@ -50,3 +50,7 @@ suspend fun main() {
 Use `get<CleanupService>()` inside the block to resolve a service. All entry points use the same profiles, property precedence and Vaxel registration rules. Initialization creates the Vaxels and runs enabled startup tasks such as Flyway migrations.
 
 The container closes when the block returns, fails or is cancelled. Finish work that needs a service, such as collecting a stream, inside the block.
+
+By default, `runVaxcerContext` and the [standalone shell](./shell) entry point `runShell` register a JVM shutdown hook. When shutdown starts, the hook cancels the task, waits up to five seconds for it to finish and closes the container. If the task finishes first, Vaxcer removes the hook. To manage shutdown yourself, set `installShutdownHook = false` in the `configure` block.
+
+To inspect registrations before creating services, use `withPreparedVaxcerContext(App::class) { … }`. Read `vaxelDefinitions` inside the block and call `refresh()` when you need the services. Leaving the block closes the container.

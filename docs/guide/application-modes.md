@@ -50,3 +50,7 @@ suspend fun main() {
 블록 안에서 `get<CleanupService>()`처럼 서비스를 조회하세요. 모든 실행 방식에서 같은 프로필, 설정 우선순위와 Vaxel 등록 규칙을 사용합니다. 컨테이너 초기화 시 모든 Vaxel을 생성하므로 활성화한 Flyway 마이그레이션도 실행됩니다.
 
 블록을 마치거나 예외 또는 취소로 빠져나가면 컨테이너를 닫습니다. 스트림 수집처럼 서비스가 필요한 작업은 블록 안에서 마치세요.
+
+기본적으로 `runVaxcerContext`와 [독립 셸](./shell)의 `runShell`은 JVM 종료 훅을 등록합니다. JVM이 종료를 시작하면 실행 중인 작업을 취소하고 최대 5초 기다린 뒤 컨테이너를 닫습니다. 작업이 먼저 끝나면 훅을 제거합니다. 종료를 직접 관리하려면 `configure` 블록에서 `installShutdownHook = false`로 설정하세요.
+
+서비스를 생성하기 전에 등록 정보를 읽으려면 `withPreparedVaxcerContext(App::class) { … }`를 사용하세요. 블록 안에서 `vaxelDefinitions`를 조회하고, 서비스가 필요할 때 `refresh()`를 호출하세요. 블록을 벗어나면 컨테이너가 닫힙니다.

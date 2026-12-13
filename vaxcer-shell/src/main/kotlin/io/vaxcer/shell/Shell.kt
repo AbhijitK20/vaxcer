@@ -5,8 +5,8 @@ import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
-import io.vaxcer.prepareVaxcerContext
 import io.vaxcer.web.json.JsonCodec
+import io.vaxcer.withPreparedVaxcerContext
 import kotlinx.coroutines.runBlocking
 import java.io.PrintStream
 import kotlin.reflect.KClass
@@ -32,19 +32,19 @@ public fun runShell(
     val out = System.out
     try {
         if (!interactive) System.setOut(System.err)
-        prepareVaxcerContext(application, configure).use { container ->
-            val registry = CommandRegistry(container.vaxelDefinitions)
-            val command = if (interactive) null else {
-                val words = args.asList()
-                registry.help(words)?.let {
-                    out.println(it)
-                    return 0
+        runBlocking {
+            withPreparedVaxcerContext(application, configure) {
+                val registry = CommandRegistry(vaxelDefinitions)
+                val command = if (interactive) null else {
+                    val words = args.asList()
+                    registry.help(words)?.let {
+                        out.println(it)
+                        return@withPreparedVaxcerContext
+                    }
+                    registry.bind(words)
                 }
-                registry.bind(words)
-            }
-            container.refresh()
-            val session = ShellSession(registry, container, out)
-            runBlocking {
+                refresh()
+                val session = ShellSession(registry, this, out)
                 if (command == null) session.interact() else session.execute(command)
             }
         }
