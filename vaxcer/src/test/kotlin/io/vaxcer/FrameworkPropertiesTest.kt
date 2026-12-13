@@ -4,12 +4,34 @@ import io.vaxcer.core.env.Environment
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class FrameworkPropertiesTest {
+    @Test
+    fun `when limits are configured then server and worker settings use their own keys`() {
+        val settings = VaxcerBuilder().resolveSettings(Environment.of(
+            "vaxcer.server.max-concurrent-requests" to "17",
+            "vaxcer.blocking.max-pending" to "0",
+            "vaxcer.blocking.queue-timeout" to "125ms",
+        ))
+        val config = settings.serverConfig(false)
+        assertEquals(17, config.maxConcurrentRequests)
+        assertEquals(0, settings.blocking.maxPending)
+        assertEquals(125.milliseconds, settings.blocking.queueTimeout)
+    }
+
+    @Test
+    fun `when a request limit is zero then configuration fails`() {
+        assertFailsWith<IllegalArgumentException> {
+            VaxcerBuilder().resolveSettings(Environment.of("vaxcer.server.max-concurrent-requests" to "0")).serverConfig(false)
+        }
+    }
+
     @Test
     fun `when TLS is enabled then settings expose the key store and mask passwords`() {
         val properties = SslProperties(enabled = true, keyStore = "/etc/tls/server.p12", keyStorePassword = "secret", privateKeyPassword = "secret")
