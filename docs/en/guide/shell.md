@@ -107,3 +107,5 @@ enabled = true
 ```
 
 When the JVM has an interactive console, the shell starts as an application worker. It shares the running app's Vaxels. Leaving the shell keeps the server running. The shell is off by default. Enabling `vaxcer.devtools.enabled` also enables the local shell unless `vaxcer.shell.enabled` is explicitly `false`. Limit access to the console to users who may run these commands.
+
+Stopping the app cancels the current command. If the shell session is still running after five seconds, Vaxcer logs a warning and continues shutdown.

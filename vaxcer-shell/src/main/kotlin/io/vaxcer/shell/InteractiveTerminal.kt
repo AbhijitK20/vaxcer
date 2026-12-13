@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jline.reader.Candidate
 import org.jline.reader.EndOfFileException
 import org.jline.reader.LineReader
@@ -22,7 +23,9 @@ import org.jline.reader.UserInterruptException
 import org.jline.reader.impl.DefaultParser
 import org.jline.terminal.Terminal
 import org.jline.terminal.TerminalBuilder
+import org.slf4j.LoggerFactory
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 internal class ShellWorker(private val container: VaxelContainer) : ApplicationWorker {
     private var session: Job? = null
@@ -38,8 +41,12 @@ internal class ShellWorker(private val container: VaxelContainer) : ApplicationW
     }
 
     override fun stop() {
+        val job = session ?: return
         beginShutdown()
-        runBlocking { session?.join() }
+        // A command can trigger shutdown itself or block without observing cancellation.
+        if (runBlocking { withTimeoutOrNull(5.seconds) { job.join() } } == null) {
+            LoggerFactory.getLogger(ShellWorker::class.java).warn("Timed out waiting for the shell session to stop")
+        }
     }
 }
 
