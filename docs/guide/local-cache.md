@@ -66,4 +66,20 @@ fun productNamesCache(redis: RedisOperations): Cache<String, String> =
 
 조회 함수가 실패하거나 취소되면 기다리던 호출자도 예외를 받습니다. 다음 호출은 재시도할 수 있습니다. 대기자 하나가 취소되어도 조회와 다른 대기자는 계속 실행됩니다.
 
-상품 이름 변경을 커밋한 뒤에는 `invalidate(id)`를 호출하세요. 무효화 전에 시작한 조회의 결과는 그 조회에 참여한 호출자에게만 전달됩니다. 무효화 뒤 첫 요청은 즉시 새 조회를 시작할 수 있습니다. 진행 중인 조회만 있었으면 `invalidate`는 `false`를 반환합니다.
+상품 이름 변경을 커밋한 뒤에는 `invalidate(id)`를 호출하세요. 무효화 전에 시작한 조회의 결과는 그 조회에 참여한 호출자에게만 전달됩니다. 무효화 뒤 첫 요청에는 새 조회가 필요합니다. 진행 중인 조회만 있었으면 `invalidate`는 `false`를 반환합니다.
+
+## 동시 조회 수 제한
+
+캐시가 비어 있을 때 데이터베이스에 요청이 몰리면 `maxConcurrentLoads`를 양의 정수로 지정하세요. 생략하면 동시 조회 수를 제한하지 않습니다.
+
+```kotlin
+val names = LocalCache<String, String>(
+    maxEntries = 1_000,
+    ttl = 5.minutes,
+    maxConcurrentLoads = 10,
+)
+```
+
+이 캐시는 상품 이름을 최대 1,000개 저장하고 조회 함수를 동시에 최대 10개 실행합니다. 10개를 모두 실행 중이어도 저장된 값을 읽거나 같은 키의 조회 결과를 기다릴 수 있습니다. 새 조회가 필요하면 `getOrLoad`는 대기하지 않고 즉시 `io.vaxcer.cache.CacheLoadRejectedException`을 던집니다.
+
+조회가 성공, 실패, 취소 중 어떤 이유로든 끝나면 다른 조회를 시작할 수 있습니다. `invalidate`는 진행 중인 조회를 취소하지 않습니다. 해당 조회는 끝날 때까지 동시 조회 수에 포함됩니다.

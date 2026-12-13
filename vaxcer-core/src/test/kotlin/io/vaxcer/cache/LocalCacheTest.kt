@@ -106,6 +106,49 @@ class LocalCacheTest {
     }
 
     @Test
+    fun `only new loads need a slot and successful loads return it`() = runTest {
+        val limited = LocalCache<String, Int>(maxEntries = 1, ttl = 5.seconds, maxConcurrentLoads = 2)
+        val view = limited.asCache()
+        limited.getOrLoad("stored") { 1 }
+        val release = CompletableDeferred<Int>()
+        val first = async(start = UNDISPATCHED) { limited.getOrLoad("first") { release.await() } }
+        val second = async(start = UNDISPATCHED) { view.getOrLoad("second") { awaitCancellation() } }
+        val waiter = async(start = UNDISPATCHED) { view.getOrLoad("first") { error("Unexpected load") } }
+
+        assertFailsWith<CacheLoadRejectedException> { limited.getOrLoad("third") { error("Unexpected load") } }
+        assertEquals(1, view.getOrLoad("stored") { error("Unexpected load") })
+        release.complete(2)
+        assertEquals(2, first.await())
+        assertEquals(2, waiter.await())
+        assertEquals(3, view.getOrLoad("third") { 3 })
+        second.cancelAndJoin()
+    }
+
+    @Test
+    fun `a failed or cancelled loader releases its slot`() = runTest {
+        val limited = LocalCache<String, Int>(1, 5.seconds, maxConcurrentLoads = 1)
+        assertFailsWith<IllegalArgumentException> { limited.getOrLoad("failed") { throw IllegalArgumentException() } }
+        val loading = async(start = UNDISPATCHED) { limited.getOrLoad("item") { awaitCancellation() } }
+        val waiter = async(start = UNDISPATCHED) { limited.getOrLoad("item") { error("Unexpected load") } }
+        waiter.cancelAndJoin()
+        assertFailsWith<CacheLoadRejectedException> { limited.getOrLoad("other") { error("Unexpected load") } }
+        loading.cancelAndJoin()
+        assertEquals(1, limited.getOrLoad("other") { 1 })
+    }
+
+    @Test
+    fun `an invalidated loader keeps its slot until it exits`() = runTest {
+        val limited = LocalCache<String, Int>(1, 5.seconds, maxConcurrentLoads = 1)
+        val release = CompletableDeferred<Int>()
+        val old = async(start = UNDISPATCHED) { limited.getOrLoad("item") { release.await() } }
+        limited.invalidate("item")
+        assertFailsWith<CacheLoadRejectedException> { limited.getOrLoad("item") { error("Unexpected load") } }
+        release.complete(1)
+        assertEquals(1, old.await())
+        assertEquals(2, limited.getOrLoad("item") { 2 })
+    }
+
+    @Test
     fun `invalidation lets new callers load immediately and preserves their value when an old load ends`() = runTest {
         val release = CompletableDeferred<Int>()
         val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { release.await() } }
@@ -178,6 +221,7 @@ class LocalCacheTest {
     @Test
     fun `capacity and duration must be positive and duration must be finite`() {
         assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(0, 1.seconds) }
+        assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(1, 1.seconds, maxConcurrentLoads = 0) }
         assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(1, Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(1, (-1).seconds) }
         assertFailsWith<IllegalArgumentException> { LocalCache<String, Int>(1, Duration.INFINITE) }
