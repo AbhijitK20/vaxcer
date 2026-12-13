@@ -48,6 +48,7 @@ The return type determines how the client handles the response.
 | `Unit` | Reads and discards the body. Throws `WebClientResponseException` for a non-2xx status |
 | `ClientResponse` | Returns the response for any status |
 | `Flow<T>` | Decodes one [NDJSON](#ndjson) record at a time as `T`. A non-2xx response raises `WebClientResponseException` during collection |
+| `Flow<ServerSentEvent<T>>` | Reads each [SSE](#sse) event and decodes its `data` as `T` |
 
 ## WebClient
 
@@ -80,7 +81,7 @@ class PaymentGateway(webClient: WebClient) {
 
 ## Read an NDJSON response as a stream {#ndjson}
 
-When the server sends one order per line as NDJSON, return `Flow<Order>` from the `@HttpClient` method. If the server specifies a `Content-Type` for the body, the client accepts `application/x-ndjson`, `application/jsonl`, and `application/json-lines`. The client cannot split a single JSON array into individual orders or read SSE events.
+When the server sends one order per line as NDJSON, return `Flow<Order>` from the `@HttpClient` method. If the server specifies a `Content-Type` for the body, the client accepts `application/x-ndjson`, `application/jsonl`, and `application/json-lines`. The client cannot split a single JSON array into individual orders.
 
 Use a concrete, non-null type for `T`. For example, use `Flow<List<Order>>` if each line contains an array of orders. If a nested type argument contains an unresolved type parameter or a star projection (`*`), client creation fails with an error that names the method.
 
@@ -124,6 +125,37 @@ The client accepts LF or CRLF, skips blank lines, and reads the last line even w
 For a 2xx response, `max-response-size` limits each line in bytes, excluding the line ending. For other status codes, the same limit applies to the entire error body.
 
 Request interceptors run each time you collect the flow. On a 2xx response, they can read the status and headers as soon as the headers arrive. If `response.isStreaming` is `true`, reading `response.body` in an interceptor throws `IllegalStateException`. Read the body by collecting the flow.
+
+## Read server-sent events {#sse}
+
+When the server sends prices as `text/event-stream`, return `Flow<ServerSentEvent<Price>>` from the `@HttpClient` method. With `WebClient`, use `retrieveSse<Price>()`.
+
+```kotlin
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.client.HttpClient
+import io.vaxcer.web.client.WebClient
+import io.vaxcer.web.http.ServerSentEvent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+data class Price(val symbol: String, val amount: Long)
+
+@HttpClient(url = "\${services.market.url}")
+interface MarketClient {
+    @GetMapping("/prices")
+    fun prices(): Flow<ServerSentEvent<Price>>
+}
+
+suspend fun firstPrices(client: WebClient): List<ServerSentEvent<Price>> =
+    client.get("/prices").retrieveSse<Price>().take(10).toList()
+```
+
+Each collection runs the interceptors and sends a new request. The default `Accept` value is `text/event-stream`. The HTTP body subscription ends when `take(10)` receives ten prices or you cancel collection.
+
+- A blank line ends an event. The client joins the `data` lines with newlines. It returns `String` data as text and decodes other types as JSON. It skips comment-only heartbeats and any unfinished event at the end of the stream.
+- Read `event`, the last `id`, and `retry` on the event. The client does not reconnect automatically.
+- `max-response-size` limits the total bytes of one event, excluding line endings. Exceeding it raises `WebClientRequestException`. An unexpected media type raises `WebClientException`. Invalid JSON for the requested type raises `WebClientDecodingException`.
 
 ## Interceptors
 

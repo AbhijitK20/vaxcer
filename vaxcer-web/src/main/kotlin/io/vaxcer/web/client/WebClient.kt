@@ -6,6 +6,9 @@ import io.vaxcer.web.http.HttpHeader
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.MediaType
+import io.vaxcer.web.http.ServerSentEvent
+import io.vaxcer.web.http.baseType
 import io.vaxcer.web.http.bodyLines
 import io.vaxcer.web.http.isNdjson
 import io.vaxcer.web.json.JacksonJsonCodec
@@ -14,6 +17,7 @@ import io.vaxcer.web.json.defaultJsonMapper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.future.await
@@ -46,7 +50,7 @@ public data class WebClientOptions(
     /** Forwards the current request's `X-Request-Id` so logs can be correlated across services. */
     val propagateRequestId: Boolean = true,
     val followRedirects: Boolean = true,
-    /** Maximum buffered body size, or maximum NDJSON line size for [ClientRequest.retrieveNdjson], in bytes. */
+    /** Maximum size of a buffered body, one NDJSON line, or one SSE event in bytes. */
     val maxResponseSize: Long = 10L * 1024 * 1024,
 ) {
     init {
@@ -287,16 +291,30 @@ public class ClientRequest internal constructor(
     }
 
     /** Reads newline-delimited values of [type], preserving parameterized types. */
-    public fun retrieveNdjson(type: Type): Flow<Any> {
+    public fun retrieveNdjson(type: Type): Flow<Any> =
+        stream(MediaType.APPLICATION_NDJSON) { response, limit -> response.ndjson(type, limit) }
+
+    /** Reads UTF-8 server-sent events. String data is returned as text, and other types are decoded as JSON. */
+    public inline fun <reified T : Any> retrieveSse(): Flow<ServerSentEvent<T>> {
+        @OptIn(ExperimentalStdlibApi::class)
+        @Suppress("UNCHECKED_CAST")
+        return retrieveSse(typeOf<T>().javaType) as Flow<ServerSentEvent<T>>
+    }
+
+    /** Reads server-sent events with data of [type]. Each collection sends a fresh request. */
+    public fun retrieveSse(type: Type): Flow<ServerSentEvent<Any>> =
+        stream(MediaType.TEXT_EVENT_STREAM) { response, limit -> response.sse(type, limit) }
+
+    private fun <T> stream(accept: String, read: (ClientResponse, Long) -> Flow<T>): Flow<T> {
         val snapshot = copyRequest()
-        if (HttpHeaders.ACCEPT !in snapshot.headers) snapshot.header(HttpHeaders.ACCEPT, "application/x-ndjson")
+        if (HttpHeaders.ACCEPT !in snapshot.headers) snapshot.header(HttpHeaders.ACCEPT, accept)
         return flow {
             val subscriptions = Job()
             try {
                 val response = client.send(snapshot.copyRequest(), subscriptions).requireSuccess()
                 // An interceptor can call proceed more than once and choose which response to return.
                 subscriptions.children.forEach { if (it !== response.subscription) it.cancel() }
-                response.ndjson(type, client.options.maxResponseSize).collect { emit(it) }
+                emitAll(read(response, client.options.maxResponseSize))
             } finally {
                 subscriptions.cancel()
             }
@@ -336,7 +354,7 @@ public class ClientResponse internal constructor(
     private val chunks: Flow<ByteArray>? = null,
     internal val subscription: Job? = null,
 ) {
-    /** True when a successful NDJSON request exposes its body to the flow collector. */
+    /** True when a successful streaming request exposes its body to the flow collector. */
     public val isStreaming: Boolean get() = chunks != null
     /** The buffered response body. Reading it on a streaming response throws [IllegalStateException]. */
     public val body: ByteArray get() = checkNotNull(bufferedBody) { "Streaming response body is available only to the flow collector" }
@@ -374,6 +392,34 @@ public class ClientResponse internal constructor(
     internal fun bodyAs(type: Type, nullable: Boolean): Any? =
         bodyAs(type) ?: if (nullable) null else throw WebClientDecodingException(method, uri, "Response body is null, expected ${type.typeName}")
 
+    internal fun sse(type: Type, limit: Long): Flow<ServerSentEvent<Any>> = flow {
+        if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
+        val contentType = headers[HttpHeaders.CONTENT_TYPE]
+        if (contentType == null || baseType(contentType) != MediaType.TEXT_EVENT_STREAM) {
+            throw WebClientException("$method $uri expected text/event-stream, got ${contentType ?: "no Content-Type"}")
+        }
+        val source = chunks ?: flowOf(body)
+        var number = 0L
+        source.sseEvents(limit).handleReadErrors().collect { event ->
+            number++
+            if (type == String::class.java) {
+                emit(event)
+            } else {
+                val data = try {
+                    codec.read(event.data!!.encodeToByteArray(), type)
+                } catch (e: BindingException) {
+                    throw WebClientDecodingException(method, uri, "Cannot decode SSE event $number as ${type.typeName}", e)
+                } ?: throw WebClientDecodingException(method, uri, "Null data at SSE event $number")
+                emit(ServerSentEvent(data, event.event, event.id, event.retry, event.comment))
+            }
+        }
+    }
+
+    private fun <T> Flow<T>.handleReadErrors(): Flow<T> = catch { failure ->
+        if (failure is IOException) throw WebClientRequestException(method, uri, failure.message ?: "Response read failed", failure)
+        throw failure
+    }
+
     internal fun ndjson(type: Type, limit: Long): Flow<Any> = flow {
         if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
@@ -383,10 +429,7 @@ public class ClientResponse internal constructor(
         val source = chunks ?: flowOf(body)
         var number = 0L
         source.bodyLines(limit) { IOException("NDJSON response line exceeds $limit bytes") }
-            .catch { failure ->
-                if (failure is IOException) throw WebClientRequestException(method, uri, failure.message ?: "Response read failed", failure)
-                throw failure
-            }
+            .handleReadErrors()
             .collect { line ->
                 number++
                 val value = try {

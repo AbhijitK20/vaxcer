@@ -141,6 +141,7 @@ public final class io/vaxcer/web/client/ClientRequest {
 	public final fun retrieve (Ljava/lang/reflect/Type;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun retrieveNdjson (Ljava/lang/reflect/Type;)Lkotlinx/coroutines/flow/Flow;
 	public final fun retrieveOrNull (Ljava/lang/reflect/Type;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun retrieveSse (Ljava/lang/reflect/Type;)Lkotlinx/coroutines/flow/Flow;
 	public final fun textBody (Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/web/client/ClientRequest;
 	public static synthetic fun textBody$default (Lio/vaxcer/web/client/ClientRequest;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/vaxcer/web/client/ClientRequest;
 	public final fun timeout-LRDsOJo (J)Lio/vaxcer/web/client/ClientRequest;
