@@ -4,6 +4,8 @@ import io.vaxcer.web.http.HttpHeader
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.StandardHttpStatus
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -35,8 +37,12 @@ public class RateLimitFilter internal constructor(
         require(maxKeys > 0) { "Rate limit maxKeys must be positive" }
     }
 
-    private val counts = HashMap<String, Int>()
-    private var start: TimeMark? = null
+    private class Window(val start: TimeMark) {
+        val counts = ConcurrentHashMap<String, AtomicInteger>()
+    }
+
+    @Volatile
+    private var current: Window? = null
 
     override suspend fun filter(request: HttpRequest, chain: FilterChain): HttpResponse =
         rejectIfLimited(request) ?: chain.proceed(request)
@@ -54,17 +60,34 @@ public class RateLimitFilter internal constructor(
         }
     }
 
-    @Synchronized
     private fun acquire(caller: String): Duration {
-        val elapsed = start?.elapsedNow() ?: window
-        if (elapsed >= window) {
-            counts.clear()
-            start = clock.markNow()
+        val active = current ?: return register(caller)
+        val count = active.counts[caller] ?: return register(caller)
+        val elapsed = active.start.elapsedNow()
+        return if (elapsed < window) consume(count, elapsed) else register(caller)
+    }
+
+    // Only registration and window rollover change the key set. Recheck both after taking the lock.
+    @Synchronized
+    private fun register(caller: String): Duration {
+        val active = current
+        val elapsed = active?.start?.elapsedNow() ?: window
+        if (active == null || elapsed >= window) {
+            current = Window(clock.markNow()).apply { counts[caller] = AtomicInteger(1) }
+            return Duration.ZERO
         }
-        val used = counts[caller] ?: 0
-        if (used >= requests || (used == 0 && counts.size >= maxKeys)) return window - elapsed
-        counts[caller] = used + 1
+        active.counts[caller]?.let { return consume(it, elapsed) }
+        if (active.counts.size >= maxKeys) return window - elapsed
+        active.counts[caller] = AtomicInteger(1)
         return Duration.ZERO
+    }
+
+    private fun consume(count: AtomicInteger, elapsed: Duration): Duration {
+        while (true) {
+            val used = count.get()
+            if (used >= requests) return window - elapsed
+            if (count.compareAndSet(used, used + 1)) return Duration.ZERO
+        }
     }
 
     public companion object {
