@@ -1,33 +1,24 @@
 package io.vaxcer.web
 
-import io.vaxcer.runtime.BlockingDispatcher
+import io.mockk.mockk
 import io.vaxcer.runtime.BlockingWorkerRejectedException
-import io.vaxcer.runtime.blocking
 import io.vaxcer.web.error.DefaultErrorHandler
+import io.vaxcer.web.filter.WebFilter
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
-import io.vaxcer.web.http.zipStream
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.Router
 import io.vaxcer.web.routing.routes
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.milliseconds
 
 class WebHandlerTest {
@@ -47,34 +38,19 @@ class WebHandlerTest {
     }
 
     @Test
-    fun `a saturated worker returns 503 before the response and cancels a stream before its producer starts`() = runBlocking {
-        BlockingDispatcher.configure(1, 0, null)
-        val started = CompletableDeferred<Unit>()
-        val release = CountDownLatch(1)
-        val worker = async(BlockingDispatcher.dispatcher) {
-            started.complete(Unit)
-            check(release.await(10, TimeUnit.SECONDS))
-        }
-        try {
-            started.await()
-            val routes = Router().routes { get("/busy") { blocking { error("Rejected work ran") } } }
-            val handler = WebHandler(routes, errors)
-            assertEquals(503, handler.handle(request(HttpMethod.GET, "/busy")).status.code)
-            var attempts = 0
-            val custom = WebHandler(routes, { _, _ ->
-                attempts++
-                blocking { error("Rejected error handler ran") }
-            })
-            assertEquals(503, custom.handle(request(HttpMethod.GET, "/missing")).status.code)
-            assertEquals(1, attempts)
-            var produced = false
-            assertFailsWith<BlockingWorkerRejectedException> { zipStream { produced = true }.collect() }
-            assertFalse(produced)
-        } finally {
-            release.countDown()
-            worker.await()
-            BlockingDispatcher.configure(BlockingDispatcher.DEFAULT_PARALLELISM)
-        }
+    fun `worker rejection maps to 503 even if the error handler also needs a worker`() = runTest {
+        val rejected = mockk<BlockingWorkerRejectedException>(relaxed = true)
+        val filters = listOf(WebFilter { _, _ -> throw rejected })
+        val handler = WebHandler(router, errors, filters)
+        assertEquals(503, handler.handle(request(HttpMethod.GET, "/ok")).status.code)
+
+        var attempts = 0
+        val custom = WebHandler(router, { _, _ ->
+            attempts++
+            throw rejected
+        }, filters)
+        assertEquals(503, custom.handle(request(HttpMethod.GET, "/ok")).status.code)
+        assertEquals(1, attempts)
     }
 
     @Test

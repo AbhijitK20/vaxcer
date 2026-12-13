@@ -84,11 +84,19 @@ private class WorkerPool(parallelism: Int, private val maxPending: Int?, private
     private val permits = Semaphore(parallelism)
     private val pending = AtomicInteger()
 
-    // yield() submits the next segment before the current one releases its permit, even inside a nested scope.
+    // yield() submits the continuation before its current segment has released the permit.
+    // Another worker could run the continuation immediately, so defer submission to this worker's finally.
+    private class Segment {
+        var afterRelease: Runnable? = null
+    }
+
+    private val current = if (maxPending != null) ThreadLocal<Segment>() else null
+
     @OptIn(InternalCoroutinesApi::class)
     override fun dispatchYield(context: CoroutineContext, block: Runnable) {
-        if (maxPending == 0) workers.dispatch(context) { dispatch(context, block) }
-        else dispatch(context, block)
+        val segment = current?.get()
+        if (segment == null || segment.afterRelease != null) return dispatch(context, block)
+        segment.afterRelease = Runnable { dispatch(context, block) }
     }
 
     override fun dispatch(context: CoroutineContext, block: Runnable) {
@@ -137,12 +145,15 @@ private class WorkerPool(parallelism: Int, private val maxPending: Int?, private
 
     private fun execute(context: CoroutineContext, block: Runnable, metrics: BlockingWorkerObserver?) {
         workers.dispatch(context) {
+            val segment = current?.let { Segment().also(it::set) }
             metrics.record { running(1) }
             try {
                 block.run()
             } finally {
+                current?.remove()
                 metrics.record { running(-1) }
                 permits.release()
+                segment?.afterRelease?.run()
             }
         }
     }

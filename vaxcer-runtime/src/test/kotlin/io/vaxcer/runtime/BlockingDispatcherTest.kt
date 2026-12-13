@@ -108,15 +108,22 @@ class BlockingDispatcherTest {
     }
 
     @Test
-    fun `yielding does not reject a worker's own continuation when the queue is disabled`() = runBlocking {
-        BlockingDispatcher.configure(1, 0, null)
-        BlockingDispatcher.observe(metrics)
-        withContext(BlockingDispatcher.dispatcher) {
-            yield()
-            coroutineScope { yield() }
-            assertEquals(1, metrics.running.get())
+    fun `yielding workers can resume within the concurrency limit even with a bounded queue`() = runBlocking {
+        for (limit in listOf(0, 1)) {
+            BlockingDispatcher.configure(2, limit, null)
+            BlockingDispatcher.observe(metrics)
+            val tasks = List(2) {
+                async(BlockingDispatcher.dispatcher) {
+                    repeat(100) {
+                        yield()
+                        coroutineScope { yield() }
+                        assertTrue(metrics.running.get() in 1..2)
+                    }
+                }
+            }
+            tasks.forEach { it.await() }
+            assertEquals(0, metrics.full.get())
         }
-        assertEquals(0, metrics.full.get())
     }
 
     @Test
