@@ -23,10 +23,20 @@
   }
 
   $bin = "$root\cli\bin"
-  $path = [Environment]::GetEnvironmentVariable('Path', 'User')
-  $entries = @("$path" -split ';' | Where-Object { $_ })
-  if ($entries -notcontains $bin) {
-    [Environment]::SetEnvironmentVariable('Path', (($entries + $bin) -join ';'), 'User')
+  # Edit the registry value directly. [Environment] expands references such as %JAVA_HOME% in the user PATH.
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+  try {
+    $path = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    if (($path -split ';') -notcontains $bin) {
+      $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+      if ($key.GetValueNames() -contains 'Path') { $kind = $key.GetValueKind('Path') }
+      $newPath = if ($path) { $path.TrimEnd(';') + ";$bin" } else { $bin }
+      $key.SetValue('Path', $newPath, $kind)
+      # Registry edits do not notify running programs. Removing an unused variable sends the notification.
+      [Environment]::SetEnvironmentVariable('VAXCER_INSTALL_REFRESH', $null, 'User')
+    }
+  } finally {
+    $key.Close()
   }
   Write-Host "Installed vaxcer to $bin. Open a new terminal to use it."
   if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
