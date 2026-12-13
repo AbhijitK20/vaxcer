@@ -125,3 +125,5 @@ startTestApplication<App> { properties("feature.beta" to true) }.use { app ->
     val repo = app.vaxel<UserRepository>()
 }
 ```
+
+워커를 테스트하려면 `startTestApplication<App> { mode = ApplicationMode.WORKER }`로 시작하세요. `app.vaxel<T>()`로 서비스를 조회할 수 있습니다. `use` 블록을 벗어나면 워커가 중지됩니다. 워커 모드에서 `app.client`나 `app.port`에 접근하면 `IllegalStateException`이 발생합니다.

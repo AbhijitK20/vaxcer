@@ -48,6 +48,7 @@ class SignupService(private val users: UserClient)
 | `Unit` | 본문을 읽은 뒤 버립니다. 2xx가 아니면 `WebClientResponseException`이 발생합니다 |
 | `ClientResponse` | 상태와 상관없이 응답 그대로 |
 | `Flow<T>` | [NDJSON](#ndjson) 응답을 한 줄씩 읽어 `T`로 변환합니다. 2xx 이외의 응답이면 수집할 때 `WebClientResponseException`이 발생합니다 |
+| `Flow<ServerSentEvent<T>>` | [SSE](#sse) 응답의 각 이벤트에서 `data`를 `T`로 변환합니다 |
 
 ## WebClient
 
@@ -80,7 +81,7 @@ class PaymentGateway(webClient: WebClient) {
 
 ## NDJSON 응답을 스트림으로 읽기 {#ndjson}
 
-서버가 NDJSON으로 주문을 한 줄에 하나씩 보내면 `@HttpClient` 메서드에서 `Flow<Order>`를 반환하세요. 응답 본문에 `Content-Type`을 지정한다면 `application/x-ndjson`, `application/jsonl`, `application/json-lines` 중 하나여야 합니다. 클라이언트는 JSON 배열을 개별 주문으로 나누거나 SSE 이벤트를 읽지 않습니다.
+서버가 NDJSON으로 주문을 한 줄에 하나씩 보내면 `@HttpClient` 메서드에서 `Flow<Order>`를 반환하세요. 응답 본문에 `Content-Type`을 지정한다면 `application/x-ndjson`, `application/jsonl`, `application/json-lines` 중 하나여야 합니다. 클라이언트는 JSON 배열을 개별 주문으로 나누지 않습니다.
 
 `T`에는 `null`을 허용하지 않는 구체적인 타입을 지정하세요. 한 줄에 주문 배열 하나를 받는다면 `Flow<List<Order>>`를 사용하세요. 중첩된 타입 인자에 타입 변수나 `*`가 남아 있으면 클라이언트를 생성할 때 해당 메서드 이름과 함께 오류가 발생합니다.
 
@@ -124,6 +125,37 @@ suspend fun firstOrders(client: WebClient): List<Order> =
 2xx 응답에서 `max-response-size`는 줄바꿈을 제외한 한 줄의 바이트 수를 제한합니다. 그 밖의 상태 코드에서는 오류 본문 전체에 같은 한도를 적용합니다.
 
 요청 인터셉터도 수집할 때마다 실행됩니다. 2xx 응답에서는 헤더를 받는 즉시 상태 코드와 헤더를 확인할 수 있습니다. `response.isStreaming`이 `true`일 때 인터셉터에서 `response.body`를 읽으면 `IllegalStateException`이 발생합니다. 본문은 `Flow`에서 읽으세요.
+
+## 서버 전송 이벤트 읽기 {#sse}
+
+서버가 `text/event-stream`으로 시세를 보내면 `@HttpClient` 메서드에서 `Flow<ServerSentEvent<Price>>`를 반환하세요. `WebClient`에서는 `retrieveSse<Price>()`로 같은 응답을 읽습니다.
+
+```kotlin
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.client.HttpClient
+import io.vaxcer.web.client.WebClient
+import io.vaxcer.web.http.ServerSentEvent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+
+data class Price(val symbol: String, val amount: Long)
+
+@HttpClient(url = "\${services.market.url}")
+interface MarketClient {
+    @GetMapping("/prices")
+    fun prices(): Flow<ServerSentEvent<Price>>
+}
+
+suspend fun firstPrices(client: WebClient): List<ServerSentEvent<Price>> =
+    client.get("/prices").retrieveSse<Price>().take(10).toList()
+```
+
+`Flow`를 수집할 때마다 인터셉터를 실행하고 새 요청을 보냅니다. `Accept`를 생략하면 `text/event-stream`을 지정합니다. `take(10)`으로 시세 10건을 받거나 수집을 취소하면 HTTP 본문 구독이 끝납니다.
+
+- 빈 줄까지의 `data` 값을 줄바꿈으로 연결합니다. `String`은 텍스트 그대로 전달하고 다른 타입은 JSON으로 읽습니다. 주석만 있는 하트비트와 빈 줄로 끝나지 않은 마지막 이벤트는 건너뜁니다.
+- `event`, 마지막 `id`, `retry`를 확인할 수 있습니다. 클라이언트는 자동으로 다시 연결하지 않습니다.
+- `max-response-size`는 줄바꿈을 제외한 이벤트 하나의 전체 바이트 수를 제한합니다. 한도를 넘으면 `WebClientRequestException`이 발생합니다. 응답 형식이 다르면 `WebClientException`, JSON을 지정한 타입으로 읽을 수 없으면 `WebClientDecodingException`이 발생합니다.
 
 ## 인터셉터
 

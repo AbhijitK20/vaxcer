@@ -232,6 +232,28 @@ class VaxelContainerTest {
         assertEquals("default", c.get<Codec>().name)
     }
 
+    @Test
+    fun `when inspecting definitions before refresh then fallback selection runs without creating Vaxels`() {
+        val fallback = VaxelDefinition("defaultStore", MemoryStore::class, fallbackFor = Store::class, source = "default") {
+            error("The replaced fallback must not be created")
+        }
+        var created = false
+        VaxelContainer().use { container ->
+            container.register(fallback)
+            assertContains(container.vaxelDefinitions, fallback)
+            container.register(VaxelDefinition("store", DiskStore::class) {
+                created = true
+                DiskStore()
+            })
+            val selected = container.vaxelDefinitions
+            assertTrue(fallback !in selected)
+            assertTrue(!created)
+            container.refresh()
+            assertTrue(created)
+            assertEquals(selected, container.vaxelDefinitions)
+        }
+    }
+
     // ---------- Lifecycle ----------
 
     class Events {
@@ -259,6 +281,25 @@ class VaxelContainerTest {
         val events = c.get<Events>()
         c.close()
         assertEquals(listOf("first:init", "second:init", "second:close", "first:destroy"), events.log)
+    }
+
+    class FailedInitialization : AutoCloseable {
+        var closes = 0
+
+        @PostConstruct
+        fun initialize(): Unit = error("Cannot initialize")
+
+        override fun close() { closes++ }
+    }
+
+    @Test
+    fun `a resource whose initializer fails is closed exactly once`() {
+        val resource = FailedInitialization()
+        VaxelContainer().use { container ->
+            container.registerInstance("resource", resource)
+            assertFailsWith<VaxelCreationException> { container.refresh() }
+        }
+        assertEquals(1, resource.closes)
     }
 
     class FailingFlush(private val events: Events) : AutoCloseable {

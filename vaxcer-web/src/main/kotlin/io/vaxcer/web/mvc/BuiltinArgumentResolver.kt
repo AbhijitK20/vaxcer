@@ -1,10 +1,12 @@
 package io.vaxcer.web.mvc
 
 import io.vaxcer.core.convert.StringConverters
+import io.vaxcer.core.pagination.PageRequest
 import io.vaxcer.runtime.currentRequestContext
 import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
+import io.vaxcer.web.annotation.Pagination
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestHeader
@@ -34,7 +36,7 @@ import kotlin.reflect.jvm.javaType
  *
  * - `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, `@FormField`, and `@RequestBody`.
  *   Use `@Valid` to validate a bound request body.
- * - Unannotated `HttpRequest`, `HttpHeaders`, `RequestContext`, and `Form` parameters.
+ * - Unannotated `HttpRequest`, `HttpHeaders`, `RequestContext`, `PageRequest`, and `Form` parameters.
  * - Unannotated simple types (strings, numbers, enums, UUIDs, dates) bind to a query parameter of the same name.
  *
  * A missing value uses the declared default, or null for a nullable parameter. Otherwise the request fails with 400.
@@ -47,6 +49,8 @@ internal class BuiltinArgumentResolver(
     /** [consumes] lists the media types from `@Consumes`. An empty list keeps the default for the body type. */
     fun binderFor(parameter: MethodParameter, consumes: List<String> = emptyList()): ArgumentBinder? {
         val type = parameter.classifier ?: return null
+        val pagination = parameter.annotation<Pagination>()
+        require(pagination == null || type == PageRequest::class) { "$parameter: @Pagination requires PageRequest" }
 
         parameter.annotation<PathVariable>()?.let { annotation ->
             val name = annotation.name.ifBlank { parameter.name }
@@ -76,12 +80,36 @@ internal class BuiltinArgumentResolver(
             HttpRequest::class -> return ArgumentBinder { it }
             HttpHeaders::class -> return ArgumentBinder { it.headers }
             RequestContext::class -> return ArgumentBinder { currentRequestContext() }
+            PageRequest::class -> return pageRequest(parameter, pagination ?: Pagination())
             Form::class -> return ArgumentBinder { Form.cached(it) }
         }
         if (StringConverters.isSimple(type) || (type in COLLECTIONS && elementType(parameter)?.let(StringConverters::isSimple) == true)) {
             return requestParam(parameter, type, parameter.name)
         }
         return null
+    }
+
+    private fun pageRequest(parameter: MethodParameter, limits: Pagination): ArgumentBinder {
+        require(limits.defaultSize in 1..limits.maxSize && limits.maxSize < Int.MAX_VALUE) {
+            "$parameter: @Pagination requires 1 <= defaultSize <= maxSize < ${Int.MAX_VALUE}"
+        }
+        return ArgumentBinder { request ->
+            val rawPage = request.queryParameter("page")
+            val rawSize = request.queryParameter("size")
+            if (rawPage == null && rawSize == null && parameter.hasDefault) return@ArgumentBinder ArgumentBinder.Missing
+            val page = rawPage?.let {
+                it.toLongOrNull() ?: throw BindingException("Query parameter 'page' must be an integer")
+            } ?: 0L
+            val size = rawSize?.let {
+                it.toIntOrNull() ?: throw BindingException("Query parameter 'size' must be an integer")
+            } ?: limits.defaultSize
+            if (size !in 1..limits.maxSize) throw BindingException("Query parameter 'size' must be between 1 and ${limits.maxSize}")
+            try {
+                PageRequest(page, size)
+            } catch (e: IllegalArgumentException) {
+                throw BindingException(e.message ?: "Invalid page request", e)
+            }
+        }
     }
 
     private fun requestParam(parameter: MethodParameter, type: KClass<*>, name: String, strict: Boolean = false): ArgumentBinder =

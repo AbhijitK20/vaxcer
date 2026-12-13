@@ -1,3 +1,16 @@
+public final class io/vaxcer/ApplicationMode : java/lang/Enum {
+	public static final field WEB Lio/vaxcer/ApplicationMode;
+	public static final field WORKER Lio/vaxcer/ApplicationMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/ApplicationMode;
+	public static fun values ()[Lio/vaxcer/ApplicationMode;
+}
+
+public abstract interface class io/vaxcer/ApplicationObserver : io/vaxcer/core/container/VaxelObserver {
+	public abstract fun configured (Ljava/util/List;Ljava/util/Set;)V
+	public abstract fun routesRegistered (Ljava/util/List;Lkotlin/jvm/functions/Function2;II)V
+}
+
 public final class io/vaxcer/CronWorkerKt {
 	public static final fun cronWorker (Ljava/lang/String;Ljava/lang/String;Ljava/time/ZoneId;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/core/ApplicationWorker;
 	public static synthetic fun cronWorker$default (Ljava/lang/String;Ljava/lang/String;Ljava/time/ZoneId;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/core/ApplicationWorker;
@@ -14,6 +27,7 @@ public final class io/vaxcer/VaxcerApplication {
 	public final fun getEnvironment ()Lio/vaxcer/core/env/Environment;
 	public final fun getPort ()I
 	public final fun getServer ()Lio/vaxcer/web/server/HttpServer;
+	public final fun getServerOrNull ()Lio/vaxcer/web/server/HttpServer;
 	public final fun stop ()V
 }
 
@@ -29,6 +43,7 @@ public final class io/vaxcer/VaxcerBuilder {
 	public final fun getInstallShutdownHook ()Z
 	public final fun getIoThreads ()Ljava/lang/Integer;
 	public final fun getMaxContentLength ()Ljava/lang/Integer;
+	public final fun getMode ()Lio/vaxcer/ApplicationMode;
 	public final fun getPort ()Ljava/lang/Integer;
 	public final fun getRouteAccess ()Lio/vaxcer/web/routing/RouteAccess;
 	public final fun getScanPackages ()Ljava/util/List;
@@ -45,6 +60,7 @@ public final class io/vaxcer/VaxcerBuilder {
 	public final fun setInstallShutdownHook (Z)V
 	public final fun setIoThreads (Ljava/lang/Integer;)V
 	public final fun setMaxContentLength (Ljava/lang/Integer;)V
+	public final fun setMode (Lio/vaxcer/ApplicationMode;)V
 	public final fun setPort (Ljava/lang/Integer;)V
 	public final fun setRouteAccess (Lio/vaxcer/web/routing/RouteAccess;)V
 	public final fun setShutdownGracePeriod-BwNAW2A (Lkotlin/time/Duration;)V
@@ -53,8 +69,12 @@ public final class io/vaxcer/VaxcerBuilder {
 }
 
 public final class io/vaxcer/VaxcerKt {
+	public static final fun prepareVaxcerContext (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/core/container/VaxelContainer;
+	public static synthetic fun prepareVaxcerContext$default (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/core/container/VaxelContainer;
 	public static final fun runVaxcer (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/VaxcerApplication;
 	public static synthetic fun runVaxcer$default (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/VaxcerApplication;
 	public static final fun vaxcer (Lkotlin/jvm/functions/Function1;)Lio/vaxcer/web/server/HttpServer;
+	public static final fun withPreparedVaxcerContext (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withPreparedVaxcerContext$default (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "properties": [
+    {"name": "vaxcer.shell.enabled", "type": "kotlin.Boolean", "required": false, "nullable": false, "hasDefault": true}
+  ]
+}

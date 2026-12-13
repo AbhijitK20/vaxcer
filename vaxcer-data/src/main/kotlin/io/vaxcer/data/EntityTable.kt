@@ -19,12 +19,8 @@ public class EntityTable<T : Any, ID : Any> @JvmOverloads @PublishedApi internal
     public suspend fun findById(id: ID): T? =
         client.sql(mapping.selectById).bindColumn("id", id, idType).map(rowMapper).oneOrNull()
 
-    public suspend fun count(filter: TableWhere<T>.() -> Unit = {}): Long {
-        val where = TableWhere(mapping, client.database).apply(filter)
-        val query = client.sql("SELECT ${mapping.dialect.countRows} FROM ${mapping.tableSql}" + where.whereSql())
-        where.bindConditions(query::bindColumn)
-        return query.mapTo<Long>().one()
-    }
+    public suspend fun count(filter: TableWhere<T>.() -> Unit = {}): Long =
+        countRows(TableWhere(mapping, client.database).apply(filter))
 
     /** Inserts one row. A null ID requests a database-generated key. Returns the key in either case. */
     public suspend fun insert(entity: T): ID {

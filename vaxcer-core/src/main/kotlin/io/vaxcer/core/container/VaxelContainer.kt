@@ -1,8 +1,11 @@
 package io.vaxcer.core.container
 
 import io.vaxcer.core.Component
+import io.vaxcer.core.EventPublisher
 import io.vaxcer.core.env.Environment
 import org.slf4j.LoggerFactory
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.reflect.KClass
 
 /**
@@ -19,6 +22,17 @@ public class VaxelContainer(
     private val creating = LinkedHashSet<String>()
     private val created = ArrayList<CreatedVaxel>()
 
+    /** Register a startup observer before scanning. No dependency graph is retained by default. */
+    public var observer: VaxelObserver? = null
+        set(value) {
+            check(state == State.REGISTERING) { "Set the observer before refresh" }
+            field = value
+        }
+
+    /** Snapshot of the definitions selected for refresh. Reading it never creates a Vaxel. */
+    public val vaxelDefinitions: List<VaxelDefinition>
+        get() = if (state == State.REGISTERING) definitions.values.filterNot(::isShadowedFallback) else definitions.values.toList()
+
     @Volatile
     private var state = State.REGISTERING
 
@@ -29,6 +43,9 @@ public class VaxelContainer(
     init {
         registerInstance("vaxelContainer", this)
         registerInstance("environment", environment)
+        register(VaxelDefinition("eventPublisher", EventPublisher::class, fallback = true, source = "Vaxcer default") {
+            ApplicationEvents()
+        })
     }
 
     // ---------- Registration ----------
@@ -56,7 +73,10 @@ public class VaxelContainer(
      * Only registers definitions that satisfy their `@Profile` and `@ConditionalOnProperty` conditions.
      */
     public fun registerClass(type: KClass<*>) {
-        ReflectiveVaxels(environment).definitionsFor(type).forEach(::register)
+        ReflectiveVaxels(environment).definitionsFor(type).forEach {
+            register(it)
+            observer?.definition(it, generated = false)
+        }
     }
 
     /**
@@ -75,7 +95,13 @@ public class VaxelContainer(
             }
             if (components.isNotEmpty() || hasGeneratedClients) {
                 val context = GeneratedVaxelContext(environment)
-                components.forEach { component -> component.definitions(context).forEach(::register) }
+                for (component in components) {
+                    context.usedReflection = false
+                    for (definition in component.definitions(context)) {
+                        register(definition)
+                        observer?.definition(definition, generated = !context.usedReflection)
+                    }
+                }
                 definitionMode = "generated"
                 log.info("Using {} generated Vaxel definitions; skipping classpath scanning", components.size)
                 return
@@ -124,9 +150,10 @@ public class VaxelContainer(
     public fun refresh() {
         check(state == State.REGISTERING) { "The container has already been refreshed" }
         state = State.REFRESHING
-        dropShadowedFallbacks()
+        definitions.values.removeAll(::isShadowedFallback)
         try {
             definitions.values.toList().forEach(::instanceOf)
+            (instances["eventPublisher"] as? ApplicationEvents)?.bind(eventTargets(), definitionMode == "generated")
         } catch (e: Throwable) {
             destroyCreated()
             state = State.CLOSED
@@ -136,15 +163,15 @@ public class VaxelContainer(
         log.debug("Created {} Vaxels", created.size)
     }
 
-    /** Removes fallback definitions when a user-defined Vaxel supplies the same type. */
-    private fun dropShadowedFallbacks() {
-        val fallbacks = definitions.values.filter { it.fallback }
-        for (fallback in fallbacks) {
-            val shadowed = definitions.values.any {
-                !it.fallback && fallback.fallbackType.javaObjectType.isAssignableFrom(it.type.javaObjectType)
-            }
-            if (shadowed) definitions.remove(fallback.name)
+    private fun isShadowedFallback(definition: VaxelDefinition): Boolean =
+        definition.fallback && definitions.values.any {
+            !it.fallback && definition.fallbackType.javaObjectType.isAssignableFrom(it.type.javaObjectType)
         }
+
+    /** Keep the first occurrence of each instance in creation order, even when several factories return it. */
+    private fun eventTargets(): List<Any> {
+        val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>(created.size))
+        return created.mapNotNull { it.instance.takeIf(seen::add) }
     }
 
     private fun instanceOf(definition: VaxelDefinition): Any {
@@ -164,7 +191,15 @@ public class VaxelContainer(
                 if (cause is VaxelCreationException) throw cause
                 throw VaxelCreationException("Failed to create Vaxel $definition: ${cause.message}", cause)
             }
-            val destroy = Lifecycle.invokePostConstructAndCollectDestroy(definition, instance)
+            val destroy = try {
+                Lifecycle.invokePostConstructAndCollectDestroy(definition, instance)
+            } catch (failure: Throwable) {
+                // Initialization failed before the normal shutdown callbacks could be recorded.
+                if (instance is AutoCloseable) {
+                    runCatching { instance.close() }.onFailure { failure.addSuppressed(it) }
+                }
+                throw failure
+            }
             instances[definition.name] = instance
             created += CreatedVaxel(definition, instance, destroy)
             return instance
@@ -183,6 +218,12 @@ public class VaxelContainer(
 
         if (point.multiple) {
             val vaxels = if (point is ElementPoint) point.select(candidates, ::instanceOf) else candidates.map(::instanceOf)
+            if (observer != null && state == State.REFRESHING && creating.isNotEmpty()) {
+                for (candidate in candidates) {
+                    val resolved = instances[candidate.name] ?: continue
+                    if (vaxels.any { it === resolved }) observer?.dependency(creating.last(), candidate.name)
+                }
+            }
             @Suppress("UNCHECKED_CAST")
             return vaxels.map(target::cast) as T
         }
@@ -191,6 +232,9 @@ public class VaxelContainer(
             0 -> if (point.optional) return null else throw NoSuchVaxelException(noCandidateMessage(point))
             1 -> candidates.single()
             else -> choose(point, candidates)
+        }
+        if (observer != null && state == State.REFRESHING && creating.isNotEmpty()) {
+            observer?.dependency(creating.last(), chosen.name)
         }
         return target.cast(instanceOf(chosen))
     }
@@ -243,6 +287,7 @@ public class VaxelContainer(
     }
 
     private fun destroyCreated() {
+        (instances["eventPublisher"] as? ApplicationEvents)?.clear()
         for (vaxel in created.asReversed()) {
             for (callback in vaxel.destroy) {
                 try {

@@ -16,6 +16,7 @@ import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Nullability
+import com.google.devtools.ksp.symbol.Variance
 
 /**
  * Generates Vaxel definitions that call constructors directly. The definitions follow the same rules as ReflectiveVaxels.
@@ -164,6 +165,14 @@ internal class ComponentGenerator(
     }
 
     private fun write(components: List<KSClassDeclaration>, rendered: List<String>, interfaces: List<KSClassDeclaration>, files: List<KSFile>) {
+        val listeners = components.mapNotNull { type ->
+            try {
+                listenerCalls(type)
+            } catch (e: Fallback) {
+                logger.info("vaxcer-ksp: using reflection for event listeners on ${type.qualifiedName!!.asString()} (${e.message})", type)
+                null
+            }
+        }
         val declarations = components.ifEmpty { interfaces }
         val moduleId = options["vaxcer.module"]
             ?: commonPackage(declarations.map { it.packageName.asString() }).replace('.', '_').ifEmpty { "root" } +
@@ -178,6 +187,7 @@ internal class ComponentGenerator(
             out.write("import io.vaxcer.core.container.VaxelDefinition\n")
             out.write("import io.vaxcer.core.container.GeneratedVaxelRegistry\n")
             out.write("import io.vaxcer.core.container.GeneratedComponent\n")
+            if (listeners.isNotEmpty()) out.write("import io.vaxcer.core.container.GeneratedEventListener\n")
             out.write("import kotlin.reflect.typeOf\n\n")
             out.write("public class $className : GeneratedVaxelRegistry {\n")
             out.write("    override val components: List<GeneratedComponent> = listOf(\n")
@@ -188,11 +198,42 @@ internal class ComponentGenerator(
                 interfaces.forEach { out.write("        ${str(binaryName(it))},\n") }
                 out.write("    )\n")
             }
+            if (listeners.isNotEmpty()) {
+                out.write("    override val listeners: Map<kotlin.reflect.KClass<*>, List<GeneratedEventListener>> = mapOf(\n")
+                listeners.forEach { out.write("        $it,\n") }
+                out.write("    )\n")
+            }
             out.write("}\n")
         }
         codeGenerator.createNewFileByPath(dependencies, "META-INF/services/$REGISTRY", "").bufferedWriter().use {
             it.write("$GENERATED_PACKAGE.$className\n")
         }
         logger.info("vaxcer-ksp: generated ${components.size} Vaxel definitions in $GENERATED_PACKAGE.$className")
+    }
+
+    /** Fall back for the whole class so direct and reflective handlers are never mixed or duplicated. */
+    private fun listenerCalls(type: KSClassDeclaration): String? {
+        val methods = type.getAllFunctions().filter { it.annotation("io.vaxcer.core.EventListener") != null }.toList()
+        if (methods.isEmpty()) return null
+        checkAccessible(type)
+        if (type.typeParameters.isNotEmpty()) throw Fallback("generic listener class")
+        val owner = reference(type)
+        val receiver = if (type.classKind == ClassKind.OBJECT) owner else "(target as $owner)"
+        val calls = methods.map { function ->
+            checkAccessible(function)
+            val name = function.simpleName.asString()
+            val parameter = function.parameters.singleOrNull()
+            if (parameter == null || function.extensionReceiver != null || parameter.isVararg || function.typeParameters.isNotEmpty()) {
+                throw Fallback("invalid listener signature")
+            }
+            val event = parameter.type.resolve()
+            if (event.declaration is KSTypeAlias || event.arguments.any { it.variance != Variance.STAR }) {
+                throw Fallback("event type requires runtime validation")
+            }
+            val argument = if (event.declaration.qualifiedName?.asString() == "kotlin.Any") "event" else "event as ${renderType(event)}"
+            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}) { target, event -> " +
+                "$receiver.${escape(name)}($argument) }"
+        }
+        return "$owner::class to listOf(\n            ${calls.joinToString(",\n            ")},\n        )"
     }
 }

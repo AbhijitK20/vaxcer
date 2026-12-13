@@ -1,9 +1,11 @@
 package io.vaxcer.data
 
+import io.vaxcer.core.pagination.PageRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 
@@ -28,8 +30,31 @@ public open class MappedTable<T : Any> @PublishedApi internal constructor(
     public fun <V> findBy(property: KProperty1<T, V>, value: V): Flow<T> = find { where(property, value) }
 
     /** Streams rows that match all conditions in [configure]. */
-    public fun find(configure: TableSelect<T>.() -> Unit): Flow<T> {
+    public fun find(configure: TableSelect<T>.() -> Unit): Flow<T> =
+        rows(TableSelect(mapping, client.database).apply(configure))
+
+    /** Reads up to one extra row to determine whether another page exists. Omit `limit` in [configure]. */
+    public suspend fun slice(request: PageRequest, configure: TableSelect<T>.() -> Unit = {}): Slice<T> {
         val selection = TableSelect(mapping, client.database).apply(configure)
+        selection.pageLimit(request.size + 1, request.offset)
+        return rows(selection).toList().toSlice(request)
+    }
+
+    /** Reads one page and counts all matching rows in a separate query. Omit `limit` in [configure]. */
+    public suspend fun page(request: PageRequest, configure: TableSelect<T>.() -> Unit = {}): Page<T> {
+        val selection = TableSelect(mapping, client.database).apply(configure)
+        selection.pageLimit(request.size, request.offset)
+        val content = rows(selection).toList()
+        return Page(content, request.page, request.size, countRows(selection))
+    }
+
+    internal suspend fun countRows(where: TableWhere<T>): Long {
+        val query = client.sql("SELECT ${mapping.dialect.countRows} FROM ${mapping.tableSql}" + where.whereSql())
+        where.bindConditions(query::bindColumn)
+        return query.mapTo<Long>().one()
+    }
+
+    private fun rows(selection: TableSelect<T>): Flow<T> {
         val query = client.sql(selection.sql())
         selection.bind(query::bindColumn)
         // SQL Server rejects a page of zero rows. No database needs a query to return one.

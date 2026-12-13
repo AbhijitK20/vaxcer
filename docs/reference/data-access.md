@@ -73,6 +73,28 @@ val deleted = roles.deleteByKey {
 
 테이블과 제약 조건은 앱이 사용하는 마이그레이션으로 만드세요. 네이티브 이미지를 빌드할 때 리플렉션으로만 접근하는 모델은 주 생성자와 프로퍼티의 리플렉션 메타데이터도 등록해야 합니다. [네이티브 이미지](../guide/native-image)
 
+### 페이지 단위로 조회하기 {#pagination}
+
+다음 페이지가 있는지만 확인하려면 `slice`를 사용하세요. [컨트롤러가 받은 요청](../guide/controllers#pagination)을 그대로 전달하거나 `PageRequest(page = 1, size = 10)`처럼 직접 생성하세요. 첫 페이지 번호는 0입니다.
+
+```kotlin
+import io.vaxcer.core.pagination.PageRequest
+import io.vaxcer.data.MappedTable
+import io.vaxcer.data.Slice
+
+suspend fun withoutSubtitle(books: MappedTable<Book>, request: PageRequest): Slice<Book> =
+    books.slice(request) {
+        where(Book::subtitle, null)
+        orderBy(Book::displayName)
+    }
+```
+
+`Slice`의 `content`에는 최대 `size`건을 담습니다. 한 행을 더 읽을 수 있으면 `hasNext`가 `true`입니다. 요청한 크기만큼만 남아 있으면 `false`입니다. 전체 개수를 세는 쿼리는 실행하지 않습니다.
+
+전체 개수가 필요하면 같은 블록에 `books.page(request)`를 사용하세요. `Page`는 같은 조건으로 개수를 따로 조회해 `totalElements`와 `totalPages`도 제공합니다. 조회 사이에 데이터가 바뀌면 결과와 개수가 달라질 수 있습니다. 두 쿼리가 같은 시점의 데이터를 읽어야 한다면 적절한 격리 수준의 트랜잭션을 사용하세요.
+
+두 방식 모두 기본 키로 정렬 순서를 확정합니다. `limit`은 블록에서 호출하지 마세요. `slice`에 행 잠금을 적용하면 추가로 읽는 행도 잠글 수 있습니다.
+
 ### 조회한 행 잠그기 {#row-locks}
 
 잠금이 필요한 조회는 `db.transactional` 안에서 수집하세요. 여러 트랜잭션이 공유 잠금을 함께 보유해도 되면 `forShare()`, 변경할 행을 잠글 때는 `forUpdate()`를 호출하세요. 트랜잭션이 끝나면 DB가 잠금을 해제합니다.

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "properties": [
+    {"name": "vaxcer.tracing.enabled", "type": "kotlin.Boolean", "required": false, "nullable": false, "hasDefault": true}
+  ]
+}

@@ -11,7 +11,7 @@ import kotlin.time.Duration
 /** A running application. Closes container resources after stopping the workers and server. */
 public class VaxcerApplication internal constructor(
     public val container: VaxelContainer,
-    public val server: HttpServer,
+    public val serverOrNull: HttpServer?,
     private val gracePeriod: Duration,
     /** Set when [stop] starts. The readiness endpoint then answers 503. */
     private val stopping: AtomicBoolean,
@@ -33,6 +33,9 @@ public class VaxcerApplication internal constructor(
         }
     }
 
+    /** The running HTTP server. Use [serverOrNull] when the application can run in worker mode. */
+    public val server: HttpServer get() = checkNotNull(serverOrNull) { "Worker mode has no HTTP server" }
+
     public val port: Int get() = server.port
 
     public val environment: io.vaxcer.core.env.Environment get() = container.environment
@@ -43,7 +46,7 @@ public class VaxcerApplication internal constructor(
         val workers = startedWorkers.asReversed()
         try {
             workers.forEach { worker -> stopSafely(worker) { worker.beginShutdown() } }
-            server.stop(gracePeriod)
+            serverOrNull?.stop(gracePeriod)
         } finally {
             workers.forEach { worker -> stopSafely(worker) { worker.stop() } }
             container.close()

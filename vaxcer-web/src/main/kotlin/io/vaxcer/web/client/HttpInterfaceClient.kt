@@ -8,6 +8,7 @@ import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.resolveMapping
 import io.vaxcer.web.annotation.resolveName
 import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.http.ServerSentEvent
 import io.vaxcer.web.routing.MappingPaths
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
@@ -39,7 +40,8 @@ import kotlinx.coroutines.flow.Flow
  * ```
  *
  * Declare methods as suspend functions unless they return a [Flow].
- * - `Flow<T>` reads NDJSON records. Specify concrete types for all nested type arguments. Each collection sends a new request.
+ * - `Flow<ServerSentEvent<T>>` reads SSE, and other `Flow<T>` returns read NDJSON.
+ *   Specify concrete types for all nested type arguments. Each collection sends a new request.
  * - A non-null value requires a 2xx status. Other statuses raise [WebClientResponseException].
  * - A nullable value returns null on 404.
  * - `Unit` discards the response body.
@@ -100,7 +102,7 @@ public object HttpInterfaceClients {
         private val returnType: Type,
         private val kind: Kind,
     ) {
-        enum class Kind { BODY, NULLABLE_BODY, UNIT, RESPONSE, NDJSON }
+        enum class Kind { BODY, NULLABLE_BODY, UNIT, RESPONSE, NDJSON, SSE }
 
         fun invoke(client: WebClient, values: Array<out Any?>): Any? {
             var resolvedPath = path
@@ -123,6 +125,7 @@ public object HttpInterfaceClients {
             // A Flow is returned immediately, even when the method is declared suspend.
             val execute: suspend () -> Any? = when (kind) {
                 Kind.NDJSON -> return request.retrieveNdjson(returnType)
+                Kind.SSE -> return request.retrieveSse(returnType)
                 Kind.RESPONSE -> { -> request.exchange() }
                 Kind.UNIT -> { -> request.exchange().requireSuccess(); Unit }
                 Kind.NULLABLE_BODY -> { -> request.retrieveOrNull(returnType) }
@@ -154,7 +157,12 @@ public object HttpInterfaceClients {
                 if (classifier == Flow::class) {
                     val element = returns.arguments.singleOrNull()?.type
                     require(!returns.isMarkedNullable && element != null && !element.isMarkedNullable && element.isConcrete()) {
-                        "$where: NDJSON requires a non-null Flow<T> with a concrete, non-null element type. Found $returns"
+                        "$where: Streaming requires a non-null Flow<T> with a concrete, non-null element type. Found $returns"
+                    }
+                    if (element.classifier == ServerSentEvent::class) {
+                        val data = element.arguments.single().type!!
+                        require(!data.isMarkedNullable) { "$where: SSE requires a non-null data type. Found $returns" }
+                        return MethodCall(method, fullPath, args, data.javaType, Kind.SSE)
                     }
                     return MethodCall(method, fullPath, args, element.javaType, Kind.NDJSON)
                 }

@@ -73,6 +73,28 @@ Supply each key property exactly once in `deleteByKey`. It returns the affected 
 
 Create tables and constraints through your application's migrations. For native images, register reflection metadata for the primary constructor and properties of models accessed only through reflection. [Native images](../guide/native-image)
 
+### Read a page of rows {#pagination}
+
+Use `slice` when you only need to know if another page exists. Pass the [controller parameter](../guide/controllers#pagination) directly or create a request such as `PageRequest(page = 1, size = 10)`. Page numbers start at zero.
+
+```kotlin
+import io.vaxcer.core.pagination.PageRequest
+import io.vaxcer.data.MappedTable
+import io.vaxcer.data.Slice
+
+suspend fun withoutSubtitle(books: MappedTable<Book>, request: PageRequest): Slice<Book> =
+    books.slice(request) {
+        where(Book::subtitle, null)
+        orderBy(Book::displayName)
+    }
+```
+
+The `Slice` contains up to `size` items in `content`. The query reads one extra row to set `hasNext`. If exactly `size` rows remain, `hasNext` is `false`. No count query runs.
+
+For totals, use `books.page(request)` with the same block. The returned `Page` includes `totalElements` and `totalPages` from a separate count query with the same filters. Concurrent changes can affect the count. If both queries must see the same snapshot, use a transaction with an appropriate isolation level.
+
+Both methods use primary keys to break sorting ties. Omit `limit` in the block. A locking `slice` query can also lock the extra row.
+
 ### Lock selected rows {#row-locks}
 
 Collect a locking query inside `db.transactional`. Use `forShare()` when several readers may hold the lock, or `forUpdate()` before writing. The database releases the locks at the end of the transaction.

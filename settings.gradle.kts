@@ -9,6 +9,9 @@ dependencyResolutionManagement {
 include(
     "vaxcer",
     "vaxcer-core",
+    "vaxcer-shell",
+    "vaxcer-devtools",
+    "vaxcer-cli",
     "vaxcer-runtime",
     "vaxcer-web",
     "vaxcer-data",

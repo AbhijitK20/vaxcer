@@ -26,6 +26,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
       text: label('시작', 'Getting started'),
       items: [
         page('/guide/getting-started', '시작하기', 'Getting started'),
+        page('/guide/project-cli', '프로젝트 생성 CLI', 'Project generator'),
         page('/guide/execution-model', '실행 모델', 'Execution model'),
       ],
     },
@@ -58,6 +59,9 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/di', '의존성 주입', 'Dependency injection'),
         page('/guide/configuration', '설정', 'Configuration'),
         page('/guide/local-cache', '조회 캐시', 'Caching lookups'),
+        page('/guide/application-modes', '애플리케이션 실행 모드', 'Application modes'),
+        page('/guide/shell', '셸과 명령어', 'Shell and commands'),
+        page('/guide/devtools', '애플리케이션 진단', 'Application diagnostics'),
         page('/guide/background-jobs', '백그라운드 작업', 'Background jobs'),
         page('/guide/health', '헬스 체크', 'Health checks'),
         page('/guide/metrics', 'Prometheus 메트릭', 'Prometheus metrics'),

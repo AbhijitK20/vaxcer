@@ -1,0 +1,27 @@
+plugins {
+    id("vaxcer.kotlin-app")
+}
+
+description = "Generate runnable Kotlin projects with the vaxcer command"
+
+application {
+    applicationName = "vaxcer"
+    mainClass.set("io.vaxcer.cli.MainKt")
+}
+
+val versions = mapOf(
+    "cliVersion" to version.toString(),
+    // A development build must generate projects that resolve against Maven Central.
+    "vaxcerVersion" to if (version.toString().endsWith("-SNAPSHOT")) "1.4.0" else version.toString(),
+    "kotlinVersion" to libs.versions.kotlin.get(),
+    "kspVersion" to libs.versions.ksp.get(),
+)
+
+tasks.processResources {
+    inputs.properties(versions)
+    filesMatching("io/vaxcer/cli/versions.properties") { expand(versions) }
+    from(rootProject.layout.projectDirectory) {
+        include("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties")
+        into("io/vaxcer/cli/project")
+    }
+}

@@ -14,6 +14,8 @@ import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.Modifier
 
+private val NATIVE_HANDLER_ANNOTATIONS = HANDLER_ANNOTATIONS + "io.vaxcer.shell.Command"
+
 /** Generates reachability metadata for GraalVM Native Image. */
 internal class NativeMetadataGenerator(
     private val codeGenerator: CodeGenerator,
@@ -22,7 +24,7 @@ internal class NativeMetadataGenerator(
 ) {
     /**
      * Writes application types used through reflection to `META-INF/native-image/.../reachability-metadata.json` for GraalVM Native Image.
-     * Includes components, controllers, configuration classes, handler and `@HttpClient` signature types with their nested properties and type arguments,
+     * Includes components, controllers, configuration classes, HTTP handler, shell command and `@HttpClient` signature types with their nested properties and type arguments,
      * classes named in annotation arguments of handlers, such as `@ApiResponse(type = Problem::class)`, and `@HttpClient` proxies. Framework, JDK, and Kotlin types use their own JAR metadata.
      */
     fun generate(
@@ -51,7 +53,7 @@ internal class NativeMetadataGenerator(
         }
         components.forEach { visitClass(it, types, seen, ::visit) }
         for (type in classes) {
-            val handlers = type.getAllFunctions().filter { function -> HANDLER_ANNOTATIONS.any { function.annotation(it) != null } }.toList()
+            val handlers = type.getAllFunctions().filter { function -> NATIVE_HANDLER_ANNOTATIONS.any { function.annotation(it) != null } }.toList()
             val selects = type.getDeclaredFunctions().filter { it.annotation(SELECT) != null }.toList()
             if (handlers.isEmpty() && selects.isEmpty() && type !in interfaces) continue
             visitClass(type, types, seen, ::visit)
@@ -115,6 +117,4 @@ internal class NativeMetadataGenerator(
         declaration.getSealedSubclasses().forEach { visitClass(it, types, seen, visit) }
         declaration.declarations.filterIsInstance<KSClassDeclaration>().filter { it.isCompanionObject }.forEach { visitClass(it, types, seen, visit) }
     }
-
-    private fun json(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }

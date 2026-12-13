@@ -133,8 +133,31 @@ public class io/vaxcer/data/MappedTable {
 	public final fun findBy (Lkotlin/reflect/KProperty1;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun getRowMapper ()Lio/vaxcer/data/RowMapper;
 	public final fun insert (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun page (Lio/vaxcer/core/pagination/PageRequest;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun page$default (Lio/vaxcer/data/MappedTable;Lio/vaxcer/core/pagination/PageRequest;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun slice (Lio/vaxcer/core/pagination/PageRequest;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun slice$default (Lio/vaxcer/data/MappedTable;Lio/vaxcer/core/pagination/PageRequest;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun upsertReturning (Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun upsertReturning$default (Lio/vaxcer/data/MappedTable;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/data/Page {
+	public fun <init> (Ljava/util/List;JIJ)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()J
+	public final fun component3 ()I
+	public final fun component4 ()J
+	public final fun copy (Ljava/util/List;JIJ)Lio/vaxcer/data/Page;
+	public static synthetic fun copy$default (Lio/vaxcer/data/Page;Ljava/util/List;JIJILjava/lang/Object;)Lio/vaxcer/data/Page;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ljava/util/List;
+	public final fun getHasNext ()Z
+	public final fun getPage ()J
+	public final fun getSize ()I
+	public final fun getTotalElements ()J
+	public final fun getTotalPages ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/vaxcer/data/PoolProperties {
@@ -192,6 +215,23 @@ public abstract interface class io/vaxcer/data/RowMapper {
 
 public abstract interface annotation class io/vaxcer/data/Select : java/lang/annotation/Annotation {
 	public abstract fun sql ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/data/Slice {
+	public fun <init> (Ljava/util/List;JIZ)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()J
+	public final fun component3 ()I
+	public final fun component4 ()Z
+	public final fun copy (Ljava/util/List;JIZ)Lio/vaxcer/data/Slice;
+	public static synthetic fun copy$default (Lio/vaxcer/data/Slice;Ljava/util/List;JIZILjava/lang/Object;)Lio/vaxcer/data/Slice;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ljava/util/List;
+	public final fun getHasNext ()Z
+	public final fun getPage ()J
+	public final fun getSize ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/vaxcer/data/SortOrder : java/lang/Enum {

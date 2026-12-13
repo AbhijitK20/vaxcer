@@ -1,6 +1,14 @@
 plugins {
     id("vaxcer.kotlin-library")
+    id("vaxcer.configuration-metadata")
     id("vaxcer.publish")
+}
+
+ksp {
+    arg("vaxcer.bind.io.vaxcer.openapi.OpenApiProperties", "vaxcer.openapi")
+    arg("vaxcer.key.vaxcer.openapi.source", "kotlin.String?")
+    arg("vaxcer.key.vaxcer.openapi.exclude-paths", "kotlin.collections.Set<kotlin.String>")
+    arg("vaxcer.key.vaxcer.openapi.spec-version", "kotlin.String")
 }
 
 description = "Generated OpenAPI 3.1 and 3.2 documents, classpath JSON contracts, and Swagger UI"

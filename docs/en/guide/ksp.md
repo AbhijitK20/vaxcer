@@ -56,6 +56,37 @@ Each application can scan different packages. The runtime checks for collisions 
   - vaxcer invokes a handler through reflection if it is `private` or `protected`, uses a type variable or `vararg`, or has four or more parameters with default values.
   - A handler with a default parameter also uses reflection if its controller declares or inherits another function with the same name, even when that function has no route annotation.
 
+## Read configuration keys in a tool {#configuration-metadata}
+
+`vaxcer-ksp` generates `META-INF/vaxcer/configuration-metadata.json` in each module that declares `@ConfigurationProperties`. Framework modules provide their built-in settings at the same path. Call `classLoader.getResources("META-INF/vaxcer/configuration-metadata.json")` and read the `properties` arrays from all modules.
+
+```kotlin
+@ConfigurationProperties("payment")
+data class PaymentProperties(
+    val apiUrl: String,
+    val retry: Retry = Retry(),
+) {
+    data class Retry(val maxAttempts: Int = 3)
+}
+```
+
+Two entries from this class show how to distinguish a required key from one with a default.
+
+```json
+{
+  "version": 1,
+  "properties": [
+    {"name": "payment.api-url", "type": "kotlin.String", "required": true, "nullable": false, "hasDefault": false},
+    {"name": "payment.retry.max-attempts", "type": "kotlin.Int", "required": false, "nullable": false, "hasDefault": true}
+  ]
+}
+```
+
+- `required` indicates whether the binder needs the key when binding its containing object. It is `false` for nullable parameters and parameters with defaults. The binder also accepts missing collections, maps, and nested objects whose constructor parameters are all nullable or have defaults.
+- `nullable` indicates whether the parameter accepts `null`. `hasDefault` indicates the presence of a default. The generator does not execute default expressions or record values from configuration files or environment variables.
+- In `name`, `[]` represents a collection element and `.*` represents a map key. For example, `servers[].host` describes paths such as `servers[0].host`. The `type` field includes type arguments. For enums, `enumValues` lists the constant names. When KSP exposes property KDoc or a class `@property` or `@param` tag, `description` contains that text.
+- Read only files with a supported `version`. Ignore unknown optional fields added within a version. Changes to the meaning or structure of existing fields require a new version.
+
 ## vaxcer.di.mode
 
 | Value | Behavior |

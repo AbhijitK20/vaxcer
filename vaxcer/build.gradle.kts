@@ -1,7 +1,16 @@
 // Application dependency: io.github.vaxcer:vaxcer
 plugins {
     id("vaxcer.kotlin-library")
+    id("vaxcer.configuration-metadata")
     id("vaxcer.publish")
+}
+
+ksp {
+    arg("vaxcer.bind.io.vaxcer.ServerProperties", "vaxcer.server")
+    arg("vaxcer.bind.io.vaxcer.VaxcerProperties", "vaxcer")
+    arg("vaxcer.bind.io.vaxcer.StaticProperties", "vaxcer.static")
+    arg("vaxcer.bind.io.vaxcer.HealthProperties", "vaxcer.health")
+    arg("vaxcer.bind.io.vaxcer.HttpClientProperties", "vaxcer.http.client")
 }
 
 description = "A coroutine-based web framework for Kotlin with an embedded Netty server"

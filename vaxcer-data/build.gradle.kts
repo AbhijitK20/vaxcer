@@ -1,7 +1,12 @@
 // SQL access to PostgreSQL, MySQL, MariaDB, H2, SQL Server, and Oracle through R2DBC. Add the driver for the database you use.
 plugins {
     id("vaxcer.kotlin-library")
+    id("vaxcer.configuration-metadata")
     id("vaxcer.publish")
+}
+
+ksp {
+    arg("vaxcer.bind.io.vaxcer.data.DatabaseProperties", "vaxcer.data.datasource")
 }
 
 description = "SQL access to PostgreSQL, MySQL, MariaDB, H2, SQL Server, and Oracle through R2DBC"

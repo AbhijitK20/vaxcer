@@ -23,11 +23,13 @@ public class TestApplication internal constructor(
 ) : AutoCloseable {
     public val port: Int get() = application.port
 
-    /** Client for this application. It uses the application's JsonMapper to encode and decode bodies. */
-    public val client: TestClient = TestClient(
-        "http://127.0.0.1:${application.port}",
-        application.container.getOrNull<JsonMapper>() ?: JsonMapper.builder().findAndAddModules().build(),
-    )
+    /** Uses the application's JsonMapper. Accessing this client in worker mode throws [IllegalStateException]. */
+    public val client: TestClient by lazy {
+        TestClient(
+            "http://127.0.0.1:${application.port}",
+            application.container.getOrNull<JsonMapper>() ?: JsonMapper.builder().findAndAddModules().build(),
+        )
+    }
 
     public fun <T : Any> vaxel(type: KClass<T>): T = application.container.get(type)
 

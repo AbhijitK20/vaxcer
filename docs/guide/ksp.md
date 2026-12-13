@@ -56,6 +56,37 @@ KSP는 다음 오류를 발견하면 소스 위치와 원인을 표시하고 빌
   - 핸들러가 `private` 또는 `protected`이거나 타입 변수 또는 `vararg`를 쓰면 리플렉션으로 호출합니다. 기본값이 있는 파라미터가 4개 이상일 때도 마찬가지입니다.
   - 기본값이 있는 핸들러와 이름이 같은 함수가 컨트롤러에 있으면 해당 핸들러를 리플렉션으로 호출합니다. 상속한 함수와 라우트로 등록하지 않은 함수도 포함됩니다.
 
+## 설정 키를 도구에서 읽기 {#configuration-metadata}
+
+`vaxcer-ksp`는 `@ConfigurationProperties`가 선언된 모듈에 `META-INF/vaxcer/configuration-metadata.json`을 생성합니다. 각 프레임워크 모듈도 직접 읽는 내장 설정 키를 같은 경로에 제공합니다. 도구에서 `classLoader.getResources("META-INF/vaxcer/configuration-metadata.json")`로 모든 모듈의 파일을 열고 `properties` 목록을 함께 읽으세요.
+
+```kotlin
+@ConfigurationProperties("payment")
+data class PaymentProperties(
+    val apiUrl: String,
+    val retry: Retry = Retry(),
+) {
+    data class Retry(val maxAttempts: Int = 3)
+}
+```
+
+위 클래스에서 생성한 항목 중 두 개를 보면 필수 설정과 기본값이 있는 설정을 구분할 수 있습니다.
+
+```json
+{
+  "version": 1,
+  "properties": [
+    {"name": "payment.api-url", "type": "kotlin.String", "required": true, "nullable": false, "hasDefault": false},
+    {"name": "payment.retry.max-attempts", "type": "kotlin.Int", "required": false, "nullable": false, "hasDefault": true}
+  ]
+}
+```
+
+- `required`는 해당 객체를 바인딩할 때 이 키를 생략할 수 있는지 나타냅니다. 기본값이 있거나 `null`을 허용하면 `false`입니다. 빈 컬렉션이나 맵, 모든 생성자 인자를 생략할 수 있는 중첩 객체도 바인더 규칙에 따라 생략할 수 있습니다.
+- `nullable`은 `null` 허용 여부입니다. `hasDefault`는 기본값의 존재 여부입니다. 생성기는 기본값 표현식을 실행하지 않습니다. 설정 파일과 환경 변수의 실제 값도 기록하지 않습니다.
+- `name`에서 `[]`는 목록 원소, `.*`는 맵의 임의 키입니다. 예를 들어 `servers[].host`는 `servers[0].host`와 같은 경로를 나타냅니다. `type`에는 타입 인자가 들어갑니다. 열거형은 `enumValues`에 상수 이름을 제공합니다. KSP에서 읽을 수 있는 프로퍼티 KDoc과 클래스의 `@property` 또는 `@param` 설명은 `description`에 들어갑니다.
+- 도구는 지원하는 `version`의 파일만 처리하세요. 같은 버전에 새 선택 필드가 추가되면 모르는 필드를 무시하세요. 기존 필드의 의미나 구조가 달라질 때는 버전 번호를 올립니다.
+
 ## vaxcer.di.mode
 
 | 값 | 동작 |

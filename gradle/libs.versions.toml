@@ -1,4 +1,5 @@
 [versions]
+jline = "4.7.1"
 kotlin = "2.5.0"
 coroutines = "1.11.0"
 netty = "4.2.22.Final"
@@ -31,6 +32,8 @@ nimbus-jose-jwt = "10.11"
 opentelemetry = "1.68.0"
 
 [libraries]
+jline-reader = { module = "org.jline:jline-reader", version.ref = "jline" }
+jline-terminal-ffm = { module = "org.jline:jline-terminal-ffm", version.ref = "jline" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 exposed-r2dbc = { module = "org.jetbrains.exposed:exposed-r2dbc", version.ref = "exposed" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
