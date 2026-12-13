@@ -8,6 +8,7 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFile
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
+import com.google.devtools.ksp.symbol.KSTypeParameter
 
 /** Describes constructor parameters without evaluating their default expressions or reading application settings. */
 internal class ConfigurationMetadataGenerator(
@@ -60,51 +61,62 @@ internal class ConfigurationMetadataGenerator(
         for (parameter in parameters) {
             val name = parameter.name?.asString() ?: continue
             val path = propertyPath(prefix, name)
-            val type = parameter.type.resolve()
-            val leaf = element(type, path)
-            val nested = actual(leaf.first) as? KSClassDeclaration
+            val type = parameter.type.resolve().configurationType()
+            val (nested, nestedPath) = type.element(path)
             val enums = if (nested?.classKind == ClassKind.ENUM_CLASS) {
                 nested.declarations.filterIsInstance<KSClassDeclaration>()
                     .filter { it.classKind == ClassKind.ENUM_ENTRY }.map { it.simpleName.asString() }.toList()
             } else emptyList()
             val objectType = nested?.takeIf { it.classKind == ClassKind.CLASS && !it.isScalar() }
-            val emptyObject = objectType?.primaryConstructor?.parameters?.all { it.hasDefault || it.type.resolve().isMarkedNullable } == true
+            val emptyObject = objectType?.primaryConstructor?.parameters?.all { it.hasDefault || it.type.resolve().configurationType().nullable } == true
             keys += ConfigurationKey(
-                path, typeLabel(type), type.isMarkedNullable, parameter.hasDefault,
-                emptyBinding = path != leaf.second || emptyObject,
+                path, type.label(), type.nullable, parameter.hasDefault,
+                emptyBinding = path != nestedPath || emptyObject,
                 enumValues = enums,
                 description = docs[name]?.takeIf { it.isNotBlank() } ?: tags[name],
             )
-            if (objectType != null) collect(objectType, leaf.second, parents + ownerName, keys)
-        }
-    }
-
-    /** Add a placeholder for each list index or map key on the way to a nested property. */
-    private tailrec fun element(type: KSType, path: String): Pair<KSType, String> {
-        val container = actual(type).qualifiedName?.asString()
-        val suffix = when (container) {
-            "kotlin.collections.Map", "kotlin.collections.MutableMap" -> ".*"
-            in COLLECTIONS, "kotlin.collections.Set", "kotlin.collections.MutableSet", "kotlin.collections.MutableList" -> "[]"
-            else -> return type to path
-        }
-        val value = type.arguments.lastOrNull()?.type?.resolve() ?: return type to path
-        return element(value, path + suffix)
-    }
-
-    private fun typeLabel(type: KSType): String {
-        val declaration = type.declaration
-        if (declaration is KSTypeAlias) return typeLabel(declaration.type.resolve())
-        val name = declaration.qualifiedName?.asString() ?: return type.toString()
-        if (type.arguments.isEmpty()) return name
-        return name + type.arguments.joinToString(", ", "<", ">") {
-            val nested = it.type?.resolve() ?: return@joinToString "*"
-            typeLabel(nested) + if (nested.isMarkedNullable) "?" else ""
+            if (objectType != null) collect(objectType, nestedPath, parents + ownerName, keys)
         }
     }
 
     private fun KSClassDeclaration.isScalar(): Boolean {
         val name = qualifiedName?.asString() ?: return true
         return name.startsWith("kotlin.") || name.startsWith("java.") || name == "io.vaxcer.core.convert.DataSize"
+    }
+}
+
+/** Expand aliases before computing the type label, optionality and nested keys. */
+internal fun KSType.configurationType(bindings: Map<KSTypeParameter, ConfigurationType> = emptyMap()): ConfigurationType {
+    val arguments = arguments.map { it.type?.resolve()?.configurationType(bindings) ?: ConfigurationType("*") }
+    val expanded = when (val declaration = declaration) {
+        is KSTypeAlias -> declaration.type.resolve().configurationType(bindings + declaration.typeParameters.zip(arguments))
+        is KSTypeParameter -> bindings[declaration] ?: ConfigurationType(declaration.simpleName.asString())
+        else -> ConfigurationType(declaration.qualifiedName?.asString() ?: toString(), declaration as? KSClassDeclaration, arguments)
+    }
+    return if (isMarkedNullable) expanded.copy(nullable = true) else expanded
+}
+
+internal data class ConfigurationType(
+    val name: String,
+    val declaration: KSClassDeclaration? = null,
+    val arguments: List<ConfigurationType> = emptyList(),
+    val nullable: Boolean = false,
+) {
+    /** Add a placeholder for each list index or map key on the way to a nested property. */
+    fun element(path: String): Pair<KSClassDeclaration?, String> {
+        val suffix = when (name) {
+            "kotlin.collections.Map", "kotlin.collections.MutableMap" -> ".*"
+            in COLLECTIONS, "kotlin.collections.Set", "kotlin.collections.MutableSet", "kotlin.collections.MutableList",
+            "kotlin.collections.MutableCollection", "kotlin.collections.MutableIterable" -> "[]"
+            else -> return declaration to path
+        }
+        val value = arguments.lastOrNull() ?: return declaration to path
+        return value.element(path + suffix)
+    }
+
+    fun label(): String {
+        if (arguments.isEmpty()) return name
+        return name + arguments.joinToString(", ", "<", ">") { it.label() + if (it.nullable) "?" else "" }
     }
 }
 
