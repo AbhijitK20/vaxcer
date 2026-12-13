@@ -55,6 +55,6 @@ Add this setting to `application.toml`.
 enabled = true
 ```
 
-When a datasource is configured, Flyway uses its resolved credentials by default. If the datasource URL includes TLS settings or other driver options, set `vaxcer.data.flyway.jdbc-url` to a JDBC URL with the equivalent options.
+By default, Flyway connects with the datasource credentials. For [H2](./h2#flyway), vaxcer copies `options` into the JDBC URL. For other driver options, TLS, or failover, set `vaxcer.data.flyway.jdbc-url` using the JDBC driver's syntax.
 
 In a migration-only application, set `jdbc-url` directly under `[vaxcer.data.flyway]`. If the database requires credentials, add `username` and `password` to the same section. To select the schema for migrations, set `default-schema`. [Flyway configuration reference](../../reference/configuration#data-flyway)

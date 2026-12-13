@@ -8,7 +8,7 @@ description: vaxcer 버전별 주요 변경 사항과 업그레이드할 때 바
 
 | 버전 | 주요 변경 사항 |
 |---|---|
-| [1.5.0](./releases/v1-5-0){#v1-5-0} | `vaxcer-data`, Exposed, Komapper, Flyway에서 H2, SQL Server, Oracle 지원 |
+| [1.5.0](./releases/v1-5-0){#v1-5-0} | H2·SQL Server·Oracle 지원, SQL 저장소의 스트리밍과 파라미터 검사, `@HttpClient`의 NDJSON 응답 |
 | [1.4.0](./releases/v1-4-0){#v1-4-0} | XML·YAML·CSV 등 요청과 응답 형식, OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증 |
 | [1.3.0](./releases/v1-3-0){#v1-3-0} | 최소 Java 버전이 25로 올라가고 설정 키와 모듈 이름이 바뀌었습니다. |
 | [1.2.1](./releases/v1-2-1){#v1-2-1} | Maven 그룹이 `io.github.vaxcer`로 바뀌었습니다. Java 21을 계속 사용할 수 있습니다. |

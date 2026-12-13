@@ -44,7 +44,7 @@ The return type determines how the client handles the response.
 | Return type | Behavior |
 |---|---|
 | `T` | Reads a 2xx response body as `T` and deserializes objects from JSON. Other status codes throw `WebClientResponseException` |
-| `T?` | Returns `null` for 404 |
+| `T?` | Returns `null` for 404 and reads a 2xx body as `T?`. Other status codes throw `WebClientResponseException` |
 | `Unit` | Reads and discards the body. Throws `WebClientResponseException` for a non-2xx status |
 | `ClientResponse` | Returns the response for any status |
 | `Flow<T>` | Decodes one [NDJSON](#ndjson) record at a time as `T`. A non-2xx response raises `WebClientResponseException` during collection |
@@ -80,11 +80,11 @@ class PaymentGateway(webClient: WebClient) {
 
 ## Read an NDJSON response as a stream {#ndjson}
 
-When the server sends one JSON value per line, declare a `Flow<T>` on the `@HttpClient` interface. This feature only reads NDJSON. It cannot stream individual elements of a single JSON array or read SSE streams.
+When the server sends one order per line as NDJSON, return `Flow<Order>` from the `@HttpClient` method. If the server specifies a `Content-Type` for the body, the client accepts `application/x-ndjson`, `application/jsonl`, and `application/json-lines`. The client cannot split a single JSON array into individual orders or read SSE events.
 
 Use a concrete, non-null type for `T`. For example, use `Flow<List<Order>>` if each line contains an array of orders. If a nested type argument contains an unresolved type parameter or a star projection (`*`), client creation fails with an error that names the method.
 
-This example reads up to ten orders from an API that sends one order per line.
+The example reads a line such as `{"id":17,"amount":2500}` as one `Order`. `firstOrders` collects up to ten orders.
 
 ```kotlin
 import io.vaxcer.web.annotation.GetMapping
@@ -93,6 +93,8 @@ import io.vaxcer.web.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+
+data class Order(val id: Long, val amount: Int)
 
 @HttpClient(url = "\${services.orders.url}")
 interface OrderClient {
@@ -117,7 +119,9 @@ suspend fun firstOrders(client: WebClient): List<Order> =
 
 Each time you collect the `Flow`, the client sends a new request. It sets `Accept: application/x-ndjson` unless the request already has an `Accept` header. In this example, `take(10)` cancels the HTTP body subscription after the tenth order. The subscription also ends if you cancel collection yourself.
 
-The client reads lines ending in LF or CRLF, skips blank lines, and accepts a final line without a newline. For a 2xx response, `max-response-size` limits each line in bytes, excluding the line ending. For other status codes, the same limit applies to the entire error body.
+The client accepts LF or CRLF, skips blank lines, and reads the last line even without a newline. If a record cannot be decoded as `T` or is JSON `null`, collection fails with `WebClientException`. The error identifies the record, counting from 1 and skipping blank lines.
+
+For a 2xx response, `max-response-size` limits each line in bytes, excluding the line ending. For other status codes, the same limit applies to the entire error body.
 
 Request interceptors run each time you collect the flow. On a 2xx response, they can read the status and headers as soon as the headers arrive. If `response.isStreaming` is `true`, reading `response.body` in an interceptor throws `IllegalStateException`. Read the body by collecting the flow.
 

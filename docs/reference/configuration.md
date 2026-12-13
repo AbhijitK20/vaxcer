@@ -101,7 +101,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.http.client.read-timeout` | `30s` | 요청을 보낼 때부터 재는 제한 시간.<br>JDK 25는 응답 헤더를 받을 때까지 적용합니다.<br>JDK 26 이상은 응답 본문을 모두 받을 때까지 적용합니다 |
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
 | `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
-| `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. [`retrieveNdjson<T>()`](../guide/http-client#ndjson)로 읽는 2xx 응답은 줄바꿈을 제외한 한 줄에 같은 한도 적용 |
+| `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. [`@HttpClient`의 `Flow<T>` 또는 `retrieveNdjson<T>()`](../guide/http-client#ndjson)로 읽는 2xx 응답은 줄바꿈을 제외한 한 줄에 같은 한도 적용 |
 
 ## vaxcer.data {#data}
 
@@ -132,7 +132,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `vaxcer.data.flyway.enabled` | `false` | `runVaxcer` 기동 시 새 마이그레이션을 적용 |
-| `vaxcer.data.flyway.jdbc-url` | 옵션이 없는 데이터소스 URL에서 생성. H2에서는 `options`도 함께 사용 | 마이그레이션용 JDBC URL. 데이터소스 URL에 TLS, 장애 조치, 쿼리 옵션이 있으면 직접 지정하세요. JDBC와 R2DBC 드라이버의 옵션 이름이 다를 수 있습니다. |
+| `vaxcer.data.flyway.jdbc-url` | 데이터소스 URL에서 생성 | H2의 `mem`과 `file` URL에서는 `options`도 JDBC URL로 옮깁니다. 메모리 DB의 URL을 자동으로 만들려면 `DB_CLOSE_DELAY=-1`이 필요합니다. 그 밖의 쿼리 옵션, TLS, 장애 조치가 있으면 JDBC 드라이버 형식으로 URL을 직접 지정하세요. |
 | `vaxcer.data.flyway.username`, `vaxcer.data.flyway.password` | 해석된 데이터소스 인증 정보 | 마이그레이션 계정을 사용하려면 필요한 값만 재지정하세요. JDBC URL을 지정할 때도 인증 정보는 이 설정에 넣으세요. |
 | `vaxcer.data.flyway.default-schema` | 드라이버 기본값 | 마이그레이션과 Flyway 이력 테이블의 기본 스키마 |
 | `vaxcer.data.flyway.locations` | `["classpath:db/migration"]` | 마이그레이션 파일을 찾을 경로 목록 |

@@ -44,7 +44,7 @@ class SignupService(private val users: UserClient)
 | 반환 타입 | 동작 |
 |---|---|
 | `T` | 2xx 응답이면 본문을 `T`로 읽습니다. 객체는 JSON으로 역직렬화하며, 2xx 이외의 상태 코드에서는 `WebClientResponseException`이 발생합니다 |
-| `T?` | 404면 `null` |
+| `T?` | 404이면 `null`, 2xx이면 본문을 `T?`로 읽습니다. 그 밖의 상태 코드에서는 `WebClientResponseException`이 발생합니다 |
 | `Unit` | 본문을 읽은 뒤 버립니다. 2xx가 아니면 `WebClientResponseException`이 발생합니다 |
 | `ClientResponse` | 상태와 상관없이 응답 그대로 |
 | `Flow<T>` | [NDJSON](#ndjson) 응답을 한 줄씩 읽어 `T`로 변환합니다. 2xx 이외의 응답이면 수집할 때 `WebClientResponseException`이 발생합니다 |
@@ -80,11 +80,11 @@ class PaymentGateway(webClient: WebClient) {
 
 ## NDJSON 응답을 스트림으로 읽기 {#ndjson}
 
-서버가 한 줄에 JSON 값 하나를 보내면 `@HttpClient`에서 `Flow<T>`를 반환하세요. 이 방식은 NDJSON 전용입니다. 단일 JSON 배열의 원소를 하나씩 읽거나 SSE를 처리할 수는 없습니다.
+서버가 NDJSON으로 주문을 한 줄에 하나씩 보내면 `@HttpClient` 메서드에서 `Flow<Order>`를 반환하세요. 응답 본문에 `Content-Type`을 지정한다면 `application/x-ndjson`, `application/jsonl`, `application/json-lines` 중 하나여야 합니다. 클라이언트는 JSON 배열을 개별 주문으로 나누거나 SSE 이벤트를 읽지 않습니다.
 
 `T`에는 `null`을 허용하지 않는 구체적인 타입을 지정하세요. 한 줄에 주문 배열 하나를 받는다면 `Flow<List<Order>>`를 사용하세요. 중첩된 타입 인자에 타입 변수나 `*`가 남아 있으면 클라이언트를 생성할 때 해당 메서드 이름과 함께 오류가 발생합니다.
 
-다음 예제는 한 줄에 주문 하나를 보내는 API에서 주문을 최대 10개 읽습니다.
+`firstOrders`는 `{"id":17,"amount":2500}` 한 줄을 `Order` 하나로 읽습니다. 주문을 최대 10개 수집합니다.
 
 ```kotlin
 import io.vaxcer.web.annotation.GetMapping
@@ -93,6 +93,8 @@ import io.vaxcer.web.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+
+data class Order(val id: Long, val amount: Int)
 
 @HttpClient(url = "\${services.orders.url}")
 interface OrderClient {
@@ -117,7 +119,9 @@ suspend fun firstOrders(client: WebClient): List<Order> =
 
 클라이언트는 `Flow`를 수집할 때마다 새 요청을 보냅니다. 요청에 `Accept` 헤더가 없으면 `Accept: application/x-ndjson`을 붙입니다. 위 예제에서는 주문 10개를 받으면 `take(10)`이 HTTP 본문 구독을 취소합니다. 수집을 직접 취소한 경우에도 구독은 끝납니다.
 
-클라이언트는 LF와 CRLF로 줄을 구분하고 빈 줄은 건너뜁니다. 마지막 줄은 줄바꿈 없이 끝나도 읽습니다. 2xx 응답에서 `max-response-size`는 줄바꿈을 제외한 한 줄의 바이트 수를 제한합니다. 그 밖의 상태 코드에서는 오류 본문 전체에 같은 한도를 적용합니다.
+클라이언트는 LF와 CRLF로 줄을 나누고 빈 줄은 건너뜁니다. 마지막 줄에는 줄바꿈이 없어도 됩니다. 레코드를 `T`로 변환할 수 없거나 값이 `null`이면 `WebClientException`이 발생합니다. 예외 메시지의 레코드 번호는 빈 줄을 제외하고 1부터 셉니다.
+
+2xx 응답에서 `max-response-size`는 줄바꿈을 제외한 한 줄의 바이트 수를 제한합니다. 그 밖의 상태 코드에서는 오류 본문 전체에 같은 한도를 적용합니다.
 
 요청 인터셉터도 수집할 때마다 실행됩니다. 2xx 응답에서는 헤더를 받는 즉시 상태 코드와 헤더를 확인할 수 있습니다. `response.isStreaming`이 `true`일 때 인터셉터에서 `response.body`를 읽으면 `IllegalStateException`이 발생합니다. 본문은 `Flow`에서 읽으세요.
 
