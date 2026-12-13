@@ -38,6 +38,30 @@ public class Environment internal constructor(
         }
     }
 
+    private var origins: Map<String, List<String>>? = null
+
+    /** Retain only source names, never overridden values or credentials. */
+    internal fun recordOrigins(sources: List<PropertySource>) {
+        val names = linkedMapOf<String, MutableList<String>>()
+        for (source in sources) {
+            val keys = linkedSetOf<String>()
+            for (key in source.properties.keys) {
+                keys += PropertyKeys.canonical(key)
+                keys += PropertyKeys.listRoots(key)
+            }
+            for (key in keys) names.getOrPut(key) { mutableListOf() }.add(source.name)
+        }
+        origins = names
+    }
+
+    /** Source names in priority order for a key. Null means tracing was disabled. */
+    public fun sourcesOf(key: String): List<String>? =
+        origins?.let { it[PropertyKeys.canonical(key)].orEmpty().toList() }
+
+    /** Compare property names using the same rules as configuration binding. */
+    public fun matchesKey(first: String, second: String): Boolean =
+        PropertyKeys.canonical(first) == PropertyKeys.canonical(second)
+
     internal val root: PropertyNode by lazy { PropertyNode.build(entries.values) }
 
     /** Returns the value with placeholders resolved, or null if the key is absent. */

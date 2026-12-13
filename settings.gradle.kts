@@ -10,6 +10,7 @@ include(
     "vaxcer",
     "vaxcer-core",
     "vaxcer-shell",
+    "vaxcer-devtools",
     "vaxcer-runtime",
     "vaxcer-web",
     "vaxcer-data",

@@ -268,7 +268,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     }
 
     internal fun loadEnvironment(): Environment =
-        EnvironmentLoader(overrides = overrides, profiles = activeProfiles).load(literalOverrideKeys)
+        EnvironmentLoader(overrides = overrides, profiles = activeProfiles).load(literalOverrideKeys) {
+            it.property<Boolean>("vaxcer.devtools.enabled") == true
+        }
 
     internal fun resolveSettings(environment: Environment = loadEnvironment()): Settings {
         return Settings(
@@ -362,6 +364,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             router.routes(health::register)
         }
         contributors.forEach { it.afterRoutesRegistered() }
+        (container.observer as? ApplicationObserver)?.routesRegistered(
+            router.routes, router::match, registrar.handlerCount, registrar.generatedHandlerCount,
+        )
         if (registrar.generatedHandlerCount > 0) {
             log.info("Registered {} handlers, {} with generated invokers", registrar.handlerCount, registrar.generatedHandlerCount)
         }
@@ -401,6 +406,17 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         // Discover extension modules on the classpath, such as vaxcer-data and vaxcer-data-redis.
         val modules = VaxcerModule.discover()
         modules.forEach { it.configure(container) }
+        (container.observer as? ApplicationObserver)?.configured(modules.map { it.name }, buildSet {
+            if (host != null) add("vaxcer.server.host")
+            if (port != null) add("vaxcer.server.port")
+            if (ioThreads != null) add("vaxcer.server.io-threads")
+            if (maxContentLength != null) add("vaxcer.server.max-content-length")
+            if (shutdownGracePeriod != null) add("vaxcer.server.shutdown-grace-period")
+            if (transport != null) add("vaxcer.server.transport")
+            if (blockingThreads != null) add("vaxcer.blocking.threads")
+            if (blockingDetection != null) add("vaxcer.blocking.detection")
+            if (blockedThreadThreshold != null) add("vaxcer.blocking.warn-threshold")
+        })
         if (modules.isNotEmpty()) log.info("Vaxcer modules: {}", modules.joinToString { it.name })
     }
 

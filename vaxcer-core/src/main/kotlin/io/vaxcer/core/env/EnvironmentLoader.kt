@@ -31,21 +31,26 @@ public class EnvironmentLoader(
     public fun load(): Environment = load(emptySet())
 
     /** Uses the values of these exact [overrides] keys verbatim, including when other properties reference them. */
-    public fun load(literalOverrideKeys: Set<String>): Environment {
+    public fun load(literalOverrideKeys: Set<String>): Environment = load(literalOverrideKeys) { false }
+
+    /** Keep configuration source names only when the final environment enables diagnostics. */
+    public fun load(literalOverrideKeys: Set<String>, traceSources: (Environment) -> Boolean): Environment {
         val high = listOf(
             PropertySource("overrides", overrides, literalOverrideKeys),
             PropertySource("system properties", systemProperties),
         )
         val base = configFiles("application.toml")
 
-        fun environment(files: List<ConfigFile>, active: List<String>): Environment {
+        fun environment(files: List<ConfigFile>, active: List<String>, final: Boolean = false): Environment {
             val bindings = buildMap { files.forEach { putAll(it.bindings) } }
             val sources = high + mapEnvironment(bindings) + files.asReversed().map { it.source }
             // A placeholder must not revive a missing binding through an exact environment name.
             val fallback = if (bindings.isEmpty()) environmentVariables else {
                 environmentVariables.filterKeys { PropertyKeys.canonical(it) !in bindings }
             }
-            return Environment(sources, active, fallback)
+            return Environment(sources, active, fallback).also {
+                if (final && traceSources(it)) it.recordOrigins(sources)
+            }
         }
         val probe = environment(base, emptyList())
         val configured = probe.property<List<String>>(PROFILES_KEY).orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
@@ -55,7 +60,7 @@ public class EnvironmentLoader(
         val files = base + profileFiles
         val loaded = files.map { it.source.name }
         log.info("Configuration files: {}, active profiles: {}", loaded.ifEmpty { listOf("none") }, active.ifEmpty { listOf("none") })
-        return environment(files, active)
+        return environment(files, active, final = true)
     }
 
     private data class EnvBinding(val key: String, val name: String, val literal: Boolean, val ignoreBlank: Boolean)

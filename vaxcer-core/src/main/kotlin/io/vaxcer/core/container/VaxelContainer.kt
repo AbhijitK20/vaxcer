@@ -20,6 +20,13 @@ public class VaxelContainer(
     private val creating = LinkedHashSet<String>()
     private val created = ArrayList<CreatedVaxel>()
 
+    /** Register a startup observer before scanning. No dependency graph is retained by default. */
+    public var observer: VaxelObserver? = null
+        set(value) {
+            check(state == State.REGISTERING) { "Set the observer before refresh" }
+            field = value
+        }
+
     /** Snapshot of registered definitions. Reading it never creates a Vaxel. */
     public val vaxelDefinitions: List<VaxelDefinition> get() = definitions.values.toList()
 
@@ -63,7 +70,10 @@ public class VaxelContainer(
      * Only registers definitions that satisfy their `@Profile` and `@ConditionalOnProperty` conditions.
      */
     public fun registerClass(type: KClass<*>) {
-        ReflectiveVaxels(environment).definitionsFor(type).forEach(::register)
+        ReflectiveVaxels(environment).definitionsFor(type).forEach {
+            register(it)
+            observer?.definition(it, generated = false)
+        }
     }
 
     /**
@@ -82,7 +92,13 @@ public class VaxelContainer(
             }
             if (components.isNotEmpty() || hasGeneratedClients) {
                 val context = GeneratedVaxelContext(environment)
-                components.forEach { component -> component.definitions(context).forEach(::register) }
+                for (component in components) {
+                    context.usedReflection = false
+                    for (definition in component.definitions(context)) {
+                        register(definition)
+                        observer?.definition(definition, generated = !context.usedReflection)
+                    }
+                }
                 definitionMode = "generated"
                 log.info("Using {} generated Vaxel definitions; skipping classpath scanning", components.size)
                 return
@@ -199,6 +215,12 @@ public class VaxelContainer(
 
         if (point.multiple) {
             val vaxels = if (point is ElementPoint) point.select(candidates, ::instanceOf) else candidates.map(::instanceOf)
+            if (observer != null && state == State.REFRESHING && creating.isNotEmpty()) {
+                for (candidate in candidates) {
+                    val resolved = instances[candidate.name] ?: continue
+                    if (vaxels.any { it === resolved }) observer?.dependency(creating.last(), candidate.name)
+                }
+            }
             @Suppress("UNCHECKED_CAST")
             return vaxels.map(target::cast) as T
         }
@@ -207,6 +229,9 @@ public class VaxelContainer(
             0 -> if (point.optional) return null else throw NoSuchVaxelException(noCandidateMessage(point))
             1 -> candidates.single()
             else -> choose(point, candidates)
+        }
+        if (observer != null && state == State.REFRESHING && creating.isNotEmpty()) {
+            observer?.dependency(creating.last(), chosen.name)
         }
         return target.cast(instanceOf(chosen))
     }

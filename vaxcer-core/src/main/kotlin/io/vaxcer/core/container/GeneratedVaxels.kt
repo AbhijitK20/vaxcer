@@ -49,8 +49,13 @@ public class GeneratedVaxelContext internal constructor(public val environment: 
     public fun <T : Any> properties(prefix: String, type: KClass<T>, name: String): T =
         VaxelSupport.properties(environment, prefix, type, name)
 
+    internal var usedReflection: Boolean = false
+
     /** Builds definitions reflectively for classes that require it, such as those with private constructors or default arguments. */
-    public fun reflective(type: KClass<*>): List<VaxelDefinition> = ReflectiveVaxels(environment).definitionsFor(type)
+    public fun reflective(type: KClass<*>): List<VaxelDefinition> {
+        usedReflection = true
+        return ReflectiveVaxels(environment).definitionsFor(type)
+    }
 
     public fun reflective(binaryName: String): List<VaxelDefinition> =
         reflective(Class.forName(binaryName, false, Thread.currentThread().contextClassLoader ?: javaClass.classLoader).kotlin)
