@@ -1,5 +1,6 @@
 package io.vaxcer.netty
 
+import io.netty.buffer.ByteBuf
 import io.netty.buffer.ByteBufUtil
 import io.netty.buffer.Unpooled
 import io.netty.channel.ChannelFuture
@@ -139,8 +140,7 @@ internal class RequestDispatchHandler(
             respond(ctx, HttpResponse.status(HttpStatus.NOT_IMPLEMENTED), msg.protocolVersion(), keepAlive, head = false, body = null)
             return
         }
-        // Copy the required data before Netty releases the message on return.
-        val request = toRequest(msg, method, ByteBufUtil.getBytes(msg.content()))
+        val request = toRequest(msg, method, msg.content())
             ?: return rejectQuery(ctx, msg, method, body = null)
         dispatch(ctx, request, keepAlive, body = null, uri = msg.uri())
     }
@@ -149,13 +149,13 @@ internal class RequestDispatchHandler(
     private fun processStreaming(ctx: ChannelHandlerContext, msg: StreamingRequest) {
         val head = msg.request
         val method = HttpMethod.resolve(head.method().name())!!
-        val request = toRequest(head, method, EMPTY, msg.body)
+        val request = toRequest(head, method, Unpooled.EMPTY_BUFFER, msg.body)
             ?: return rejectQuery(ctx, head, method, msg.body)
         dispatch(ctx, request, HttpUtil.isKeepAlive(head), body = msg.body, uri = head.uri())
     }
 
-    /** Returns null if the query string has invalid percent encoding. */
-    private fun toRequest(head: NettyRequest, method: HttpMethod, body: ByteArray, bodyStream: NettyBodyStream? = null): NettyHttpRequest? {
+    /** Copies the data that must outlive the Netty message. Returns null without copying if the query string has invalid percent encoding. */
+    private fun toRequest(head: NettyRequest, method: HttpMethod, content: ByteBuf, bodyStream: NettyBodyStream? = null): NettyHttpRequest? {
         val query = QueryStringDecoder(head.uri())
         val parameters = try {
             query.parameters()
@@ -169,7 +169,7 @@ internal class RequestDispatchHandler(
             headers = copyHeaders(head),
             queryParameters = parameters,
             pathVariables = emptyMap(),
-            body = body,
+            body = ByteBufUtil.getBytes(content),
             bodyStream = bodyStream,
             remoteAddress = remoteAddress,
             scheme = scheme,
@@ -428,6 +428,5 @@ internal class RequestDispatchHandler(
         private val log = LoggerFactory.getLogger(RequestDispatchHandler::class.java)
         private const val REQUEST_ID_HEADER = "X-Request-Id"
         private const val MAX_PENDING = 32
-        private val EMPTY = ByteArray(0)
     }
 }
