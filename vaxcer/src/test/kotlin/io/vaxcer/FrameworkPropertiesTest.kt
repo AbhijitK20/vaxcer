@@ -16,19 +16,23 @@ class FrameworkPropertiesTest {
     fun `when limits are configured then server and worker settings use their own keys`() {
         val settings = VaxcerBuilder().resolveSettings(Environment.of(
             "vaxcer.server.max-concurrent-requests" to "17",
+            "vaxcer.server.response-write-timeout" to "3s",
             "vaxcer.blocking.max-pending" to "0",
             "vaxcer.blocking.queue-timeout" to "125ms",
         ))
         val config = settings.serverConfig(false)
         assertEquals(17, config.maxConcurrentRequests)
+        assertEquals(3.seconds, config.responseWriteTimeout)
         assertEquals(0, settings.blocking.maxPending)
         assertEquals(125.milliseconds, settings.blocking.queueTimeout)
     }
 
     @Test
-    fun `when a request limit is zero then configuration fails`() {
-        assertFailsWith<IllegalArgumentException> {
-            VaxcerBuilder().resolveSettings(Environment.of("vaxcer.server.max-concurrent-requests" to "0")).serverConfig(false)
+    fun `when a request limit is zero or a write timeout is negative then configuration fails`() {
+        for (entry in listOf("max-concurrent-requests" to "0", "response-write-timeout" to "-1s")) {
+            assertFailsWith<IllegalArgumentException> {
+                VaxcerBuilder().resolveSettings(Environment.of("vaxcer.server.${entry.first}" to entry.second)).serverConfig(false)
+            }
         }
     }
 

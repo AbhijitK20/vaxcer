@@ -20,6 +20,7 @@ public abstract interface class io/vaxcer/web/HttpServerObserver : io/vaxcer/web
 	public abstract fun eventLoopLag (IJ)V
 	public abstract fun getEventLoopLagInterval-UwyO8pc ()J
 	public abstract fun requestRejected ()V
+	public abstract fun responseWriteTimedOut ()V
 }
 
 public final class io/vaxcer/web/WebHandler {
@@ -1033,8 +1034,8 @@ public final class io/vaxcer/web/server/HttpServer$DefaultImpls {
 public final class io/vaxcer/web/server/ServerConfig {
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJJLio/vaxcer/web/server/SslConfig;ZILio/vaxcer/web/server/CompressionConfig;IIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJJLio/vaxcer/web/server/SslConfig;ZILio/vaxcer/web/server/CompressionConfig;IIZLjava/lang/Integer;)V
-	public synthetic fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJJLio/vaxcer/web/server/SslConfig;ZILio/vaxcer/web/server/CompressionConfig;IIZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJJLio/vaxcer/web/server/SslConfig;ZILio/vaxcer/web/server/CompressionConfig;IIZLjava/lang/Integer;J)V
+	public synthetic fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJJLio/vaxcer/web/server/SslConfig;ZILio/vaxcer/web/server/CompressionConfig;IIZLjava/lang/Integer;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;IIIIIZLkotlin/time/Duration;Lio/vaxcer/web/server/Transport;JJJJLio/vaxcer/web/server/SslConfig;ZILio/vaxcer/web/server/CompressionConfig;IIZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBlockedThreadThreshold-FghU774 ()Lkotlin/time/Duration;
 	public final fun getBodyReadTimeout-UwyO8pc ()J
@@ -1052,6 +1053,7 @@ public final class io/vaxcer/web/server/ServerConfig {
 	public final fun getMaxStreamingContentLength ()J
 	public final fun getPort ()I
 	public final fun getRequestReadTimeout-UwyO8pc ()J
+	public final fun getResponseWriteTimeout-UwyO8pc ()J
 	public final fun getSsl ()Lio/vaxcer/web/server/SslConfig;
 	public final fun getTransport ()Lio/vaxcer/web/server/Transport;
 	public final fun getWebSocketCompression ()Z

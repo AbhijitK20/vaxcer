@@ -41,6 +41,8 @@ internal class VaxcerMetrics(
         .name("vaxcer_http_requests_active").help("Admitted HTTP requests awaiting completion.").register(registry)
     private val rejected = Counter.builder()
         .name("vaxcer_http_requests_rejected_total").help("HTTP requests rejected at the concurrency limit.").register(registry)
+    private val writeTimeouts = Counter.builder()
+        .name("vaxcer_http_response_write_timeouts_total").help("Response streams closed after a stalled write.").register(registry)
     private val runningWorkers = Gauge.builder()
         .name("vaxcer_blocking_running").help("Blocking tasks currently running.").register(registry)
     private val pendingWorkers = Gauge.builder()
@@ -71,6 +73,7 @@ internal class VaxcerMetrics(
 
     override fun activeRequests(delta: Int) = active.inc(delta.toDouble())
     override fun requestRejected() = rejected.inc()
+    override fun responseWriteTimedOut() = writeTimeouts.inc()
     override fun running(delta: Int) = runningWorkers.inc(delta.toDouble())
     override fun pending(delta: Int) = pendingWorkers.inc(delta.toDouble())
     override fun waited(elapsedNanos: Long) = workerWait.observe(elapsedNanos / 1e9)

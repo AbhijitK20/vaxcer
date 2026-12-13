@@ -30,6 +30,7 @@ Prometheus 수집 대상에 앱의 주소와 `/metrics` 경로를 지정하세�
 | `vaxcer_event_loop_lag_seconds` | 각 I/O 이벤트 루프(`loop`)에서 예약한 작업이 예정 시각보다 얼마나 늦게 실행됐는지 측정합니다. |
 | `vaxcer_http_requests_active` | 마지막 쓰기 또는 연결 종료를 기다리는 요청을 포함해 현재 처리 중인 요청 수입니다. |
 | `vaxcer_http_requests_rejected_total` | 서버 전체 동시 요청 한도를 초과해 503으로 거절한 요청 수입니다. |
+| `vaxcer_http_response_write_timeouts_total` | 쓰기 타임아웃으로 종료한 응답 스트림 수입니다. |
 | `vaxcer_blocking_running` | 워커에서 실행 중인 작업 수입니다. |
 | `vaxcer_blocking_pending` | 빈 워커를 기다리는 작업 수입니다. |
 | `vaxcer_blocking_queue_wait_seconds` | 작업이 워커 대기열에 머문 시간입니다. |

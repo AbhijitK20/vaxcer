@@ -66,6 +66,7 @@ HTTP/1.1에서는 기본으로 유휴 연결과 요청을 읽는 시간에 제�
 | `idle-timeout` | `60s` | 처리 중인 요청이 없고 송수신도 없는 연결을 닫습니다. 실행 중인 핸들러나 응답 스트림이 있으면 닫지 않습니다. |
 | `request-read-timeout`{#request-read-timeout} | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간입니다. 보통 요청의 첫 바이트를 받으면 시작합니다. HTTP/2 스트림에는 적용하지 않습니다. |
 | `request-timeout` | `0s` (끔) | 핸들러가 이 시간 안에 응답을 만들지 못하면 핸들러를 취소하고 503으로 응답합니다. |
+| `response-write-timeout` | `0s` (끔) | 스트리밍 응답을 쓰는 도중 전송이 이 시간 동안 진행되지 않으면 Flow 수집을 취소하고 HTTP/1.1 연결 또는 해당 HTTP/2 스트림을 닫습니다. |
 | `body-read-timeout` | `30s` | 이 시간 동안 다음 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생합니다. 서버는 HTTP/1.1 연결 또는 해당 HTTP/2 스트림을 닫습니다. |
 
 ```toml
@@ -74,6 +75,7 @@ idle-timeout = "60s"
 request-read-timeout = "30s"
 body-read-timeout = "30s"
 request-timeout = "10s"
+response-write-timeout = "30s"
 ```
 
 `0s`를 지정하면 해당 제한을 끕니다.
@@ -81,6 +83,8 @@ request-timeout = "10s"
 - 스트리밍 라우트는 요청 헤더가 도착하면 `request-read-timeout` 타이머를 멈추고 본문에 `body-read-timeout`을 적용합니다. 이 타이머는 데이터가 오지 않는 시간만 잽니다. 핸들러가 본문을 천천히 읽어 서버가 소켓 읽기를 멈춘 시간은 세지 않습니다.
 - HTTP/1.1에서 한 번의 읽기로 이전 요청의 끝과 다음 요청 헤더의 일부만 받으면, 데이터를 더 받을 때 다음 요청의 `request-read-timeout`이 시작됩니다. 그전에는 연결이 유휴 상태일 때 `idle-timeout`으로 닫힐 수 있습니다. 같은 읽기에서 다음 헤더까지 모두 받았다면 버퍼링하는 본문에도 즉시 `request-read-timeout`이 적용됩니다.
 - `request-timeout`은 필터 체인에 진입해 `HttpResponse`를 받을 때까지 잽니다. 그 뒤 응답 스트림을 보내는 시간은 포함하지 않습니다.
+- `response-write-timeout`은 전송할 데이터가 있을 때만 적용합니다. 쓰기가 진행되면 시간을 다시 잽니다. 전송을 마친 SSE가 다음 이벤트를 기다리는 동안에는 적용하지 않습니다.
+- 쓰기 타임아웃을 켜면 서버는 스트림 본문을 최대 16KiB씩 나눠 씁니다. HTTP/2에서 전송 진행 상황을 청크 단위로만 알 수 있다면 느린 클라이언트가 한 청크를 받는 데 걸리는 시간보다 길게 설정하세요.
 - `request-timeout`은 코루틴을 취소합니다. `@Blocking` 핸들러의 블로킹 호출은 취소에 반응하지 않으므로, 호출이 끝난 뒤에 503이 나갑니다.
 
 ## HTTPS

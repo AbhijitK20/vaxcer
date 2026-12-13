@@ -32,6 +32,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간. `0s`이면 끔. [요청별 타이머 시작 시점](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
 | `vaxcer.server.max-concurrent-requests` | 무제한 | 서버 전체에서 동시에 처리할 HTTP 요청 수의 상한. 양의 정수. 초과하면 503 |
+| `vaxcer.server.response-write-timeout` | `0s` | 스트리밍 응답의 쓰기가 진행되지 않아도 기다릴 시간. 쓰기 대기 중에만 적용. `0s`이면 끔 |
 | `vaxcer.server.body-read-timeout` | `30s` | 이 시간 동안 스트리밍 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생하고 HTTP/1.1 연결 또는 해당 HTTP/2 스트림이 닫힘. 백프레셔로 읽기를 멈춘 시간은 제외. `0s`이면 끔 |
 | `vaxcer.server.ssl.enabled` | `false` | HTTPS 사용 여부 |
 | `vaxcer.server.ssl.certificate-chain` | 없음 | PEM 인증서 체인 파일 경로 |

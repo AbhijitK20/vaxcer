@@ -83,6 +83,8 @@ public class ServerConfig(
     public val webSocketCompression: Boolean = false,
     /** Maximum active HTTP exchanges across all connections. Null disables admission control. */
     @IntroducedAt("1.5.0") public val maxConcurrentRequests: Int? = null,
+    /** Maximum time without progress on pending response stream writes. Zero disables the timeout. */
+    @IntroducedAt("1.5.0") public val responseWriteTimeout: Duration = Duration.ZERO,
 ) {
     init {
         require(port in 0..65535) { "Invalid port: $port" }
@@ -92,6 +94,9 @@ public class ServerConfig(
         require(!requestReadTimeout.isNegative()) { "requestReadTimeout must be nonnegative: $requestReadTimeout" }
         require(!bodyReadTimeout.isNegative()) { "bodyReadTimeout must be nonnegative: $bodyReadTimeout" }
         require(maxConcurrentRequests == null || maxConcurrentRequests > 0) { "maxConcurrentRequests must be positive: $maxConcurrentRequests" }
+        require(responseWriteTimeout.isFinite() && !responseWriteTimeout.isNegative()) {
+            "responseWriteTimeout must be finite and nonnegative: $responseWriteTimeout"
+        }
         require(http2MaxConcurrentStreams > 0) { "http2MaxConcurrentStreams must be positive: $http2MaxConcurrentStreams" }
         require(webSocketMaxFrameSize > 0) { "webSocketMaxFrameSize must be positive: $webSocketMaxFrameSize" }
         require(webSocketMaxMessageSize >= webSocketMaxFrameSize) { "webSocketMaxMessageSize must be at least webSocketMaxFrameSize" }

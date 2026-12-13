@@ -68,6 +68,7 @@ internal class RequestDispatchHandler(
 ) : ChannelInboundHandlerAdapter() {
 
     private var inFlight: Job? = null
+    private var writeTimeout: StreamWriteTimeout? = null
     private var exchange: HttpExchangeObservation? = null
     private var busy = false
     /** Only the reply metadata needs to wait when a pipelined request arrives at capacity. */
@@ -320,6 +321,8 @@ internal class RequestDispatchHandler(
     private fun reportExchange(completed: Boolean) {
         val current = exchange ?: return
         exchange = null
+        writeTimeout?.cancel()
+        writeTimeout = null
         runtime.release()
         try {
             observer?.finished(current.method, current.route, current.status, completed, System.nanoTime() - current.startedAt)
@@ -366,20 +369,35 @@ internal class RequestDispatchHandler(
             if (version != HttpVersion.HTTP_1_0) HttpUtil.setTransferEncodingChunked(start, true)
         }
         setConnection(start, version, reuse)
+        if (config.responseWriteTimeout.isPositive()) {
+            writeTimeout = StreamWriteTimeout(ctx, config.responseWriteTimeout.inWholeNanoseconds) {
+                runtime.observe { responseWriteTimedOut() }
+                // This is the stream channel for HTTP/2. Leave its parent and sibling streams open.
+                inFlight?.cancel(CancellationException("Response write timed out"))
+                ctx.close()
+            }
+        }
         if (head) {
             ctx.write(start)
             finish(ctx, reuse, body)
             return
         }
-        ctx.writeAndFlush(start)
+        writeStream(ctx, start)
         var written = 0L
         try {
             stream.collect { bytes ->
                 if (bytes.isEmpty()) return@collect
                 written += bytes.size
                 if (declared != null && written > declared) throw IOException("Response stream exceeds Content-Length $declared")
-                val future = ctx.writeAndFlush(DefaultHttpContent(Unpooled.wrappedBuffer(bytes)))
-                if (!channel.isWritable) future.awaitWritten()
+                // Some encoders only report completion. Bound the distance between progress notifications.
+                val chunkSize = if (writeTimeout == null) bytes.size else WRITE_CHUNK_SIZE
+                var offset = 0
+                do {
+                    val size = minOf(chunkSize, bytes.size - offset)
+                    val future = writeStream(ctx, DefaultHttpContent(Unpooled.wrappedBuffer(bytes, offset, size)))
+                    if (!channel.isWritable) future.awaitWritten()
+                    offset += size
+                } while (offset < bytes.size)
             }
             if (declared != null && written != declared) throw IOException("Response stream ended after $written of $declared bytes")
         } catch (e: CancellationException) {
@@ -392,10 +410,13 @@ internal class RequestDispatchHandler(
         finish(ctx, reuse, body)
     }
 
+    private fun writeStream(ctx: ChannelHandlerContext, message: Any): ChannelFuture =
+        writeTimeout?.write(message) ?: ctx.writeAndFlush(message)
+
     /** Flushes the end of the stream and checks whether the connection can be reused. */
     private fun finish(ctx: ChannelHandlerContext, keepAlive: Boolean, body: NettyBodyStream?) {
         val keep = keepAliveAfter(keepAlive, body)
-        val future = ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT)
+        val future = writeStream(ctx, LastHttpContent.EMPTY_LAST_CONTENT)
         future.addListener(written(ctx, keep))
     }
 
@@ -440,5 +461,6 @@ internal class RequestDispatchHandler(
         private val log = LoggerFactory.getLogger(RequestDispatchHandler::class.java)
         private const val REQUEST_ID_HEADER = "X-Request-Id"
         private const val MAX_PENDING = 32
+        private const val WRITE_CHUNK_SIZE = 16 * 1024
     }
 }
