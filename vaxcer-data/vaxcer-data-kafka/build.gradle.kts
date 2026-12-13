@@ -1,6 +1,11 @@
 plugins {
     id("vaxcer.kotlin-library")
+    id("vaxcer.configuration-metadata")
     id("vaxcer.publish")
+}
+
+ksp {
+    arg("vaxcer.bind.io.vaxcer.data.kafka.KafkaProperties", "vaxcer.data.kafka")
 }
 
 description = "Kafka producer and consumer support for Vaxcer"

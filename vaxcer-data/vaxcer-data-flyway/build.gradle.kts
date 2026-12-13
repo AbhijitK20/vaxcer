@@ -1,6 +1,12 @@
 plugins {
     id("vaxcer.kotlin-library")
+    id("vaxcer.configuration-metadata")
     id("vaxcer.publish")
+}
+
+ksp {
+    arg("vaxcer.bind.io.vaxcer.data.flyway.FlywayProperties", "vaxcer.data.flyway")
+    arg("vaxcer.key.vaxcer.data.flyway.enabled", "kotlin.Boolean")
 }
 
 description = "Flyway database migrations during Vaxcer startup"

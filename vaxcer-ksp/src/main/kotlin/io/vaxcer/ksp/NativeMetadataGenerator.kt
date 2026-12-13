@@ -115,6 +115,4 @@ internal class NativeMetadataGenerator(
         declaration.getSealedSubclasses().forEach { visitClass(it, types, seen, visit) }
         declaration.declarations.filterIsInstance<KSClassDeclaration>().filter { it.isCompanionObject }.forEach { visitClass(it, types, seen, visit) }
     }
-
-    private fun json(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }

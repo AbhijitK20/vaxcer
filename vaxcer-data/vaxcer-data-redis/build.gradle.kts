@@ -1,7 +1,13 @@
 // Redis support through the Lettuce coroutine API.
 plugins {
     id("vaxcer.kotlin-library")
+    id("vaxcer.configuration-metadata")
     id("vaxcer.publish")
+}
+
+ksp {
+    arg("vaxcer.bind.io.vaxcer.data.redis.RedisProperties", "vaxcer.data.redis")
+    arg("vaxcer.key.vaxcer.data.redis.fail-fast", "kotlin.Boolean")
 }
 
 description = "Redis access through the Lettuce coroutine API"

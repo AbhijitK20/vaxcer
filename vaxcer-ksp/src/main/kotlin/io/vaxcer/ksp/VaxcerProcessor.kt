@@ -31,17 +31,22 @@ internal class VaxcerProcessor(
     private val repositories = RepositoryGenerator(codeGenerator, errors)
     private val handlers = HandlerGenerator(codeGenerator, logger, options)
     private val nativeMetadata = NativeMetadataGenerator(codeGenerator, logger, options)
+    private val configuration = ConfigurationMetadataGenerator(codeGenerator, options)
     private val definitions = ComponentGenerator(codeGenerator, logger, options, errors)
     private var done = false
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
         if (done) return emptyList()
-        val selects = resolver.getSymbolsWithAnnotation(SELECT).filterIsInstance<KSFunctionDeclaration>().toList()
-        // Register generated repositories once all their implementations are visible in a later round.
-        if (selects.isNotEmpty()) return repositories.generate(selects, resolver, apiFeatures)
+        if (!configuration.metadataOnly) {
+            val selects = resolver.getSymbolsWithAnnotation(SELECT).filterIsInstance<KSFunctionDeclaration>().toList()
+            // Register generated repositories once all their implementations are visible in a later round.
+            if (selects.isNotEmpty()) return repositories.generate(selects, resolver, apiFeatures)
+        }
         val files = resolver.getAllFiles().toList()
         val classes = files.flatMap { file -> file.declarations.flatMap(::withNested) }.filterIsInstance<KSClassDeclaration>()
         done = true
+        configuration.generate(classes, files)
+        if (configuration.metadataOnly) return emptyList()
         val components = classes
             .filter(::isConcreteComponent)
             .sortedBy { it.qualifiedName!!.asString() }

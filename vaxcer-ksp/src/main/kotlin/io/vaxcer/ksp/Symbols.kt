@@ -147,6 +147,18 @@ internal fun commonPackage(packages: List<String>): String {
     return first.take(length).joinToString(".")
 }
 
+internal fun json(value: String): String = buildString {
+    append('"')
+    for (char in value) {
+        when (char) {
+            '"', '\\' -> append('\\').append(char)
+            in '\u0000'..'\u001f' -> append("\\u").append(char.code.toString(16).padStart(4, '0'))
+            else -> append(char)
+        }
+    }
+    append('"')
+}
+
 internal const val GENERATED_PACKAGE = "io.vaxcer.generated"
 internal const val REGISTRY = "io.vaxcer.core.container.GeneratedVaxelRegistry"
 internal const val INVOKER_REGISTRY = "io.vaxcer.web.mvc.GeneratedInvokerRegistry"
