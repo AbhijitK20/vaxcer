@@ -108,7 +108,9 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 }
 ```
 
-Consumers start after the HTTP server. Each subscription processes one record at a time and checks for group rebalances while its handler runs. An ordinary subscription commits the next offset after the handler returns successfully.
+In the default web mode, consumers start after the HTTP server binds to its port. In [worker mode](./application-modes), consumers start after container initialization without opening an HTTP port. The one-shot entry point, `runVaxcerContext`, does not start consumers.
+
+Each subscription processes one record at a time and checks for group rebalances while its handler runs. An ordinary subscription commits the next offset after the handler returns successfully.
 
 ### Failures and retries
 
