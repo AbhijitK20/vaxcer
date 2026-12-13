@@ -58,8 +58,12 @@ internal class ReflectiveVaxels(private val environment: Environment) {
             }
         }
 
-        type.objectInstance?.let { instance ->
-            return VaxelDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) { instance }
+        // Kotlin objects have no constructors. Reading objectInstance here would run their
+        // initializer while tools such as shell help only need the declaration.
+        if (type.constructors.isEmpty()) {
+            return VaxelDefinition(name, type, primary = type.hasAnnotation<Primary>(), source = source) {
+                type.objectInstance ?: throw VaxelCreationException("Cannot construct $source")
+            }
         }
 
         val constructor = type.primaryConstructor

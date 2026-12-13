@@ -20,6 +20,9 @@ public class VaxelContainer(
     private val creating = LinkedHashSet<String>()
     private val created = ArrayList<CreatedVaxel>()
 
+    /** Snapshot of registered definitions. Reading it never creates a Vaxel. */
+    public val vaxelDefinitions: List<VaxelDefinition> get() = definitions.values.toList()
+
     @Volatile
     private var state = State.REGISTERING
 

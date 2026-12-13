@@ -187,6 +187,7 @@ public final class io/vaxcer/core/container/VaxelContainer : io/vaxcer/core/cont
 	public final fun getEnvironment ()Lio/vaxcer/core/env/Environment;
 	public final fun getOrNull (Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
 	public static synthetic fun getOrNull$default (Lio/vaxcer/core/container/VaxelContainer;Lkotlin/reflect/KClass;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getVaxelDefinitions ()Ljava/util/List;
 	public final fun getVaxelNames ()Ljava/util/Set;
 	public final fun refresh ()V
 	public final fun register (Lio/vaxcer/core/container/VaxelDefinition;)V
