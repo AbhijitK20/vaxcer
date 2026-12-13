@@ -11,9 +11,14 @@
     Invoke-WebRequest -UseBasicParsing $url -OutFile "$tmp\vaxcer.zip"
     Expand-Archive "$tmp\vaxcer.zip" $tmp
 
-    # Replace the old version only after the download and extraction succeed.
-    if (Test-Path "$root\cli") { Remove-Item -Recurse -Force "$root\cli" }
-    Move-Item "$tmp\vaxcer" "$root\cli"
+    # Move the old version instead of deleting it. A file in use then stops the update before any file is lost.
+    if (Test-Path "$root\cli") { Move-Item "$root\cli" "$tmp\old" }
+    try {
+      Move-Item "$tmp\vaxcer" "$root\cli"
+    } catch {
+      if (Test-Path "$tmp\old") { Move-Item "$tmp\old" "$root\cli" }
+      throw
+    }
   } finally {
     Remove-Item -Recurse -Force $tmp
   }
