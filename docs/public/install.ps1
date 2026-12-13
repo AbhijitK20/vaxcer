@@ -11,15 +11,14 @@
     Invoke-WebRequest -UseBasicParsing $url -OutFile "$tmp\vaxcer.zip"
     Expand-Archive "$tmp\vaxcer.zip" $tmp
 
-    # Move the old version instead of deleting it. A file in use then stops the update before any file is lost.
-    if (Test-Path "$root\cli") { Move-Item "$root\cli" "$tmp\old" }
-    try {
-      Move-Item "$tmp\vaxcer" "$root\cli"
-    } catch {
-      if (Test-Path "$tmp\old") { Move-Item "$tmp\old" "$root\cli" }
-      throw
-    }
+    # Directory.Move renames the whole directory or fails. Move-Item can move only some files when one is in use.
+    if (Test-Path "$root\cli") { [IO.Directory]::Move("$root\cli", "$tmp\old") }
+    [IO.Directory]::Move("$tmp\vaxcer", "$root\cli")
   } finally {
+    # Restore the old version if the new one is not in place.
+    if ((Test-Path "$tmp\old") -and -not (Test-Path "$root\cli")) {
+      [IO.Directory]::Move("$tmp\old", "$root\cli")
+    }
     Remove-Item -Recurse -Force $tmp
   }
 
