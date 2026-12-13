@@ -12,7 +12,7 @@ vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to
 
 == Install
 
-Use JDK 25. Add vaxcer from Maven Central to your Kotlin application's `build.gradle.kts`.
+Use JDK 25. For a new application, link:docs/en/guide/project-cli.md[generate a Gradle project with the vaxcer CLI]. To add vaxcer to an existing Kotlin application, use these Maven Central coordinates in its `build.gradle.kts`.
 
 [source,kotlin]
 ----
