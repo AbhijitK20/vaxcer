@@ -1,0 +1,55 @@
+---
+description: vaxcer 명령으로 Gradle 프로젝트를 만들고 첫 요청을 보내는 방법
+---
+
+# 프로젝트 만들기
+
+`vaxcer new`는 Gradle Wrapper, 빌드 파일, 앱 진입점, 예제 컨트롤러와 설정 파일을 새 디렉터리에 만듭니다. 생성한 프로젝트는 CLI 없이 빌드하고 실행할 수 있습니다.
+
+## CLI 준비
+
+JDK 25를 설치하고 vaxcer 저장소 루트에서 CLI를 빌드하세요.
+
+```bash
+./gradlew :vaxcer-cli:installDist
+```
+
+Windows PowerShell에서는 `.\gradlew.bat :vaxcer-cli:installDist`를 실행하세요. `vaxcer-cli/build/install/vaxcer/bin` 디렉터리를 `PATH`에 추가하세요. `vaxcer version`으로 CLI 버전을, `vaxcer help`로 명령 목록을 확인합니다. 다른 컴퓨터에 옮기려면 `:vaxcer-cli:distZip`으로 만든 배포 파일을 풀어 사용하세요.
+
+## 첫 요청 보내기
+
+프로젝트를 보관할 디렉터리에서 다음 명령을 실행하세요.
+
+```bash
+vaxcer new my-service
+cd my-service
+./gradlew run
+```
+
+Windows PowerShell에서는 마지막 줄 대신 `.\gradlew.bat run`을 실행하세요. 첫 빌드에서 Gradle과 의존성을 다운로드합니다. 기본 앱은 외부 서비스 없이 실행됩니다.
+
+다른 터미널에서 `curl http://localhost:8080/hello`를 실행하거나 브라우저에서 같은 주소를 여세요.
+
+```json
+{"message":"Hello, Vaxcer!"}
+```
+
+프로젝트 이름은 영문자로 시작하고 영문자, 숫자, 하이픈, 밑줄로 구성하세요. 이름과 같은 파일이나 디렉터리가 있으면 CLI가 해당 경로를 표시하고 종료합니다. 기본 패키지는 `com.example`입니다. `--package`에는 점으로 구분한 Kotlin 패키지 이름을 지정하세요.
+
+## 기능 선택하기
+
+`vaxcer features`로 기능 목록을 확인하세요. 여러 기능은 쉼표로 구분합니다.
+
+```bash
+vaxcer new orders --package com.example.orders --features postgres,redis,security,openapi,ksp
+```
+
+CLI는 선택한 의존성과 설정 예제를 추가합니다. 연결 정보는 `src/main/resources/application.toml`에서 지정하세요.
+
+| 기능 | 실행 전 확인할 내용 |
+| --- | --- |
+| `postgres` | [PostgreSQL](./data/postgresql/)에 `app` 데이터베이스와 사용자를 만들고 `DB_PASSWORD`를 설정한 뒤 데이터 소스 설정의 주석을 해제하세요. |
+| `redis` | [Redis](./redis)를 시작하고 Redis 설정의 주석을 해제하세요. |
+| `security` | [JWT 인증](./security)은 기본으로 꺼져 있습니다. 발급자, 대상, 공개 키 주소와 라우트 규칙을 지정하고 인증을 켜세요. |
+| `openapi` | 앱이 시작되면 [OpenAPI 문서](./openapi)를 `/openapi.json`에서 확인하세요. |
+| `ksp` | [KSP](./ksp)가 컴파일할 때 Vaxel 등록 코드와 핸들러 호출 코드를 생성합니다. |
