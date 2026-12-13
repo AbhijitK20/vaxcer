@@ -26,6 +26,8 @@ class HttpHeaderTest {
         val copy = headers.copy()
         headers["VARY"] = "*"
 
+        val originalLines = buildList { copy.forEach { name, value -> add("$name: $value") } }
+        assertEquals(listOf("Vary: Origin", "X-Id: 1", "vary: Accept", "X-ID: 2"), originalLines)
         val lines = buildList { headers.forEach { name, value -> add("$name: $value") } }
         assertEquals(listOf("VARY: *", "X-Id: 1", "X-ID: 2"), lines)
         assertEquals(setOf("VARY", "X-Id"), headers.names)
