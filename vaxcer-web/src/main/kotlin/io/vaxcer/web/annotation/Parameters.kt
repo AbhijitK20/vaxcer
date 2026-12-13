@@ -17,6 +17,12 @@ public annotation class PathVariable(val name: String = "", val strict: Boolean 
 @MustBeDocumented
 public annotation class RequestParam(val name: String = "", val strict: Boolean = false)
 
+/** Customizes the default and maximum size of a [io.vaxcer.core.pagination.PageRequest] parameter. */
+@Target(AnnotationTarget.VALUE_PARAMETER)
+@Retention(AnnotationRetention.RUNTIME)
+@MustBeDocumented
+public annotation class Pagination(val defaultSize: Int = 20, val maxSize: Int = 100)
+
 /** Binds a header by its string name or [HttpHeader]. Omit both to infer a name such as `x-revision` from `xRevision`. */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)

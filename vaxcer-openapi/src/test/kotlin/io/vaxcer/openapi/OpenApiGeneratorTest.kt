@@ -2,8 +2,10 @@ package io.vaxcer.openapi
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
+import io.vaxcer.core.pagination.PageRequest
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
+import io.vaxcer.web.annotation.Pagination
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RateLimit
 import io.vaxcer.web.annotation.RequestBody
@@ -56,6 +58,8 @@ class OpenApiGeneratorTest {
 
         @RateLimit(requests = 60)
         fun list(limit: Int = 20, status: List<Status>): Page<User> = error("unused")
+
+        fun page(@Pagination(defaultSize = 8, maxSize = 50) request: PageRequest): Page<User> = error("unused")
 
         @ResponseStatus(status = StandardHttpStatus.CREATED)
         suspend fun create(@RequestBody body: CreateUser): User = error("unused")
@@ -115,6 +119,19 @@ class OpenApiGeneratorTest {
             ),
             at("paths", "/users", "get", "parameters"),
         )
+    }
+
+    @Test
+    fun `a page request exposes two optional query parameters with configured limits`() {
+        val router = Router()
+        router.documentedRoute(UserController::class, GET, "/page", UserController()::page)
+        val doc = OpenApiGenerator().generate(router.routes)
+        assertEquals(listOf(
+            mapOf("name" to "page", "in" to "query", "required" to false,
+                "schema" to mapOf("type" to "integer", "format" to "int64", "minimum" to 0, "default" to 0)),
+            mapOf("name" to "size", "in" to "query", "required" to false,
+                "schema" to mapOf("type" to "integer", "minimum" to 1, "maximum" to 50, "default" to 8)),
+        ), at("paths", "/page", "get", "parameters", source = doc))
     }
 
     @Test

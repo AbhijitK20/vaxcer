@@ -42,6 +42,11 @@ public class TableSelect<T : Any> internal constructor(mapping: TableMapping<T>,
         page.limit(size, offset)
     }
 
+    internal fun pageLimit(size: Int, offset: Long) {
+        require(!page.limited) { "Cannot specify limit inside slice or page" }
+        page.limit(size, offset)
+    }
+
     internal fun sql(): String {
         // SQL Server takes the lock as a hint on the table.
         if (mapping.dialect == Dialect.SQLSERVER) return mapping.selectAll + lockClause + whereSql() + page.sql()

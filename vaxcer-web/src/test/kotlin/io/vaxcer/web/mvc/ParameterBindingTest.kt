@@ -2,9 +2,11 @@ package io.vaxcer.web.mvc
 
 import io.mockk.every
 import io.mockk.mockk
+import io.vaxcer.core.pagination.PageRequest
 import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
+import io.vaxcer.web.annotation.Pagination
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.error.BindingException
@@ -45,9 +47,29 @@ class ParameterBindingTest {
     @Suppress("UNUSED_PARAMETER")
     private fun unsupported(@RequestParam(strict = true) flag: Boolean) {}
 
+    @Suppress("UNUSED_PARAMETER")
+    private fun pages(request: PageRequest, @Pagination(defaultSize = 5, maxSize = 12) custom: PageRequest) {}
+
     private fun binder(function: KFunction<*>, name: String): ArgumentBinder {
         val parameter = function.valueParameters.single { it.name == name }
         return requireNotNull(resolver.binderFor(MethodParameter(parameter, function.name)))
+    }
+
+    @Test
+    fun `page requests apply default bounds and reject invalid offsets`() = runTest {
+        val request = mockk<HttpRequest>()
+        every { request.queryParameter(any()) } returns null
+        assertEquals(PageRequest(), binder(::pages, "request").bind(request))
+        val custom = binder(::pages, "custom")
+        assertEquals(PageRequest(0, 5), custom.bind(request))
+        every { request.queryParameter("page") } returns "2"
+        every { request.queryParameter("size") } returns "12"
+        assertEquals(PageRequest(2, 12), custom.bind(request))
+        for ((page, size) in listOf("-1" to "1", "1" to "0", "0" to "13", "1" to "", Long.MAX_VALUE.toString() to "2")) {
+            every { request.queryParameter("page") } returns page
+            every { request.queryParameter("size") } returns size
+            assertFailsWith<BindingException> { custom.bind(request) }
+        }
     }
 
     @Test

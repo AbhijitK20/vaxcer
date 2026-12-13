@@ -1,6 +1,9 @@
 {
   "reflection": [
     {
+      "type": "io.vaxcer.core.pagination.PageRequest"
+    },
+    {
       "type": "io.vaxcer.web.client.ClientRequest"
     },
     {

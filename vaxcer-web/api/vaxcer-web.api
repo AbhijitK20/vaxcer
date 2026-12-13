@@ -64,6 +64,11 @@ public abstract interface annotation class io/vaxcer/web/annotation/GetMapping :
 	public abstract fun path ()Ljava/lang/String;
 }
 
+public abstract interface annotation class io/vaxcer/web/annotation/Pagination : java/lang/annotation/Annotation {
+	public abstract fun defaultSize ()I
+	public abstract fun maxSize ()I
+}
+
 public abstract interface annotation class io/vaxcer/web/annotation/PatchMapping : java/lang/annotation/Annotation {
 	public abstract fun path ()Ljava/lang/String;
 }

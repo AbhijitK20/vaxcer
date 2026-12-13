@@ -4,9 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import io.vaxcer.core.convert.StringConverters
+import io.vaxcer.core.pagination.PageRequest
 import io.vaxcer.web.annotation.Consumes
 import io.vaxcer.web.annotation.CookieValue
 import io.vaxcer.web.annotation.FormField
+import io.vaxcer.web.annotation.Pagination
 import io.vaxcer.web.annotation.PathVariable
 import io.vaxcer.web.annotation.Produces
 import io.vaxcer.web.annotation.RateLimit
@@ -217,7 +219,15 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                         put("content", if (consumes.isEmpty()) content else consumes.associateWith { content.values.first() })
                     }
                 } ?: run {
-                    if (classifier != null && isSimpleOrCollection(parameter.type)) {
+                    if (classifier == PageRequest::class) {
+                        val limits = parameter.findAnnotation<Pagination>() ?: Pagination()
+                        parameters += parameter("page", "query", false, mapOf(
+                            "type" to "integer", "format" to "int64", "minimum" to 0, "default" to 0,
+                        ))
+                        parameters += parameter("size", "query", false, mapOf(
+                            "type" to "integer", "minimum" to 1, "maximum" to limits.maxSize, "default" to limits.defaultSize,
+                        ))
+                    } else if (classifier != null && isSimpleOrCollection(parameter.type)) {
                         parameters += parameter(name, "query", required && !collection, parameterSchema(), doc)
                     }
                 }

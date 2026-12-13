@@ -65,6 +65,7 @@ Different paths can use different variable names, as in `GET /orders/{id}` and `
 | `form: Form` | The complete form |
 | `request: HttpRequest` | The complete request |
 | `headers: HttpHeaders` | Request headers |
+| `request: PageRequest` | [Page number and size](#pagination) |
 | `ctx: RequestContext` | [Request context](./execution-model#request-context) |
 | Unannotated scalar parameter | Query parameter with the same name |
 
@@ -75,6 +76,24 @@ An overriding handler can use a default declared on an interface or superclass. 
 For a query, header, or form parameter of type `List<T>` or `Set<T>` with no default, omitting all values gives the handler an empty collection. A nullable collection with no default receives `null`.
 
 Startup fails if the default rules cannot bind an unannotated complex type. To [read a large request body incrementally](./streaming#request-body), use `Flow` or `RequestBodyStream`.
+
+### Page number and size {#pagination}
+
+Use `PageRequest` to bind `page` and `size` together. The defaults are `page=0` for the first page and `size=20`. The maximum size is 100. To set different sizes for a handler, add `@Pagination`.
+
+This example uses the [mapped table](../reference/data-access#pagination) named `books`. A request for `GET /books?page=1` skips the first ten books and returns up to ten more.
+
+```kotlin
+import io.vaxcer.core.pagination.PageRequest
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.Pagination
+
+@GetMapping("/books")
+suspend fun list(@Pagination(defaultSize = 10, maxSize = 50) request: PageRequest) =
+    books.slice(request) { orderBy(Book::displayName) }
+```
+
+The handler receives no call if either value is not an integer, the page is negative, the size is outside the allowed range, or the offset exceeds the range of `Long`. The server returns HTTP 400. OpenAPI lists the two query parameters and the size limits.
 
 ### String conversion
 
