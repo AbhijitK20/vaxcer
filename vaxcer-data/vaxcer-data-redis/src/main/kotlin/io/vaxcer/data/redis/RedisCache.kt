@@ -3,6 +3,7 @@ package io.vaxcer.data.redis
 import io.lettuce.core.ExperimentalLettuceCoroutinesApi
 import io.lettuce.core.ScriptOutputType
 import io.vaxcer.cache.Cache
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -54,12 +55,13 @@ internal class RedisCache<K : Any, V : Any>(
                 state
             } catch (failure: Throwable) {
                 // Redis might have granted the lease even if the caller did not receive its reply.
-                withContext(NonCancellable) {
-                    try {
+                try {
+                    // Await the asynchronous release without re-entering a saturated worker queue.
+                    withContext(NonCancellable + Dispatchers.Unconfined) {
                         commands.eval<Long>(RELEASE, ScriptOutputType.INTEGER, keys, token)
-                    } catch (cleanup: Throwable) {
-                        if (failure !== cleanup) failure.addSuppressed(cleanup)
                     }
+                } catch (cleanup: Throwable) {
+                    if (failure !== cleanup) failure.addSuppressed(cleanup)
                 }
                 throw failure
             }

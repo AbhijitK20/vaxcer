@@ -89,6 +89,8 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 |---|---|---|
 | `vaxcer.profiles.active` | 없음 | 활성화할 프로필 이름의 배열 또는 쉼표로 구분한 문자열 |
 | `vaxcer.blocking.threads` | `64` | `@Blocking`, `blocking { }` 워커 풀 크기 |
+| `vaxcer.blocking.max-pending` | 무제한 | 워커를 기다릴 수 있는 작업 수. `0`이면 빈 워커가 없을 때 즉시 거절 |
+| `vaxcer.blocking.queue-timeout` | 무제한 | 워커를 기다릴 수 있는 최대 시간. 양의 기간 |
 | `vaxcer.blocking.detection` | `true` | 이벤트 루프 블로킹 감지 |
 | `vaxcer.blocking.warn-threshold` | `200ms` | 이벤트 루프에서 코루틴이 중단 없이 실행될 때 경고를 기록하는 기준 시간 |
 | `vaxcer.di.mode` | `auto` | `auto`: KSP 생성 정의가 있으면 사용. `generated`: 생성 정의만. `reflection`: 생성 코드를 쓰지 않음 |
@@ -177,6 +179,7 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 | `vaxcer.metrics.enabled` | `false` | HTTP·메시지 계측과 Prometheus 수집 경로 등록 |
 | `vaxcer.metrics.path` | `/metrics` | 수집기가 읽는 고정 GET 경로 |
 | `vaxcer.metrics.jvm` | `true` | JVM 메모리·가비지 컬렉션·스레드 계측 |
+| `vaxcer.metrics.event-loop-lag-interval` | `1s` | 메트릭을 켰을 때 각 I/O 이벤트 루프의 지연을 측정하는 주기. `0s`이면 측정하지 않음 |
 
 ## vaxcer.tracing (vaxcer-tracing) {#tracing-vaxcer-tracing}
 

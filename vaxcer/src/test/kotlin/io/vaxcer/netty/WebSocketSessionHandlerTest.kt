@@ -1,5 +1,6 @@
 package io.vaxcer.netty
 
+import io.mockk.mockk
 import io.netty.buffer.Unpooled
 import io.netty.channel.embedded.EmbeddedChannel
 import io.netty.handler.codec.TooLongFrameException
@@ -8,6 +9,7 @@ import io.netty.handler.codec.http.websocketx.PingWebSocketFrame
 import io.netty.handler.codec.http.websocketx.PongWebSocketFrame
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame
 import io.netty.handler.timeout.IdleStateEvent
+import io.vaxcer.runtime.BlockingWorkerRejectedException
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
@@ -83,6 +85,13 @@ class WebSocketSessionHandlerTest {
     fun `when the handler completes normally then the session closes with code 1000`() {
         start { }
         assertEquals(1000, closeCode())
+    }
+
+    @Test
+    fun `when the worker rejects the handler then the session closes with code 1013`() {
+        val rejection = mockk<BlockingWorkerRejectedException>(relaxed = true)
+        start { throw rejection }
+        assertEquals(1013, closeCode())
     }
 
     @Test

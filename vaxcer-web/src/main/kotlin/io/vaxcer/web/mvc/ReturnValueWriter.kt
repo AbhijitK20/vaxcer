@@ -15,11 +15,14 @@ import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.resource.StaticResources
 import io.vaxcer.web.template.TemplateEngine
 import io.vaxcer.web.template.View
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.charset.Charset
@@ -92,7 +95,9 @@ internal class ReturnValueWriter(
         // A producer can reuse its byte buffer. Copy its raw chunks before they leave the worker.
         val chunks = if (value is HttpResponse) stream.map { it.copyOf() } else stream
         // A blocked socket must also slow down the producer on the worker pool.
-        return HttpResponse(response.status, response.headers, response.body, chunks.flowOn(BlockingDispatcher.dispatcher).buffer(0))
+        // flowOn starts its producer atomically, even if the dispatcher rejected it.
+        val producer = chunks.onStart { currentCoroutineContext().ensureActive() }.flowOn(BlockingDispatcher.dispatcher).buffer(0)
+        return HttpResponse(response.status, response.headers, response.body, producer)
     }
 
     private suspend fun body(value: Any?, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {

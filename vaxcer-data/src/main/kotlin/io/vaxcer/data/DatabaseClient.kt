@@ -7,6 +7,7 @@ import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +27,10 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
+
+// R2DBC cleanup only awaits nonblocking driver operations. Resume on the callback thread so
+// a full application worker queue cannot reject rollback, session restoration or connection release.
+private val connectionCleanup = NonCancellable + Dispatchers.Unconfined
 
 /**
  * Executes SQL with suspending operations that leave the event loop free.
@@ -146,15 +151,15 @@ public class DatabaseClient(public val database: Database) {
             result
         }
         val failure = outcome.exceptionOrNull()
-        withContext(NonCancellable) {
-            try {
+        try {
+            withContext(connectionCleanup) {
                 if (failure != null) connection.rollbackTransaction().awaitFirstOrNull()
                 if (callerOwnsConnection && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
                 replacedH2Level?.let { setH2Level(connection, it) }
-            } catch (cleanup: Throwable) {
-                if (failure == null) throw cleanup
-                failure.addSuppressed(cleanup)
             }
+        } catch (cleanup: Throwable) {
+            if (failure == null) throw cleanup
+            if (failure !== cleanup) failure.addSuppressed(cleanup)
         }
         return outcome.getOrThrow()
     }
@@ -182,10 +187,10 @@ public class DatabaseClient(public val database: Database) {
         val connection = database.connectionFactory.borrowConnection()
         val outcome = runCatching { block(connection) }
         try {
-            withContext(NonCancellable) { connection.close().awaitFirstOrNull() }
+            withContext(connectionCleanup) { connection.close().awaitFirstOrNull() }
         } catch (cleanup: Throwable) {
             val failure = outcome.exceptionOrNull() ?: throw cleanup
-            failure.addSuppressed(cleanup)
+            if (failure !== cleanup) failure.addSuppressed(cleanup)
         }
         return outcome.getOrThrow()
     }

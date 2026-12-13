@@ -1,6 +1,9 @@
 package io.vaxcer.web
 
+import io.mockk.mockk
+import io.vaxcer.runtime.BlockingWorkerRejectedException
 import io.vaxcer.web.error.DefaultErrorHandler
+import io.vaxcer.web.filter.WebFilter
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
@@ -32,6 +35,22 @@ class WebHandlerTest {
         override val queryParameters = emptyMap<String, List<String>>()
         override val pathVariables = emptyMap<String, String>()
         override val body = ByteArray(0)
+    }
+
+    @Test
+    fun `worker rejection maps to 503 even if the error handler also needs a worker`() = runTest {
+        val rejected = mockk<BlockingWorkerRejectedException>(relaxed = true)
+        val filters = listOf(WebFilter { _, _ -> throw rejected })
+        val handler = WebHandler(router, errors, filters)
+        assertEquals(503, handler.handle(request(HttpMethod.GET, "/ok")).status.code)
+
+        var attempts = 0
+        val custom = WebHandler(router, { _, _ ->
+            attempts++
+            throw rejected
+        }, filters)
+        assertEquals(503, custom.handle(request(HttpMethod.GET, "/ok")).status.code)
+        assertEquals(1, attempts)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.vaxcer.web.mvc
 
+import io.vaxcer.runtime.BlockingWorkerRejectedException
 import io.vaxcer.web.annotation.Blocking
 import io.vaxcer.web.annotation.Consumes
 import io.vaxcer.web.annotation.FormField
@@ -167,6 +168,7 @@ public class ControllerRegistrar(
             try {
                 invoke.proceed(request)
             } catch (e: Throwable) {
+                if (e is BlockingWorkerRejectedException) throw e
                 if (e is CancellationException) currentCoroutineContext().ensureActive()
                 val method = localHandlers.find(e) ?: throw e
                 method.handle(request, e)

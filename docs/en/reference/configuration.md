@@ -89,6 +89,8 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 |---|---|---|
 | `vaxcer.profiles.active` | None | Active profile names as an array or a comma-separated string |
 | `vaxcer.blocking.threads` | `64` | Worker pool size for `@Blocking` and `blocking { }` |
+| `vaxcer.blocking.max-pending` | Unlimited | Maximum tasks waiting for a worker. `0` rejects new work immediately when all workers are busy |
+| `vaxcer.blocking.queue-timeout` | Unlimited | Maximum time to wait for a blocking worker. Positive duration |
 | `vaxcer.blocking.detection` | `true` | Enable event loop blocking detection |
 | `vaxcer.blocking.warn-threshold` | `200ms` | Log a warning when a coroutine runs on an event loop without suspending for this long |
 | `vaxcer.di.mode` | `auto` | `auto` uses KSP definitions when available. `generated` requires generated definitions. `reflection` uses reflection |
@@ -177,6 +179,7 @@ For producer acknowledgments and offset handling in managed subscriptions, see [
 | `vaxcer.metrics.enabled` | `false` | Enable HTTP and messaging instrumentation and register the Prometheus scrape endpoint |
 | `vaxcer.metrics.path` | `/metrics` | Fixed GET path for the scraper |
 | `vaxcer.metrics.jvm` | `true` | Collect JVM memory, garbage collection, and thread metrics |
+| `vaxcer.metrics.event-loop-lag-interval` | `1s` | Delay between lag samples on each I/O event loop when metrics are enabled. `0s` disables sampling |
 
 ## vaxcer.tracing (vaxcer-tracing) {#tracing-vaxcer-tracing}
 

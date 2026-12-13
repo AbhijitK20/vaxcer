@@ -1,6 +1,8 @@
 package io.vaxcer.web.http
 
 import io.vaxcer.runtime.BlockingDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
@@ -62,6 +64,7 @@ private const val CHUNK = 64 * 1024
 
 /** Drains compressed data as entries are written. The final ZIP directory grows with the number of entries. */
 internal fun zipStream(block: suspend ZipWriter.() -> Unit): Flow<ByteArray> = flow {
+    currentCoroutineContext().ensureActive()
     val buffer = ByteArrayOutputStream()
     ZipOutputStream(buffer).use { zip ->
         ZipWriter(zip) {

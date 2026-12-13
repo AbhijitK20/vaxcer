@@ -3,6 +3,7 @@ package io.vaxcer.web.http
 import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.runtime.currentRequestContextOrNull
 import io.vaxcer.web.error.ResponseStatusException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -186,7 +187,7 @@ public class Form(
         internal suspend fun deleteTemporaryFiles() {
             val form = currentRequestContextOrNull()?.get(ATTRIBUTE) as? Form ?: return
             if (form.temporaryFiles.isEmpty()) return
-            withContext(NonCancellable + BlockingDispatcher.dispatcher) { form.temporaryFiles.forEach { runCatching { Files.deleteIfExists(it) } } }
+            withContext(NonCancellable + Dispatchers.IO) { form.temporaryFiles.forEach { runCatching { Files.deleteIfExists(it) } } }
         }
 
         internal const val MAX_FIELDS = 1000
@@ -300,7 +301,7 @@ internal class MultipartParser(boundary: String, private val config: MultipartCo
         val open = part
         part = null
         if (temporaryFiles.isEmpty() && open?.channel == null) return
-        withContext(NonCancellable + BlockingDispatcher.dispatcher) {
+        withContext(NonCancellable + Dispatchers.IO) {
             runCatching { open?.channel?.close() }
             temporaryFiles.forEach { runCatching { Files.deleteIfExists(it) } }
         }
@@ -440,9 +441,12 @@ internal class MultipartParser(boundary: String, private val config: MultipartCo
         suspend fun close(): FilePart {
             val buffered = memory
             if (buffered != null) return FilePart(name, filename!!, contentType, size, buffered.toByteArray(), null)
-            flush()
-            withContext(BlockingDispatcher.dispatcher) { channel?.close() }
-            channel = null
+            try {
+                flush()
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { channel?.close() }
+                channel = null
+            }
             return FilePart(name, filename!!, contentType, size, null, path)
         }
 

@@ -11,6 +11,8 @@ import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.routing.PathDecoder
 import io.vaxcer.web.routing.PathPattern
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -221,6 +223,7 @@ public class StaticResources(
             // A known length lets the client show progress and lets the connection stay open without chunked encoding.
             if (count >= 0) headers[HttpHeaders.CONTENT_LENGTH] = count.toString()
             val chunks = flow {
+                currentCoroutineContext().ensureActive()
                 resource.open().use { input ->
                     input.skipNBytes(start)
                     var remaining = if (count < 0) Long.MAX_VALUE else count
