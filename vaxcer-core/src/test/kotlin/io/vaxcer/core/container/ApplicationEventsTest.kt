@@ -56,6 +56,24 @@ class ApplicationEventsTest {
         assertEquals(listOf("created", "all"), calls)
     }
 
+    open class BaseListener {
+        var received = 0
+
+        @EventListener
+        protected fun record(event: Change) { received++ }
+    }
+
+    class InheritedListener : BaseListener()
+
+    @Test
+    fun `when the only listener is inherited and protected then it receives matching events`() = runTest {
+        val target = InheritedListener()
+        val publisher = ApplicationEvents()
+        publisher.bind(listOf(target), generated = false)
+        publisher.publish(Created)
+        assertEquals(1, target.received)
+    }
+
     @Test
     fun `when a listener fails then the same error reaches the caller and later listeners are skipped`() = runTest {
         val failure = IllegalArgumentException("failed")

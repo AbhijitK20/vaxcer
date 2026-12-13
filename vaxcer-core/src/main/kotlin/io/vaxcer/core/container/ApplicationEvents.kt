@@ -52,15 +52,8 @@ internal class ApplicationEvents : EventPublisher {
     }
 
     private fun reflectiveListeners(type: KClass<*>): List<GeneratedEventListener> {
-        // Native images may restrict Java method enumeration for framework and third-party Vaxels.
-        // Use the same reflection boundary as the container's lifecycle methods.
-        val functions = runCatching {
-            if (!GeneratedRegistries.inNativeImage &&
-                type.java.methods.none { it.isAnnotationPresent(EventListener::class.java) } &&
-                type.java.declaredMethods.none { it.isAnnotationPresent(EventListener::class.java) }
-            ) return emptyList()
-            type.memberFunctions
-        }.getOrDefault(emptyList())
+        // Use the same lookup as lifecycle methods. This includes inherited protected functions.
+        val functions = runCatching { type.memberFunctions }.getOrDefault(emptyList())
         return functions.filter { it.hasAnnotation<EventListener>() }.map { listener(type, it) }
     }
 
