@@ -102,11 +102,50 @@ Register a Vaxel of one of these types to replace the framework default.
 | `JsonMapper` | Jackson 3 mapper with the Kotlin module |
 | `JsonCodec` | `JacksonJsonCodec` |
 | `ErrorHandler` | `DefaultErrorHandler` |
+| `EventPublisher` | [In-process event dispatch](#application-events) |
 | `WebClient` | Client configured from `vaxcer.http.client.*` |
 | `Database`, `DatabaseClient` | When `vaxcer-data` is installed and `vaxcer.data.datasource.url` is set |
 | `ExposedAdapter` | When `vaxcer-data-exposed` is installed and `vaxcer.data.datasource.url` is set |
 | `KomapperAdapter` | When `vaxcer-data-komapper` is installed and `vaxcer.data.datasource.url` is set |
 | `Redis`, `RedisOperations` | When `vaxcer-data-redis` is installed and `vaxcer.data.redis.url` is set |
+
+## Publish events within the application {#application-events}
+
+To send a welcome email after registration, inject `EventPublisher` and annotate a method on the Vaxel that sends email with `@EventListener`. In this example, the app supplies `UserRepository`, `User`, and `MailService`.
+
+```kotlin
+import io.vaxcer.core.Component
+import io.vaxcer.core.EventListener
+import io.vaxcer.core.EventPublisher
+import io.vaxcer.core.Service
+
+data class UserCreated(val userId: Long)
+
+@Service
+class UserService(private val users: UserRepository, private val events: EventPublisher) {
+    suspend fun create(name: String): User {
+        val user = users.save(name)
+        events.publish(UserCreated(user.id))
+        return user
+    }
+}
+
+@Component
+class WelcomeListener(private val mail: MailService) {
+    @EventListener
+    suspend fun welcome(event: UserCreated) {
+        mail.sendWelcomeEmail(event.userId)
+    }
+}
+```
+
+Declare a regular or `suspend` method with one event parameter. A listener receives events of that type and its subtypes. Use star projections such as `Batch<*>` because runtime dispatch cannot distinguish generic arguments. [KSP](./ksp) generates direct listener calls when the methods are accessible.
+
+- Publish after the container finishes initialization and before shutdown. Do not publish inside `@PostConstruct`.
+- `publish` runs one listener at a time in the caller's coroutine. `Ordered` takes precedence over `@Order`. Lower order values run first. Ties follow Vaxel creation order. Methods on the same Vaxel run in order of function name, then event class name.
+- If no listener matches, `publish` returns immediately. A listener failure or coroutine cancellation stops dispatch and propagates to the caller.
+
+A failure cannot recall a sent email. Dispatch does not wait for a transaction commit or retry after shutdown. To store events with business data and publish after commit, use the [Kafka outbox](./kafka-outbox).
 
 ## Register Vaxels in code
 

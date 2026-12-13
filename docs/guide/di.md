@@ -102,11 +102,50 @@ class Cache {
 | `JsonMapper` | Kotlin 모듈을 넣은 Jackson 3 매퍼 |
 | `JsonCodec` | `JacksonJsonCodec` |
 | `ErrorHandler` | `DefaultErrorHandler` |
+| `EventPublisher` | [앱 내부 이벤트 발행](#application-events) |
 | `WebClient` | `vaxcer.http.client.*` 설정을 쓰는 클라이언트 |
 | `Database`, `DatabaseClient` | `vaxcer-data`, `vaxcer.data.datasource.url`이 있을 때 |
 | `ExposedAdapter` | `vaxcer-data-exposed`, `vaxcer.data.datasource.url`이 있을 때 |
 | `KomapperAdapter` | `vaxcer-data-komapper`, `vaxcer.data.datasource.url`이 있을 때 |
 | `Redis`, `RedisOperations` | `vaxcer-data-redis`, `vaxcer.data.redis.url`이 있을 때 |
+
+## 앱 내부에서 이벤트 전달하기 {#application-events}
+
+같은 프로세스에서 회원 가입을 처리한 뒤 환영 메일을 보내려면 `EventPublisher`를 주입받으세요. 메일 발송을 담당하는 Vaxel의 함수에 `@EventListener`를 붙이세요. 아래 예제에서 `UserRepository`, `User`, `MailService`는 앱이 제공합니다.
+
+```kotlin
+import io.vaxcer.core.Component
+import io.vaxcer.core.EventListener
+import io.vaxcer.core.EventPublisher
+import io.vaxcer.core.Service
+
+data class UserCreated(val userId: Long)
+
+@Service
+class UserService(private val users: UserRepository, private val events: EventPublisher) {
+    suspend fun create(name: String): User {
+        val user = users.save(name)
+        events.publish(UserCreated(user.id))
+        return user
+    }
+}
+
+@Component
+class WelcomeListener(private val mail: MailService) {
+    @EventListener
+    suspend fun welcome(event: UserCreated) {
+        mail.sendWelcomeEmail(event.userId)
+    }
+}
+```
+
+리스너는 일반 함수 또는 `suspend` 함수로 선언하고 이벤트 인자를 하나만 받으세요. 인자 타입과 일치하는 이벤트와 그 하위 타입의 이벤트를 받습니다. 제네릭 인자는 런타임에 구별할 수 없으므로 `Batch<*>`처럼 선언하세요. [KSP](./ksp)는 직접 호출할 수 있는 리스너의 호출 코드를 생성합니다.
+
+- 컨테이너 초기화가 끝난 뒤부터 종료 전까지 발행할 수 있습니다. `@PostConstruct` 안에서는 발행하지 마세요.
+- `publish`는 호출한 코루틴에서 리스너를 하나씩 실행합니다. `Ordered`가 `@Order`보다 우선합니다. 순서 값이 작을수록 먼저 실행하고, 값이 같으면 Vaxel 생성 순서를 따릅니다. 한 객체의 리스너는 함수 이름과 이벤트 클래스 이름 순으로 실행합니다.
+- 일치하는 리스너가 없으면 바로 반환합니다. 리스너가 실패하거나 코루틴을 취소하면 다음 리스너를 실행하지 않고 호출자에게 예외를 전달합니다.
+
+이미 보낸 메일은 되돌릴 수 없습니다. 이벤트는 트랜잭션 커밋을 기다리지 않으며 앱이 종료되면 재시도하지 않습니다. 업무 데이터와 함께 이벤트를 저장하고 커밋 후 발행하려면 [Kafka 아웃박스](./kafka-outbox)를 사용하세요.
 
 ## 코드로 등록
 

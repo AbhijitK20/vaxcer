@@ -1,6 +1,7 @@
 package io.vaxcer.core.container
 
 import io.vaxcer.core.Component
+import io.vaxcer.core.EventPublisher
 import io.vaxcer.core.env.Environment
 import org.slf4j.LoggerFactory
 import kotlin.reflect.KClass
@@ -29,6 +30,9 @@ public class VaxelContainer(
     init {
         registerInstance("vaxelContainer", this)
         registerInstance("environment", environment)
+        register(VaxelDefinition("eventPublisher", EventPublisher::class, fallback = true, source = "Vaxcer default") {
+            ApplicationEvents()
+        })
     }
 
     // ---------- Registration ----------
@@ -127,6 +131,7 @@ public class VaxelContainer(
         dropShadowedFallbacks()
         try {
             definitions.values.toList().forEach(::instanceOf)
+            (instances["eventPublisher"] as? ApplicationEvents)?.bind(created.map { it.instance }, definitionMode == "generated")
         } catch (e: Throwable) {
             destroyCreated()
             state = State.CLOSED
@@ -243,6 +248,7 @@ public class VaxelContainer(
     }
 
     private fun destroyCreated() {
+        (instances["eventPublisher"] as? ApplicationEvents)?.clear()
         for (vaxel in created.asReversed()) {
             for (callback in vaxel.destroy) {
                 try {

@@ -39,6 +39,13 @@ public abstract interface annotation class io/vaxcer/core/ConfigurationPropertie
 	public abstract fun prefix ()Ljava/lang/String;
 }
 
+public abstract interface annotation class io/vaxcer/core/EventListener : java/lang/annotation/Annotation {
+}
+
+public abstract interface class io/vaxcer/core/EventPublisher {
+	public abstract fun publish (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface annotation class io/vaxcer/core/Order : java/lang/annotation/Annotation {
 	public abstract fun value ()I
 }
@@ -117,6 +124,13 @@ public final class io/vaxcer/core/container/GeneratedComponent {
 	public final fun getPackageName ()Ljava/lang/String;
 }
 
+public final class io/vaxcer/core/container/GeneratedEventListener {
+	public fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function3;)V
+	public final fun getEventType ()Lkotlin/reflect/KClass;
+	public final fun getInvoke ()Lkotlin/jvm/functions/Function3;
+	public final fun getName ()Ljava/lang/String;
+}
+
 public final class io/vaxcer/core/container/GeneratedVaxelContext {
 	public final fun getEnvironment ()Lio/vaxcer/core/env/Environment;
 	public final fun profile ([Ljava/lang/String;)Z
@@ -133,10 +147,12 @@ public final class io/vaxcer/core/container/GeneratedVaxelContext {
 public abstract interface class io/vaxcer/core/container/GeneratedVaxelRegistry {
 	public abstract fun getComponents ()Ljava/util/List;
 	public fun getInterfaces ()Ljava/util/List;
+	public fun getListeners ()Ljava/util/Map;
 }
 
 public final class io/vaxcer/core/container/GeneratedVaxelRegistry$DefaultImpls {
 	public static fun getInterfaces (Lio/vaxcer/core/container/GeneratedVaxelRegistry;)Ljava/util/List;
+	public static fun getListeners (Lio/vaxcer/core/container/GeneratedVaxelRegistry;)Ljava/util/Map;
 }
 
 public class io/vaxcer/core/container/InjectionPoint {

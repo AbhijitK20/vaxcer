@@ -14,6 +14,9 @@ public interface GeneratedVaxelRegistry {
 
     /** Binary names of annotated interfaces such as `@HttpClient`. Generated mode uses these names in place of classpath scanning. */
     public val interfaces: List<String> get() = emptyList()
+
+    /** Direct calls grouped by listener class. Unlisted classes use reflective listener discovery. */
+    public val listeners: Map<KClass<*>, List<GeneratedEventListener>> get() = emptyMap()
 }
 
 public class GeneratedComponent(
