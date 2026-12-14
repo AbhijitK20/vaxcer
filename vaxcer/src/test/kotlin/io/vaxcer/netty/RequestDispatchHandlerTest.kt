@@ -1,6 +1,7 @@
 package io.vaxcer.netty
 
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import io.netty.channel.embedded.EmbeddedChannel
 import io.netty.handler.codec.http.DefaultFullHttpRequest
@@ -8,12 +9,14 @@ import io.netty.handler.codec.http.DefaultHttpRequest
 import io.netty.handler.codec.http.FullHttpResponse
 import io.netty.handler.codec.http.HttpHeaderNames
 import io.netty.handler.codec.http.HttpMethod
+import io.netty.handler.codec.http.HttpUtil
 import io.netty.handler.codec.http.HttpVersion
 import io.netty.handler.codec.http.LastHttpContent
 import io.netty.handler.codec.http.HttpResponse as NettyResponse
 import io.netty.handler.timeout.IdleStateEvent
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.http.HttpHeaders
+import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.server.ServerConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -88,13 +91,72 @@ class RequestDispatchHandlerTest {
         val body = NettyBodyStream(channel, 0, -1).apply { complete() }
         for (request in listOf(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/?q=%"), StreamingRequest(head, body))) {
             channel.writeInbound(request)
-            val response = channel.readOutbound<FullHttpResponse>()
-            try {
-                assertEquals(400, response.status().code())
-                assertTrue(channel.isActive)
-            } finally {
-                response.release()
-            }
+            assertResponse(400)
+            assertTrue(channel.isActive)
+        }
+    }
+
+    @Test
+    fun `when a queued request gets a 400 then the next request runs in order on the same connection`() {
+        val first = CompletableDeferred<HttpResponse>()
+        val handled = mutableListOf<String>()
+        coEvery { web.handle(any()) } coAnswers {
+            val path = firstArg<HttpRequest>().path
+            handled += path
+            if (path == "/first") first.await() else HttpResponse.ok(path)
+        }
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/first"))
+        val invalid = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/?q=%")
+        val next = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/next")
+        channel.writeInbound(invalid, next)
+        assertTrue(channel.outboundMessages().isEmpty())
+        assertEquals(listOf("/first"), handled)
+
+        first.complete(HttpResponse.ok("first"))
+        channel.runPendingTasks()
+
+        assertResponse(200, "first")
+        assertResponse(400)
+        assertResponse(200, "/next")
+        assertEquals(listOf("/first", "/next"), handled)
+        assertEquals(0, invalid.refCnt())
+        assertEquals(0, next.refCnt())
+        assertEquals(0, runtime.active)
+        assertTrue(channel.isActive)
+    }
+
+    @Test
+    fun `when a queued response closes the connection then later requests are released without dispatch`() {
+        val first = CompletableDeferred<HttpResponse>()
+        coEvery { web.handle(any()) } coAnswers { first.await() }
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/first"))
+        val head = DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, "/?q=%zz")
+        HttpUtil.setKeepAlive(head, false)
+        val body = NettyBodyStream(channel, 0, -1).apply { complete() }
+        val pending = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, "/next")
+        pending.content().writeByte(1)
+        channel.writeInbound(StreamingRequest(head, body), pending)
+        assertEquals(1, pending.refCnt())
+
+        first.complete(HttpResponse.ok("first"))
+        channel.runPendingTasks()
+
+        assertResponse(200, "first")
+        assertResponse(400)
+        assertTrue(channel.outboundMessages().isEmpty())
+        coVerify(exactly = 1) { web.handle(any()) }
+        assertFalse(channel.isActive)
+        assertEquals(0, pending.refCnt())
+        assertEquals(0, runtime.active)
+    }
+
+    private fun assertResponse(status: Int, body: String? = null) {
+        val response = channel.readOutbound<FullHttpResponse>()
+        try {
+            assertEquals(status, response.status().code())
+            if (body != null) assertEquals(body, response.content().toString(Charsets.UTF_8))
+        } finally {
+            response.release()
         }
     }
 
