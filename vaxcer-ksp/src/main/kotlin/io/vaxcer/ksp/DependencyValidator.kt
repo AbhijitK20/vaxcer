@@ -112,6 +112,16 @@ internal class Candidate(
     val primary: Boolean = false,
 )
 
+private fun List<Candidate>.definiteTarget(preferredName: String): Candidate? {
+    val target = singleOrNull() ?: singleOrNull { it.primary }
+        ?: singleOrNull { it.name == preferredName } ?: return null
+    if (target.conditional) return null
+    if (target.primary || none { it.primary }) return target
+
+    // A single active primary would override the name. Two unconditional primaries rule that out.
+    return target.takeIf { count { it.primary && !it.conditional } >= 2 }
+}
+
 /** Follow only required constructor edges with one definite target. Resolve names in VaxelContainer order. */
 internal fun checkDependencies(candidates: List<Candidate>, report: (RequiredParameter, String) -> Unit) {
     val providers = mutableMapOf<String, MutableList<Candidate>>()
@@ -131,9 +141,7 @@ internal fun checkDependencies(candidates: List<Candidate>, report: (RequiredPar
                 report(parameter, "Missing Vaxel$qualifier for ${owner.type} constructor parameter '${parameter.name}': $chain -> ${parameter.type}")
                 continue
             }
-            if (matches.any { it.conditional }) continue
-            val next = matches.singleOrNull() ?: matches.singleOrNull { it.primary }
-                ?: matches.singleOrNull { it.name == parameter.name } ?: continue
+            val next = matches.definiteTarget(parameter.name) ?: continue
             if (next in path) {
                 val cycle = path.dropWhile { it != next }.joinToString(" -> ") { it.type }
                 report(parameter, "Circular dependency at ${owner.type} constructor parameter '${parameter.name}': $cycle -> ${next.type}")
