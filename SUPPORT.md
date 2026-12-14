@@ -4,7 +4,9 @@
 
 Read the guides for the latest stable release in [English](https://vaxcer.github.io/vaxcer/en/) or [한국어](https://vaxcer.github.io/vaxcer/). If you build from `main`, use the guides in this repository in [English](docs/en/guide/getting-started.md) or [한국어](docs/guide/getting-started.md).
 
-For a public question, [search existing issues](https://github.com/vaxcer/vaxcer/issues) for the API name or error message. If you still need help, [open an issue](https://github.com/vaxcer/vaxcer/issues/new). Include your vaxcer version, what you tried, and where you got stuck.
+For a quick question or a discussion, join the [vaxcer Discord server](https://discord.gg/4HzGDUJex4).
+
+For a question that others may look up later, [search existing issues](https://github.com/vaxcer/vaxcer/issues) for the API name or error message. If you still need help, [open an issue](https://github.com/vaxcer/vaxcer/issues/new). Include your vaxcer version, what you tried, and where you got stuck.
 
 ## Report a problem or request a change
 
