@@ -23,7 +23,7 @@ public class DevToolsModule : VaxcerModule {
         if (container.environment.property<Boolean>("vaxcer.devtools.enabled") != true) return
         val startup = Startup()
         container.observer = startup
-        container.register(VaxelDefinition("devToolsCommands", DevToolsCommands::class, source = "vaxcer-devtools") {
+        container.register(VaxelDefinition("devToolsCommands", DevToolsCommands::class, source = "vaxcer-shell") {
             DevToolsCommands(container, startup)
         })
     }

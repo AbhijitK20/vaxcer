@@ -102,7 +102,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | Key | Default | Description |
 |---|---|---|
 | `vaxcer.shell.enabled` | Inherits `vaxcer.devtools.enabled`. Defaults to `false` if both are omitted. | Starts the [embedded shell](../guide/shell) when you launch an app that includes `vaxcer-shell` with `runVaxcer` in an interactive terminal. Set it to `false` to keep the shell off even when diagnostic commands are enabled. |
-| `vaxcer.devtools.enabled` | `false` | Registers the [diagnostic commands](../guide/devtools) from `vaxcer-devtools`. |
+| `vaxcer.devtools.enabled` | `false` | Registers the [diagnostic commands](../guide/devtools) from `vaxcer-shell`. |
 
 ## vaxcer.http.client {#http-client}
 

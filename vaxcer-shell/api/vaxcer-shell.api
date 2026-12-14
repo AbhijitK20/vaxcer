@@ -1,3 +1,23 @@
+public final class io/vaxcer/devtools/DevToolsModule : io/vaxcer/core/VaxcerModule {
+	public fun <init> ()V
+	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun getName ()Ljava/lang/String;
+}
+
+public abstract interface class io/vaxcer/devtools/DiagnosticCheck {
+	public abstract fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/devtools/DiagnosticStatus : java/lang/Enum {
+	public static final field FAIL Lio/vaxcer/devtools/DiagnosticStatus;
+	public static final field PASS Lio/vaxcer/devtools/DiagnosticStatus;
+	public static final field WARN Lio/vaxcer/devtools/DiagnosticStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/devtools/DiagnosticStatus;
+	public static fun values ()[Lio/vaxcer/devtools/DiagnosticStatus;
+}
+
 public abstract interface annotation class io/vaxcer/shell/Argument : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
 }

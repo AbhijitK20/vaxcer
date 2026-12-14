@@ -4,11 +4,11 @@ description: Inspect routes, configuration sources, Vaxel dependencies and healt
 
 # Application diagnostics
 
-Add `vaxcer-devtools` to check which handler would serve a request and where a setting came from in a running application.
+Add `vaxcer-shell` to check which handler would serve a request and where a setting came from in a running application. If you already use [shell commands](./shell), keep the existing dependency and add only the setting below.
 
 ```kotlin
 dependencies {
-    runtimeOnly("io.github.vaxcer:vaxcer-devtools:1.5.0")
+    runtimeOnly("io.github.vaxcer:vaxcer-shell:1.5.0")
 }
 ```
 

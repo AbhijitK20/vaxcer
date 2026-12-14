@@ -4,11 +4,11 @@ description: 로컬 셸에서 라우트, 설정 출처, Vaxel 의존성, 상태 
 
 # 애플리케이션 진단
 
-실행 중인 앱에서 요청을 처리할 핸들러와 적용한 설정의 출처를 확인하려면 `vaxcer-devtools`를 추가하세요.
+실행 중인 앱에서 요청을 처리할 핸들러와 적용한 설정의 출처를 확인하려면 `vaxcer-shell`을 추가하세요. 이미 [셸 명령](./shell)을 사용한다면 의존성은 그대로 두고 아래 설정만 추가하세요.
 
 ```kotlin
 dependencies {
-    runtimeOnly("io.github.vaxcer:vaxcer-devtools:1.5.0")
+    runtimeOnly("io.github.vaxcer:vaxcer-shell:1.5.0")
 }
 ```
 
