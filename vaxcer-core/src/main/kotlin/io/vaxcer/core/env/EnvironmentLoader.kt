@@ -43,7 +43,15 @@ public class EnvironmentLoader(
 
         fun environment(files: List<ConfigFile>, active: List<String>, final: Boolean = false): Environment {
             val bindings = buildMap { files.forEach { putAll(it.bindings) } }
-            val sources = high + mapEnvironment(bindings) + files.asReversed().map { it.source }
+            val keys = if (final) ConfigurationMetadata.load(classLoader) else null
+            val sources = high + mapEnvironment(bindings, keys) + files.asReversed().map { it.source }
+            if (keys != null) {
+                for (source in high) keys.check(source)
+                for (file in files) {
+                    keys.check(file.source)
+                    for (binding in file.bindings.values) keys.warnIfUnknown(binding.key, file.source.name)
+                }
+            }
             // A placeholder must not revive a missing binding through an exact environment name.
             val fallback = if (bindings.isEmpty()) environmentVariables else {
                 environmentVariables.filterKeys { PropertyKeys.canonical(it) !in bindings }
@@ -66,12 +74,25 @@ public class EnvironmentLoader(
     private data class EnvBinding(val key: String, val name: String, val literal: Boolean, val ignoreBlank: Boolean)
     private data class ConfigFile(val source: PropertySource, val bindings: Map<String, EnvBinding>)
 
-    private fun mapEnvironment(bindings: Map<String, EnvBinding>): PropertySource {
+    private fun ConfigurationKeys.check(source: PropertySource) {
+        for (key in source.properties.keys) warnIfUnknown(key, source.name)
+    }
+
+    private fun ConfigurationKeys.warnIfUnknown(key: String, source: String) {
+        warning(key, source)?.let { log.warn(it) }
+    }
+
+    private fun mapEnvironment(bindings: Map<String, EnvBinding>, keys: ConfigurationKeys?): PropertySource {
         val result = LinkedHashMap<String, String>()
         val literalKeys = mutableSetOf<String>()
+        val explicitNames = bindings.values.mapTo(mutableSetOf()) { it.name }
         for ((name, value) in environmentVariables) {
             val key = PropertyKeys.fromEnvironmentVariable(name) ?: continue
-            if (PropertyKeys.canonical(key) !in bindings) result[key] = value
+            if (PropertyKeys.canonical(key) !in bindings) {
+                // An explicitly bound variable can have an unrelated inferred name. Check its target in the file.
+                if (name !in explicitNames) keys?.warnIfUnknown(key, "environment variable $name")
+                result[key] = value
+            }
         }
         for (binding in bindings.values) {
             val value = environmentVariables[binding.name] ?: continue

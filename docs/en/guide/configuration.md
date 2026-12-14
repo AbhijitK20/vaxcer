@@ -30,6 +30,20 @@ Activate profiles with `vaxcer.profiles.active = ["prod", "eu"]`. You can also u
 
 `max-content-length`, `maxContentLength`, and `MAX_CONTENT_LENGTH` refer to the same key in a configuration file.
 
+### Unknown property warnings
+
+At startup, vaxcer checks keys in groups declared in [configuration metadata](./ksp#configuration-metadata). For example, if you misspell `vaxcer.health.enabled` as `vaxcer.health.enabld` in `application.toml`, you see this warning.
+
+```text
+Unknown property 'vaxcer.health.enabld' in classpath:application.toml. Did you mean 'vaxcer.health.enabled'?
+```
+
+The warning identifies the key and its source. It omits the value and suggests a correction if the group has a single close match. vaxcer leaves the key unchanged, so health checks stay enabled by default in this example.
+
+vaxcer skips application groups without metadata. A misspelled list name produces one warning per file. You can use list indices and arbitrary map keys. For an environment variable bound in `[vaxcer.env]`, vaxcer checks only the explicit configuration key.
+
+Use the [DevTools `modules` command](./devtools) to check why a module skipped its defaults.
+
 ### Environment variable names
 
 Replace path separators (`.`) with underscores (`_`), remove hyphens, and convert to uppercase. Each underscore separates path components.

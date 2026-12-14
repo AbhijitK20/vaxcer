@@ -65,8 +65,10 @@ internal class DevToolsCommands(private val container: VaxelContainer, private v
     @Command("profiles", "Show active profiles")
     fun profiles(): String = environment.activeProfiles.joinToString().ifEmpty { "No active profiles" }
 
-    @Command("modules", "Show modules loaded by the application")
-    fun modules(): String = startup.modules?.joinToString() ?: "Module information unavailable"
+    @Command("modules", "Show loaded modules and missing activation keys")
+    fun modules(): String = startup.modules?.joinToString { module ->
+        container.missingModuleProperty(module)?.let { "$module (defaults skipped, missing '$it')" } ?: module
+    } ?: "Module information unavailable"
 
     @Command("ksp report", "Show generated and reflective Vaxels and HTTP handler counts")
     fun report(): String {

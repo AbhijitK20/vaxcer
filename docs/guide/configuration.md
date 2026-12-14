@@ -30,6 +30,20 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 
 설정 파일에서 `max-content-length`, `maxContentLength`, `MAX_CONTENT_LENGTH`는 같은 키입니다.
 
+### 알 수 없는 키 경고
+
+앱을 시작할 때 vaxcer는 [설정 메타데이터](./ksp#configuration-metadata)에 선언된 그룹의 키를 검사합니다. 예를 들어 `application.toml`에서 `vaxcer.health.enabled`를 `vaxcer.health.enabld`로 잘못 입력하면 다음 경고가 표시됩니다.
+
+```text
+Unknown property 'vaxcer.health.enabld' in classpath:application.toml. Did you mean 'vaxcer.health.enabled'?
+```
+
+경고에는 키와 출처가 표시됩니다. 설정값은 출력하지 않습니다. 같은 그룹에 가장 비슷한 키가 하나 있으면 그 키를 제안합니다. 오타를 자동으로 수정하지 않으므로 위 예에서는 헬스 체크가 기본값대로 켜집니다.
+
+메타데이터가 없는 앱 설정 그룹은 검사하지 않습니다. 목록 이름의 오타는 같은 파일에서 한 번만 경고합니다. 목록 인덱스와 맵 키는 자유롭게 지정할 수 있습니다. `[vaxcer.env]`에 지정한 환경 변수는 명시한 설정 키만 검사합니다.
+
+[DevTools의 `modules` 명령](./devtools)으로 모듈이 기본 설정을 적용하지 않은 이유도 확인할 수 있습니다.
+
 ### 환경 변수 이름
 
 경로의 점(`.`)을 밑줄(`_`)로 바꾸고 하이픈을 뺀 뒤 대문자로 쓰세요. 밑줄 하나가 경로 한 단계를 구분합니다.

@@ -529,6 +529,9 @@
   ],
   "resources": [
     {
+      "glob": "META-INF/vaxcer/configuration-metadata.json"
+    },
+    {
       "glob": "application.toml"
     },
     {

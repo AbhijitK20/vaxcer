@@ -50,11 +50,13 @@ If the application registers both `/users/report` and `/users/{id}`, the first r
 | Command | Result |
 | --- | --- |
 | `profiles` | Active profiles |
-| `modules` | Modules loaded at startup. Each module can enable individual features based on configuration. |
+| `modules` | Modules loaded at startup and any missing configuration keys they reported |
 | `config explain vaxcer.server.port` | Sources in priority order, including explicit builder settings. Values are hidden to protect secrets. |
 | `vaxels` | Names and declared types of registered Vaxels |
 | `vaxels tree userService` | Dependencies selected when the container constructed `userService` |
 | `ksp report` | Construction method for scanned Vaxels and counts of generated and reflective HTTP handler calls |
+
+If `modules` shows `data (defaults skipped, missing 'vaxcer.data.datasource.url')`, the data module loaded but skipped the default database connection and health check. To use the database, set the [datasource URL](./data/rdb/) and restart the app.
 
 ## Check module status
 
