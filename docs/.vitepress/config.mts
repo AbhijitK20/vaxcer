@@ -198,7 +198,10 @@ export default defineConfig({
     logo: { src: '/brand/vaxcer-logo.svg', alt: 'vaxcer' },
     siteTitle: false,
     sidebar: { '/en/': englishSidebar, '/': koreanSidebar },
-    socialLinks: [{ icon: 'github', link: 'https://github.com/vaxcer/vaxcer' }],
+    socialLinks: [
+      { icon: 'github', link: 'https://github.com/vaxcer/vaxcer' },
+      { icon: 'discord', link: 'https://discord.gg/4HzGDUJex4' },
+    ],
     search: { provider: 'local' },
   },
 })
