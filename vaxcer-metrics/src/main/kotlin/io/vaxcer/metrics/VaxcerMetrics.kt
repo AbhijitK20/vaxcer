@@ -2,9 +2,11 @@ package io.vaxcer.metrics
 
 import io.prometheus.metrics.core.metrics.Counter
 import io.prometheus.metrics.core.metrics.Gauge
+import io.prometheus.metrics.core.metrics.GaugeWithCallback
 import io.prometheus.metrics.core.metrics.Histogram
 import io.prometheus.metrics.expositionformats.ExpositionFormats
 import io.prometheus.metrics.model.registry.PrometheusRegistry
+import io.vaxcer.core.ConnectionPoolObserver
 import io.vaxcer.messaging.MessageObserver
 import io.vaxcer.messaging.SubscriptionLagObserver
 import io.vaxcer.runtime.BlockingDispatcher
@@ -24,7 +26,7 @@ internal class VaxcerMetrics(
     private val registry: PrometheusRegistry,
     private val path: String,
     override val eventLoopLagInterval: Duration,
-) : HttpServerObserver, BlockingWorkerObserver, MessageObserver, SubscriptionLagObserver, RouteContributor, AutoCloseable {
+) : HttpServerObserver, BlockingWorkerObserver, ConnectionPoolObserver, MessageObserver, SubscriptionLagObserver, RouteContributor, AutoCloseable {
     init {
         require(path.startsWith("/") && path.none { it in "{}?#" }) { "vaxcer.metrics.path must be a fixed path starting with /" }
         require(eventLoopLagInterval.isFinite() && !eventLoopLagInterval.isNegative()) {
@@ -52,6 +54,9 @@ internal class VaxcerMetrics(
     private val workerRejections = Counter.builder()
         .name("vaxcer_blocking_rejected_total").help("Blocking tasks rejected by the queue limit or timeout.")
         .labelNames("reason").register(registry)
+    private val acquisitionTime = Histogram.builder()
+        .name("vaxcer_db_pool_acquire_seconds").help("Time from requesting a pooled connection until handoff, failure or cancellation.")
+        .labelNames("outcome").register(registry)
     private val http = Histogram.builder()
         .name("vaxcer_http_request_duration_seconds")
         .help("Time from dispatch until the final write or disconnect.")
@@ -80,6 +85,21 @@ internal class VaxcerMetrics(
     override fun rejected(timedOut: Boolean) = workerRejections.labelValues(if (timedOut) "timeout" else "full").inc()
 
     override fun close() = BlockingDispatcher.stopObserving(this)
+
+    override fun observe(pool: ConnectionPoolObserver.Pool) {
+        fun gauge(name: String, help: String, read: () -> Int) {
+            GaugeWithCallback.builder().name(name).help(help)
+                .callback { it.call(read().toDouble()) }.register(registry)
+        }
+        gauge("vaxcer_db_pool_acquired", "Connections currently in use.") { pool.acquired }
+        gauge("vaxcer_db_pool_idle", "Idle connections available to borrow.") { pool.idle }
+        gauge("vaxcer_db_pool_max", "Maximum number of connections in the pool.") { pool.maxSize }
+        gauge("vaxcer_db_pool_pending", "Requests waiting for a pooled connection.") { pool.pending }
+    }
+
+    override fun acquisition(outcome: ConnectionPoolObserver.Outcome, elapsedNanos: Long) {
+        acquisitionTime.labelValues(outcome.name.lowercase()).observe(elapsedNanos / 1e9)
+    }
 
     override fun lag(group: String, destination: String, partition: Int, offsetDistance: Long?) {
         val key = partition.toString()

@@ -1,10 +1,10 @@
 ---
-description: Collect HTTP, messaging, and JVM metrics with Prometheus
+description: Collect HTTP, database pool, messaging, and JVM metrics with Prometheus
 ---
 
 # Prometheus metrics
 
-Add the `vaxcer-metrics` module to collect HTTP and messaging metrics with Prometheus.
+Add the `vaxcer-metrics` module to collect HTTP, database pool, and messaging metrics with Prometheus.
 
 ```kotlin
 implementation("io.github.vaxcer:vaxcer-metrics:1.5.0")
@@ -35,6 +35,11 @@ Set the Prometheus scrape target to the application's address and `/metrics`. If
 | `vaxcer_blocking_pending` | Tasks waiting for a blocking worker. |
 | `vaxcer_blocking_queue_wait_seconds` | Time tasks spent in the blocking queue. |
 | `vaxcer_blocking_rejected_total` | Tasks rejected because the queue was full (`reason="full"`) or the wait expired (`reason="timeout"`). |
+| `vaxcer_db_pool_acquired` | Connections in use at scrape time. |
+| `vaxcer_db_pool_idle` | Idle connections available at scrape time. |
+| `vaxcer_db_pool_max` | Maximum number of connections in the pool. |
+| `vaxcer_db_pool_pending` | Requests waiting for a connection at scrape time. |
+| `vaxcer_db_pool_acquire_seconds` | Seconds per connection acquisition attempt, grouped by `outcome`. Use the histogram's `_count` for the number of attempts. |
 | `vaxcer_message_attempts_total` | Successful and failed attempts by subscription group and destination. Each retry counts as an attempt. |
 | `vaxcer_message_age_seconds` | Time from the Kafka record timestamp until processing succeeds. Recorded for subscriptions and SQL projections. |
 | `vaxcer_message_offset_lag` | Difference between the last processed position and the Kafka end offset, sampled periodically per subscription and partition. Log compaction can leave gaps in offsets. |
@@ -47,3 +52,18 @@ The server samples event loop lag once per second by default. Set `event-loop-la
 `vaxcer_message_age_seconds` measures time in seconds. `vaxcer_message_offset_lag` measures an offset difference, which can differ from the number of waiting messages.
 
 Register custom metrics with a constructor-injected `io.prometheus.metrics.model.registry.PrometheusRegistry`. They appear in the same response as the framework metrics.
+
+## Database connection pool
+
+When `vaxcer-data` creates the [R2DBC pool](./data/rdb/), the metrics module reads pool counts on each scrape. If `vaxcer_db_pool_acquired` stays near `vaxcer_db_pool_max` and `vaxcer_db_pool_pending` grows, check how long callers hold connections.
+
+Timing starts when a caller subscribes to the pool's connection request. It includes waiting, connection creation, and pool validation. Timing stops at handoff, failure, or cancellation. The histogram records one outcome per attempt, including startup and health check requests.
+
+| `outcome` | Meaning |
+|---|---|
+| `success` | The pool supplied a connection. |
+| `timeout` | The pool or driver reported a timeout during acquisition. |
+| `cancelled` | The caller cancelled the request while waiting, including when its own deadline expired. |
+| `error` | Acquisition failed for another reason. |
+
+Query execution and connection release do not contribute to acquisition time. Queries that reuse the current transaction or a supplied connection add no acquisition attempts.
