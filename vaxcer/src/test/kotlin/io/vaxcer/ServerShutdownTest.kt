@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -12,6 +13,28 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ServerShutdownTest {
+    @Test
+    fun `interrupts retry only the wait and the caller regains its interrupt after cleanup`() {
+        val shutdown = ServerShutdown { false }
+        var attempts = 0
+        val ready = CountDownLatch(0)
+        try {
+            shutdown.stop {
+                shutdown.awaitUninterruptibly {
+                    attempts++
+                    if (attempts <= 2) Thread.currentThread().interrupt()
+                    ready.await()
+                }
+                assertFalse(Thread.currentThread().isInterrupted)
+            }
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+        assertEquals(3, attempts)
+        shutdown.awaitTermination()
+    }
+
     @Test
     fun `an event loop can return before shutdown finishes and a second stop does not repeat cleanup`() {
         val stopping = AtomicBoolean()

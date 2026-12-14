@@ -64,6 +64,33 @@ class VaxcerApplicationTest {
     }
 
     @Test
+    fun `an interrupted shutdown waits for server termination before closing application resources`() {
+        val drainingServer = object : HttpServer by server {
+            override fun awaitTermination() {
+                if (Thread.interrupted()) {
+                    events += "wait interrupted"
+                    throw InterruptedException()
+                }
+                server.awaitTermination()
+            }
+        }
+        val application = VaxcerApplication(container, drainingServer, Duration.ZERO, AtomicBoolean())
+        application.startWorkers(listOf(worker("consumer")))
+        try {
+            Thread.currentThread().interrupt()
+            application.stop()
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+        application.awaitTermination()
+        assertEquals(listOf(
+            "start consumer", "quiesce consumer", "stop server", "wait interrupted",
+            "server terminated", "stop consumer", "close container",
+        ), events)
+    }
+
+    @Test
     fun `when the event loop requests shutdown then resources stay open until the server terminates`() {
         val stopping = AtomicBoolean()
         val draining = CountDownLatch(1)

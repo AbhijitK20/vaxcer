@@ -10,6 +10,7 @@ internal class ServerShutdown(
 ) {
     private val terminated = CountDownLatch(1)
     private var hook: Thread? = null
+    private var interrupted = false
 
     val isStopping: Boolean get() = stopping.get()
 
@@ -19,6 +20,17 @@ internal class ServerShutdown(
             Thread({ finish(action) }, "vaxcer-shutdown").start()
         } else {
             finish(action)
+        }
+    }
+
+    /** Only the thread running the shutdown action retries waits. Restore its interrupt after cleanup. */
+    fun awaitUninterruptibly(wait: () -> Unit) {
+        while (true) {
+            try {
+                return wait()
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
         }
     }
 
@@ -34,6 +46,7 @@ internal class ServerShutdown(
                     // The JVM has already started running its shutdown hooks.
                 }
             }
+            if (interrupted) Thread.currentThread().interrupt()
             terminated.countDown()
         }
     }

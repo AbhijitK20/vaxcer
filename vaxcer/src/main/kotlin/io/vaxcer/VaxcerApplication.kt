@@ -45,7 +45,7 @@ public class VaxcerApplication internal constructor(
             workers.forEach { worker -> stopSafely(worker) { worker.beginShutdown() } }
             serverOrNull?.stop(gracePeriod)
             // A direct call to server.stop() may already be draining requests on another thread.
-            serverOrNull?.awaitTermination()
+            shutdown.awaitUninterruptibly { serverOrNull?.awaitTermination() }
         } finally {
             workers.forEach { worker -> stopSafely(worker) { worker.stop() } }
             container.close()

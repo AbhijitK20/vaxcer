@@ -253,8 +253,10 @@ internal class NettyHttpServer(
 
         // Wait for active requests to finish.
         val deadline = System.nanoTime() + gracePeriod.inWholeNanoseconds
-        while (runtime.active > 0 && System.nanoTime() < deadline) {
-            Thread.sleep(10)
+        shutdown.awaitUninterruptibly {
+            while (runtime.active > 0 && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+            }
         }
         if (runtime.active > 0) log.warn("Cancelling {} requests that exceeded the shutdown grace period", runtime.active)
 
