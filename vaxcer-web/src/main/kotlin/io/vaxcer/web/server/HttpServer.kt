@@ -15,10 +15,13 @@ public interface HttpServer {
 
     public fun start(): HttpServer
 
-    /** Stops accepting new connections and waits up to [gracePeriod] for active requests to finish before shutdown. */
+    /**
+     * Stops accepting new connections and waits up to [gracePeriod] for active requests to finish.
+     * On the server's event loop, starts shutdown on a separate thread and returns.
+     */
     public fun stop(gracePeriod: Duration = 10.seconds)
 
-    /** Blocks the calling thread until the server stops. Use this in the main function. */
+    /** Blocks until the server stops. Throws [IllegalStateException] on the server's event loop. */
     public fun awaitTermination()
 }
 

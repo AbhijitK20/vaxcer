@@ -189,6 +189,8 @@ shutdown = "graceful"          # Default. "immediate" closes without waiting
 shutdown-grace-period = "30s"  # Default 10s
 ```
 
+서버의 이벤트 루프에서 `application.stop()`이나 `server.stop()`을 호출하면 별도 스레드에서 종료를 시작하고 바로 반환합니다. 종료가 끝날 때까지 기다리려면 메인 스레드에서 `stop()`을 호출한 객체의 `awaitTermination()`을 호출하세요. 서버의 이벤트 루프에서 `awaitTermination()`을 호출하면 `IllegalStateException`이 발생합니다.
+
 `graceful`이면 다음 순서로 멈춥니다.
 
 1. 준비 상태 엔드포인트(`/health`, `/health/ready`)가 503 `{"status":"OUT_OF_SERVICE"}`로 응답합니다. 활성 상태 엔드포인트(`/health/live`)는 계속 200으로 응답합니다.

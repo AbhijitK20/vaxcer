@@ -4,12 +4,16 @@ import io.mockk.every
 import io.mockk.mockk
 import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.core.container.VaxelContainer
+import io.vaxcer.netty.NettyHttpServer
 import io.vaxcer.web.server.HttpServer
 import org.junit.jupiter.api.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 class VaxcerApplicationTest {
@@ -21,7 +25,9 @@ class VaxcerApplicationTest {
         override val port = 0
         override var isRunning = true
         override fun start(): HttpServer = this
-        override fun awaitTermination() {}
+        override fun awaitTermination() {
+            events += "server terminated"
+        }
         override fun stop(gracePeriod: Duration) {
             events += "stop server"
             isRunning = false
@@ -52,8 +58,43 @@ class VaxcerApplicationTest {
 
         assertEquals(listOf(
             "start first", "start second",
-            "quiesce second", "quiesce first", "stop server",
+            "quiesce second", "quiesce first", "stop server", "server terminated",
             "stop second", "stop first", "close container",
+        ), events)
+    }
+
+    @Test
+    fun `when the event loop requests shutdown then resources stay open until the server terminates`() {
+        val stopping = AtomicBoolean()
+        val draining = CountDownLatch(1)
+        val drained = CountDownLatch(1)
+        val caller = Thread.currentThread()
+        var onLoop = true
+        val netty = mockk<NettyHttpServer> {
+            every { inEventLoop() } answers { Thread.currentThread() === caller && onLoop }
+            every { stop(any()) } answers { events += "stop server" }
+            every { awaitTermination() } answers {
+                draining.countDown()
+                if (drained.await(5, TimeUnit.SECONDS)) events += "server terminated"
+            }
+        }
+        val application = VaxcerApplication(container, netty, Duration.ZERO, stopping)
+        application.startWorkers(listOf(worker("consumer")))
+        try {
+            application.stop()
+            assertTrue(stopping.get())
+            assertFailsWith<IllegalStateException> { application.awaitTermination() }
+            assertTrue(draining.await(5, TimeUnit.SECONDS))
+            application.stop()
+            assertEquals(listOf("start consumer", "quiesce consumer", "stop server"), events)
+        } finally {
+            drained.countDown()
+        }
+        onLoop = false
+        application.awaitTermination()
+        assertEquals(listOf(
+            "start consumer", "quiesce consumer", "stop server",
+            "server terminated", "stop consumer", "close container",
         ), events)
     }
 
@@ -78,7 +119,7 @@ class VaxcerApplicationTest {
         assertSame(failure, thrown)
         assertEquals(listOf(
             "start ready", "start failed",
-            "quiesce failed", "quiesce ready", "stop server",
+            "quiesce failed", "quiesce ready", "stop server", "server terminated",
             "stop failed", "stop ready", "close container",
         ), events)
     }

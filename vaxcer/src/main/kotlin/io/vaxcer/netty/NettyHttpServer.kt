@@ -29,6 +29,7 @@ import io.netty.handler.ssl.SslContext
 import io.netty.handler.timeout.IdleStateHandler
 import io.netty.util.AsciiString
 import io.netty.util.concurrent.GlobalEventExecutor
+import io.vaxcer.ServerShutdown
 import io.vaxcer.runtime.BlockedThreadEvent
 import io.vaxcer.runtime.BlockingMonitor
 import io.vaxcer.web.HttpExchangeObserver
@@ -40,7 +41,6 @@ import io.vaxcer.web.server.Transport
 import kotlinx.coroutines.cancel
 import org.slf4j.LoggerFactory
 import java.net.InetSocketAddress
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
@@ -67,19 +67,20 @@ internal class NettyHttpServer(
     private val started = AtomicBoolean(false)
     /** Open client connections. A closed channel leaves the group automatically. */
     private val connections = DefaultChannelGroup(GlobalEventExecutor.INSTANCE)
-    private val stopped = AtomicBoolean(false)
-    private val terminated = CountDownLatch(1)
+    private val shutdown = ServerShutdown(inEventLoop = ::inEventLoop)
 
     private var bossGroup: EventLoopGroup? = null
     private var workerGroup: EventLoopGroup? = null
     private var serverChannel: Channel? = null
-    private var shutdownHook: Thread? = null
 
     override val port: Int
         get() = (serverChannel?.localAddress() as? InetSocketAddress)?.port
             ?: error("The server has not started")
 
-    override val isRunning: Boolean get() = started.get() && !stopped.get()
+    override val isRunning: Boolean get() = started.get() && !shutdown.isStopping
+
+    fun inEventLoop(): Boolean =
+        workerGroup?.any { it.inEventLoop() } == true || bossGroup?.any { it.inEventLoop() } == true
 
     /** The active transport. If [ServerConfig.transport] is AUTO, startup selects the transport. */
     var transport: Transport = config.transport
@@ -109,16 +110,17 @@ internal class NettyHttpServer(
                 .sync()
                 .channel()
         } catch (e: Throwable) {
-            runtime.stopLagSamplers()
-            runtime.monitor?.close()
-            boss.shutdownGracefully(0, 0, TimeUnit.SECONDS)
-            worker.shutdownGracefully(0, 0, TimeUnit.SECONDS)
-            terminated.countDown()
+            shutdown.stop {
+                runtime.stopLagSamplers()
+                runtime.monitor?.close()
+                boss.shutdownGracefully(0, 0, TimeUnit.SECONDS)
+                worker.shutdownGracefully(0, 0, TimeUnit.SECONDS)
+            }
             throw e
         }
 
         if (config.installShutdownHook) {
-            shutdownHook = Thread({ stop(hookGracePeriod) }, "vaxcer-shutdown").also { Runtime.getRuntime().addShutdownHook(it) }
+            shutdown.installHook { stop(hookGracePeriod) }
         }
         val protocols = buildList {
             add(if (sslContext != null) "https" else "http")
@@ -239,7 +241,10 @@ internal class NettyHttpServer(
     }
 
     override fun stop(gracePeriod: Duration) {
-        if (!started.get() || !stopped.compareAndSet(false, true)) return
+        if (started.get()) shutdown.stop { stopServer(gracePeriod) }
+    }
+
+    private fun stopServer(gracePeriod: Duration) {
         log.info("Vaxcer stopping (grace period {})", gracePeriod)
 
         // Stop accepting new connections, then ask open connections to finish their current work and close.
@@ -260,18 +265,10 @@ internal class NettyHttpServer(
         workerGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()
         bossGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()
 
-        shutdownHook?.let { hook ->
-            if (Thread.currentThread() !== hook) {
-                runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
-            }
-        }
         log.info("Vaxcer stopped")
-        terminated.countDown()
     }
 
-    override fun awaitTermination() {
-        terminated.await()
-    }
+    override fun awaitTermination() = shutdown.awaitTermination()
 
     internal companion object {
         private val log = LoggerFactory.getLogger(NettyHttpServer::class.java)
