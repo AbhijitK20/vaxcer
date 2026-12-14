@@ -66,4 +66,22 @@ When several requests miss the same key, the first caller runs the loader in its
 
 If the loader fails or is cancelled, waiting callers receive the exception. The next call can retry. Cancelling one waiting call lets the loader and the other callers continue.
 
-After committing a product name change, call `invalidate(id)`. Only callers already participating in an earlier load can receive its result. The first request after invalidation can start a new load immediately. If the key had only a load in progress, `invalidate` returns `false`.
+After committing a product name change, call `invalidate(id)`. Only callers already participating in an earlier load can receive its result. The first request after invalidation needs a new load. If the key had only a load in progress, `invalidate` returns `false`.
+
+## Limit concurrent loads
+
+To protect the database when the cache is empty, set `maxConcurrentLoads` to a positive integer. Omit it to allow any number of concurrent loads.
+
+```kotlin
+val names = LocalCache<String, String>(
+    maxEntries = 1_000,
+    ttl = 5.minutes,
+    maxConcurrentLoads = 10,
+)
+```
+
+This cache stores up to 1,000 product names and runs up to 10 loaders at a time. When all 10 are busy, callers can still read cached entries and await an existing load for the same key. If a caller needs a new load, `getOrLoad` immediately throws `io.vaxcer.cache.CacheLoadRejectedException`.
+
+If an HTTP handler lets this exception propagate, the default error handler returns `503 Service Unavailable`. It omits the load limit from the response and skips logging the stack trace.
+
+A load frees its slot when it succeeds, fails, or is cancelled. Calling `invalidate` leaves the loader running. It counts toward the limit until it finishes.
