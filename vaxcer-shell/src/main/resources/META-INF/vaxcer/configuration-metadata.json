@@ -1,6 +1,7 @@
 {
   "version": 1,
   "properties": [
+    {"name": "vaxcer.devtools.enabled", "type": "kotlin.Boolean", "required": false, "nullable": false, "hasDefault": true},
     {"name": "vaxcer.shell.enabled", "type": "kotlin.Boolean", "required": false, "nullable": false, "hasDefault": true}
   ]
 }
