@@ -41,6 +41,7 @@ import io.vaxcer.web.server.Transport
 import kotlinx.coroutines.cancel
 import org.slf4j.LoggerFactory
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
@@ -65,6 +66,7 @@ internal class NettyHttpServer(
     /** Built at construction so that a bad certificate or key fails before the server binds. */
     private val sslContext: SslContext? = config.ssl?.let { SslContexts.create(it, config.http2) }
     private val started = AtomicBoolean(false)
+    private val startupComplete = CountDownLatch(1)
     /** Open client connections. A closed channel leaves the group automatically. */
     private val connections = DefaultChannelGroup(GlobalEventExecutor.INSTANCE)
     private val shutdown = ServerShutdown(inEventLoop = ::inEventLoop)
@@ -88,36 +90,38 @@ internal class NettyHttpServer(
 
     override fun start(): HttpServer {
         check(started.compareAndSet(false, true)) { "The server has already started" }
+        try {
+            startServer()
+        } catch (e: Throwable) {
+            startupComplete.countDown()
+            runCatching { stop(Duration.ZERO) }.onFailure { e.addSuppressed(it) }
+            throw e
+        }
+        startupComplete.countDown()
+        return this
+    }
+
+    private fun startServer() {
         val selected = Transports.select(config.transport)
         transport = selected.transport
         val boss = MultiThreadIoEventLoopGroup(1, selected.ioHandlerFactory())
-        val worker = MultiThreadIoEventLoopGroup(config.ioThreads, selected.ioHandlerFactory())
         bossGroup = boss
+        val worker = MultiThreadIoEventLoopGroup(config.ioThreads, selected.ioHandlerFactory())
         workerGroup = worker
 
-        try {
-            runtime.startLagSamplers(worker)
-            serverChannel = ServerBootstrap()
-                .group(boss, worker)
-                .channel(selected.serverChannel)
-                .option(ChannelOption.SO_BACKLOG, 1024)
-                .childOption(ChannelOption.TCP_NODELAY, true)
-                .childOption(ChannelOption.SO_KEEPALIVE, true)
-                .childHandler(object : ChannelInitializer<SocketChannel>() {
-                    override fun initChannel(ch: SocketChannel) = configureConnection(ch)
-                })
-                .bind(config.host, config.port)
-                .sync()
-                .channel()
-        } catch (e: Throwable) {
-            shutdown.stop {
-                runtime.stopLagSamplers()
-                runtime.monitor?.close()
-                boss.shutdownGracefully(0, 0, TimeUnit.SECONDS)
-                worker.shutdownGracefully(0, 0, TimeUnit.SECONDS)
-            }
-            throw e
-        }
+        runtime.startLagSamplers(worker)
+        serverChannel = ServerBootstrap()
+            .group(boss, worker)
+            .channel(selected.serverChannel)
+            .option(ChannelOption.SO_BACKLOG, 1024)
+            .childOption(ChannelOption.TCP_NODELAY, true)
+            .childOption(ChannelOption.SO_KEEPALIVE, true)
+            .childHandler(object : ChannelInitializer<SocketChannel>() {
+                override fun initChannel(ch: SocketChannel) = configureConnection(ch)
+            })
+            .bind(config.host, config.port)
+            .sync()
+            .channel()
 
         if (config.installShutdownHook) {
             shutdown.installHook { stop(hookGracePeriod) }
@@ -127,7 +131,6 @@ internal class NettyHttpServer(
             if (config.http2) add(if (sslContext != null) "h2" else "h2c")
         }.joinToString("+")
         log.info("Vaxcer started on {}:{} ({} routes, {}, {})", config.host, port, webHandler.router.routes.size, transport.name.lowercase(), protocols)
-        return this
     }
 
     /**
@@ -245,6 +248,8 @@ internal class NettyHttpServer(
     }
 
     private fun stopServer(gracePeriod: Duration) {
+        // A concurrent start must finish publishing its resources, even when binding fails.
+        shutdown.awaitUninterruptibly { startupComplete.await() }
         log.info("Vaxcer stopping (grace period {})", gracePeriod)
 
         // Stop accepting new connections, then ask open connections to finish their current work and close.
