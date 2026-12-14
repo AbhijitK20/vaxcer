@@ -29,6 +29,51 @@ dependencies {
 }
 ```
 
+## BOM으로 모듈 버전 관리하기 {#bom}
+
+여러 vaxcer 라이브러리를 쓴다면 `vaxcer-bom`을 한 번 가져오고 각 라이브러리의 버전을 생략하세요. BOM에는 버전 제약만 들어 있습니다. 사용할 라이브러리는 직접 추가하세요. 기존처럼 BOM 없이 버전을 지정해도 됩니다.
+
+```kotlin
+// build.gradle.kts
+dependencies {
+    implementation(platform("io.github.vaxcer:vaxcer-bom:1.5.0"))
+    implementation("io.github.vaxcer:vaxcer")
+    implementation("io.github.vaxcer:vaxcer-data")
+    testImplementation("io.github.vaxcer:vaxcer-test")
+}
+```
+
+[KSP](./ksp)를 쓰면 별도의 `ksp` 구성에도 BOM을 추가하세요. BOM은 프로세서의 버전을 관리합니다. KSP Gradle 플러그인의 버전은 `plugins`에서 지정하세요.
+
+```kotlin
+dependencies {
+    ksp(platform("io.github.vaxcer:vaxcer-bom:1.5.0"))
+    ksp("io.github.vaxcer:vaxcer-ksp")
+}
+```
+
+Maven에서는 `dependencyManagement`에서 BOM을 가져오세요.
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>io.github.vaxcer</groupId>
+      <artifactId>vaxcer-bom</artifactId>
+      <version>1.5.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+<dependencies>
+  <dependency>
+    <groupId>io.github.vaxcer</groupId>
+    <artifactId>vaxcer</artifactId>
+  </dependency>
+</dependencies>
+```
+
 ## 첫 애플리케이션
 
 `src/main/kotlin/com/example/App.kt`에 다음 코드를 저장하세요.

@@ -8,6 +8,7 @@ dependencyResolutionManagement {
 
 include(
     "vaxcer",
+    "vaxcer-bom",
     "vaxcer-core",
     "vaxcer-shell",
     "vaxcer-cli",
