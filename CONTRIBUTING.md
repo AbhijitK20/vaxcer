@@ -76,6 +76,15 @@ npm ci
 npm run build
 ```
 
+## Review compatibility before a release
+
+Use the [compatibility policy](docs/en/reference/compatibility.md) when you prepare the release notes.
+
+- [ ] Review the ABI diff and check existing Kotlin calls for overload ambiguity.
+- [ ] List deprecated or removed APIs, their replacements, and the release that announced each removal.
+- [ ] Document renamed keys, environment variables, module coordinates, and changes to the minimum JDK, Kotlin, or KSP version.
+- [ ] Explain any exception to the notice period and the action users must take. Check both languages.
+
 ## Commit your changes
 
 Split your work into the smallest functional, logical units. Keep code and the tests or documentation it needs in the same commit. If possible, sign off each commit with `-s`. This option adds a `Signed-off-by` line with your Git name and email address.
