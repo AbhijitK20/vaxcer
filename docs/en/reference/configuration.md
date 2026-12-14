@@ -83,6 +83,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 |---|---|---|
 | `vaxcer.health.enabled` | `true` | Register the [health endpoints](../guide/health) |
 | `vaxcer.health.path` | `/health` | Base path. `/live` and `/ready` go below it |
+| `vaxcer.health.readiness-include` | All checks | List of `HealthIndicator` names to run for `/health/ready`. An empty list selects all checks. |
 | `vaxcer.health.timeout` | `5s` | Time limit for one check. A slower check reports `DOWN` |
 
 ## vaxcer

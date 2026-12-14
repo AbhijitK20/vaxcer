@@ -9,8 +9,10 @@ By default, an app started with `runVaxcer` serves these paths.
 | Path | Use | Response |
 |---|---|---|
 | `GET /health/live` | Liveness probe | Always 200, with no checks |
-| `GET /health/ready` | Readiness probe | Runs every registered `HealthIndicator`. 200 if all are `UP`, 503 if any is `DOWN`. After the server starts a [graceful shutdown](./server#graceful-shutdown), 503 `OUT_OF_SERVICE` without running checks |
-| `GET /health` | Same as `/health/ready` | |
+| `GET /health/ready` | Readiness probe | Runs the required checks. The default is all checks. |
+| `GET /health` | Overall health | Runs all registered `HealthIndicator` checks. |
+
+Both paths return 503 `OUT_OF_SERVICE` without running checks until all workers return from `start()` and during [graceful shutdown](./server#graceful-shutdown). Once startup finishes, each path returns 200 if all its checks are `UP` and 503 if any is `DOWN`. If a worker starts initialization asynchronously and returns immediately, register a `HealthIndicator` that checks whether initialization has finished.
 
 ```console
 $ curl -s localhost:8080/health
@@ -41,9 +43,20 @@ A check that does not finish within `timeout` reports `DOWN`. Checks run concurr
 
 If a fixed GET route already matches any of the three paths, startup fails. Remove that route, set `vaxcer.health.path` to a different base path, or set `enabled = false` to turn off the built-in endpoint.
 
+## Select the readiness checks
+
+If the app requires the database but can serve requests without Redis, use this configuration.
+
+```toml
+[vaxcer.health]
+readiness-include = ["database"]
+```
+
+If only Redis fails after startup, `/health/ready` returns 200 and `/health` returns 503 with the Redis failure. Omit the list or leave it empty to run all checks. An unregistered name prevents startup. This setting does not affect `fail-fast` connection checks at startup.
+
 ## Custom checks
 
-Register a `HealthIndicator` as a Vaxel to add it to the readiness check.
+Register a `HealthIndicator` as a Vaxel. If you restrict readiness checks with `readiness-include`, add the names of any required checks to the list.
 
 ```kotlin
 @Service

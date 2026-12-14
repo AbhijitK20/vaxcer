@@ -9,8 +9,10 @@ description: 쿠버네티스 프로브용 헬스 엔드포인트와 사용자 �
 | 경로 | 용도 | 응답 |
 |---|---|---|
 | `GET /health/live` | 활성 프로브(liveness) | 검사 없이 항상 200 |
-| `GET /health/ready` | 준비 프로브(readiness) | 등록된 모든 `HealthIndicator`를 실행. 모두 `UP`이면 200, 하나라도 `DOWN`이면 503. 서버가 [정상 종료](./server#정상-종료)를 시작하면 검사 없이 503 `OUT_OF_SERVICE` |
-| `GET /health` | `/health/ready`와 같음 | |
+| `GET /health/ready` | 준비 프로브(readiness) | 요청 처리에 필요한 검사만 실행. 기본값은 모든 검사 |
+| `GET /health` | 전체 상태 | 등록된 모든 `HealthIndicator` 실행 |
+
+두 경로 모두 모든 워커의 `start()`가 완료되기 전과 [정상 종료](./server#정상-종료) 중에는 검사 없이 503 `OUT_OF_SERVICE`를 반환합니다. 시작이 끝나면 해당 경로의 검사가 모두 `UP`일 때 200을, 하나라도 `DOWN`이면 503을 반환합니다. 워커가 비동기 초기화를 시작하고 바로 반환한다면 초기화 완료 상태를 확인하는 `HealthIndicator`를 등록하세요.
 
 ```console
 $ curl -s localhost:8080/health
@@ -41,9 +43,20 @@ timeout = "5s"
 
 앱의 고정 GET 라우트가 세 경로 중 하나와 겹치면 시작할 때 오류가 발생합니다. 그 라우트를 지우거나, `vaxcer.health.path`를 다른 기본 경로로 지정하거나, `enabled = false`로 기본 엔드포인트를 끄세요.
 
+## 준비 검사 선택
+
+예를 들어 DB는 필수이고 Redis 없이도 요청을 처리할 수 있다면 다음과 같이 설정하세요.
+
+```toml
+[vaxcer.health]
+readiness-include = ["database"]
+```
+
+시작 후 Redis만 중단되면 `/health/ready`는 200을 반환하고 `/health`는 Redis 장애와 함께 503을 반환합니다. 목록을 생략하거나 비우면 모든 검사를 실행합니다. 등록되지 않은 이름을 지정하면 앱이 시작되지 않습니다. 이 설정은 기동 시 연결을 확인하는 `fail-fast`에 영향을 주지 않습니다.
+
 ## 사용자 정의 검사
 
-`HealthIndicator`를 Vaxel로 등록하면 준비 상태 검사에 포함됩니다.
+`HealthIndicator`를 Vaxel로 등록하세요. `readiness-include`로 준비 검사를 제한했다면 목록에 필요한 검사 이름도 추가하세요.
 
 ```kotlin
 @Service

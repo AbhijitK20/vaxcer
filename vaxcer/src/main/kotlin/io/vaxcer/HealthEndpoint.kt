@@ -17,40 +17,47 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.time.Duration
 
-/**
- * Registers health endpoints for load balancers and orchestrators such as Kubernetes.
- *
- * - `{path}/live` answers 200 while the server can handle requests. It runs no checks.
- * - `{path}/ready` and `{path}` run every [HealthIndicator] concurrently. They answer 200 if all checks are UP, otherwise 503.
- *   After the application starts to stop, they answer 503 with `OUT_OF_SERVICE` without running checks,
- *   so that a load balancer stops sending new requests during the graceful shutdown.
- */
+/** A server can answer probes before the last worker has started. */
+internal class ApplicationReadiness {
+    val stopping = AtomicBoolean()
+    @Volatile
+    var started: Boolean = false
+    val ready: Boolean get() = started && !stopping.get()
+}
 internal class HealthEndpoint(
     private val indicators: List<HealthIndicator>,
-    private val path: String,
-    private val timeout: Duration,
+    settings: HealthProperties,
     private val codec: JsonCodec,
-    private val stopping: AtomicBoolean = AtomicBoolean(false),
+    private val readiness: ApplicationReadiness,
 ) : RouteContributor {
+    private val timeout = settings.timeout
+    private val required: List<HealthIndicator>
+
     init {
+        val path = settings.path
         require(path.startsWith("/") && path.none { it in "{}?#" }) { "vaxcer.health.path must be a fixed path starting with /" }
         require(timeout.isPositive()) { "vaxcer.health.timeout must be positive" }
+        val names = settings.readinessInclude.toSet()
+        val unknown = names - indicators.map { it.name }
+        require(unknown.isEmpty()) { "Unknown indicators in vaxcer.health.readiness-include: ${unknown.joinToString()}" }
+        required = if (names.isEmpty()) indicators else indicators.filter { it.name in names }
     }
 
-    /** The readiness, explicit readiness, and liveness paths, in that order. */
-    val paths: List<String> = path.trimEnd('/').let { base -> listOf(base.ifEmpty { "/" }, "$base/ready", "$base/live") }
+    /** The full health, readiness, and liveness paths, in that order. */
+    val paths: List<String> = settings.path.trimEnd('/').let { base -> listOf(base.ifEmpty { "/" }, "$base/ready", "$base/live") }
 
     override fun register(routes: RoutesBuilder) {
-        routes.get(paths[0]) { readiness() }
-        routes.get(paths[1]) { readiness() }
+        routes.get(paths[0]) { report(indicators) }
+        routes.get(paths[1]) { report(required) }
         routes.get(paths[2]) { json(HttpStatus.OK, mapOf("status" to HealthStatus.UP.name)) }
     }
 
-    private suspend fun readiness(): HttpResponse {
-        if (stopping.get()) return json(HttpStatus.SERVICE_UNAVAILABLE, mapOf("status" to OUT_OF_SERVICE))
-        val results = coroutineScope { indicators.map { indicator -> async { indicator.name to check(indicator) } }.awaitAll() }
+    private suspend fun report(selected: List<HealthIndicator>): HttpResponse {
+        if (!readiness.ready) return unavailable()
+        val results = coroutineScope { selected.map { indicator -> async { indicator.name to check(indicator) } }.awaitAll() }
+        // Shutdown can begin while the checks are suspended.
+        if (!readiness.ready) return unavailable()
         val up = results.all { it.second.status == HealthStatus.UP }
         val checks = LinkedHashMap<String, Any>()
         for ((name, health) in results) {
@@ -79,7 +86,5 @@ internal class HealthEndpoint(
             codec.write(body),
         )
 
-    private companion object {
-        const val OUT_OF_SERVICE = "OUT_OF_SERVICE"
-    }
+    private fun unavailable() = json(HttpStatus.SERVICE_UNAVAILABLE, mapOf("status" to "OUT_OF_SERVICE"))
 }

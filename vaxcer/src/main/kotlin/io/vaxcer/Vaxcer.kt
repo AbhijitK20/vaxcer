@@ -55,7 +55,6 @@ import kotlinx.coroutines.ensureActive
 import org.slf4j.LoggerFactory
 import io.vaxcer.web.template.TemplateEngine
 import tools.jackson.databind.json.JsonMapper
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.reflect.KClass
 import kotlin.reflect.full.findAnnotation
 import kotlin.time.Duration
@@ -335,20 +334,20 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val environment = loadEnvironment()
         val settings = if (mode == ApplicationMode.WEB) resolveSettings(environment) else null
         val container = prepare(environment, settings)
-        val stopping = AtomicBoolean(false)
+        val readiness = ApplicationReadiness()
         val server: HttpServer?
         val workers: List<ApplicationWorker>
         try {
             container.refresh()
             container.getOrNull<BlockingWorkerObserver>()?.let(BlockingDispatcher::observe)
             workers = container.getAll<ApplicationWorker>().sortedByOrder()
-            server = settings?.let { startServer(container, it, stopping) }
+            server = settings?.let { startServer(container, it, readiness) }
         } catch (e: Throwable) {
             container.close()
             throw e
         }
 
-        val app = VaxcerApplication(container, server, settings?.shutdownGracePeriod ?: Duration.ZERO, stopping)
+        val app = VaxcerApplication(container, server, settings?.shutdownGracePeriod ?: Duration.ZERO, readiness.stopping)
         app.startWorkers(workers)
         if (installShutdownHook) {
             try {
@@ -358,13 +357,14 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 throw e
             }
         }
+        readiness.started = true
         val millis = (System.nanoTime() - startedAt) / 1_000_000
         if (server == null) log.info("Vaxcer workers started in {} ms", millis)
         else log.info("Vaxcer application started in {} ms (port {})", millis, server.port)
         return app
     }
 
-    private fun startServer(container: VaxelContainer, settings: Settings, stopping: AtomicBoolean): HttpServer {
+    private fun startServer(container: VaxelContainer, settings: Settings, readiness: ApplicationReadiness): HttpServer {
         val codec = container.get<JsonCodec>()
         val router = Router()
         val registrar = ControllerRegistrar(
@@ -386,7 +386,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val contributors = container.getAll<RouteContributor>()
         contributors.forEach { router.routes(it::register) }
         if (settings.health.enabled) {
-            val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health.path, settings.health.timeout, codec, stopping)
+            val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health, codec, readiness)
             val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
             check(taken.isEmpty()) {
                 "The built-in health endpoint conflicts with application routes: GET ${taken.joinToString()}. " +
