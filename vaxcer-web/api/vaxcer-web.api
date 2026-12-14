@@ -192,6 +192,10 @@ public final class io/vaxcer/web/client/HttpInterfaceClients {
 	public final fun create (Lkotlin/reflect/KClass;Lio/vaxcer/web/client/WebClient;)Ljava/lang/Object;
 }
 
+public final class io/vaxcer/web/client/SseEventsKt {
+	public static final fun sseEvents (Lkotlinx/coroutines/flow/Flow;J)Lkotlinx/coroutines/flow/Flow;
+}
+
 public final class io/vaxcer/web/client/WebClient : java/lang/AutoCloseable {
 	public static final field Companion Lio/vaxcer/web/client/WebClient$Companion;
 	public static final field REQUEST_ID Ljava/lang/String;

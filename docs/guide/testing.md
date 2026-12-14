@@ -16,6 +16,54 @@ dependencies {
 tasks.test { useJUnitPlatform() }
 ```
 
+## 서버를 시작하지 않고 컨트롤러 검사하기 {#controller}
+
+컨트롤러를 직접 만들어 `ControllerTestClient`에 전달하세요. 생성자에 테스트 대역을 넣을 수 있습니다. 클라이언트는 프레임워크의 라우터와 인자 바인딩을 사용합니다. 패키지 스캔, 워커 시작, 앱 필터 등록과 포트 열기는 생략합니다.
+
+일반 응답은 `get`, `post`, `request`로 검사하세요. 스트리밍 응답은 `exchange`로 상태와 헤더를 먼저 확인할 수 있습니다. 아래 예제는 계속 이어지는 스트림에서 이벤트 하나를 읽습니다.
+
+```kotlin
+import io.vaxcer.test.ControllerTestClient
+import io.vaxcer.web.annotation.Controller
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.annotation.RequestParam
+import io.vaxcer.web.client.sseEvents
+import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.http.ServerSentEvent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+
+@Controller
+class PriceController(private val price: (Long) -> Int) {
+    @GetMapping("/prices/{id}")
+    fun total(@PathVariable id: Long, @RequestParam count: Int) =
+        mapOf("total" to price(id) * count)
+
+    @GetMapping("/updates")
+    fun updates(): Flow<ServerSentEvent<String>> = flow {
+        var sequence = 0
+        while (true) emit(ServerSentEvent("update-${sequence++}"))
+    }
+}
+
+fun main() = runBlocking {
+    val client = ControllerTestClient(PriceController { 12 })
+    client.get("/prices/42") { query("count", 3) }
+        .expectStatus(200)
+        .expectHeader("Content-Type", "application/json")
+        .expectJson("/total", 36)
+
+    val response = client.exchange(HttpMethod.GET, "/updates")
+    val events = checkNotNull(response.stream).sseEvents(limit = 8192)
+    println(events.first().data) // update-0
+}
+```
+
+`first()`는 이벤트 하나를 받으면 수집을 중단합니다. `sseEvents`는 여러 청크에 걸친 이벤트를 복원합니다. `limit`은 이벤트 하나의 바이트 수 제한입니다. 바이트 스트림에서 청크를 최대 `n`개 읽으려면 `stream.take(n).toList()`를 사용하세요. 청크 하나에는 이벤트의 일부만 들어 있을 수도 있습니다. 요청 제한 시간은 핸들러 호출에 적용됩니다. 스트림이 멈출 수 있다면 수집 코드를 `withTimeout`으로 감싸세요.
+
 ## @VaxcerTest
 
 `@VaxcerTest`를 붙이면 기본으로 `127.0.0.1`의 빈 포트에서 앱을 시작합니다. 테스트에서 사용할 `TestClient`와 Vaxel을 테스트 클래스의 생성자에 선언하세요.

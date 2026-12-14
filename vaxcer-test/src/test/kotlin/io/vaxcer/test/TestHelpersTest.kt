@@ -1,5 +1,6 @@
 package io.vaxcer.test
 
+import io.vaxcer.web.http.HttpMethod
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import java.net.http.WebSocket
@@ -11,6 +12,29 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 class TestHelpersTest {
+    @Test
+    fun `when a path already contains a query then added values retain their order and encoding`() {
+        val input = TestRequest().apply {
+            query("tag", "a+b c")
+            query("filter", "name=x&y")
+            header("X-Example", "value")
+        }
+        val request = input.toRequest(HttpMethod.GET, "/items/a%2Fb?tag=one")
+        assertEquals("/items/a%2Fb", request.path)
+        assertEquals(listOf("one", "a+b c"), request.queryParameters["tag"])
+        assertEquals("name=x&y", request.queryParameter("filter"))
+        assertEquals("value", request.headers["x-example"])
+    }
+
+    @Test
+    fun `when request configuration replaces a JSON body then the chosen bytes and content type win`() {
+        val request = testRequest(JsonMapper.builder().build(), mapOf("a" to "b")) {
+            body("hello".encodeToByteArray(), "text/plain")
+        }.toRequest(HttpMethod.POST, "/messages")
+        assertEquals("hello", request.bodyAsText())
+        assertEquals("text/plain", request.headers["Content-Type"])
+    }
+
     @Test
     fun `when form values and cookies are supplied then the request encodes them for HTTP`() {
         val request = TestRequest().apply {

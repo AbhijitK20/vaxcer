@@ -8,6 +8,8 @@ description = "JUnit Jupiter extension and HTTP client for testing vaxcer applic
 
 dependencies {
     api(project(":vaxcer"))
+    implementation(platform(libs.netty.bom))
+    implementation(libs.netty.codec.http)
     api(platform(libs.junit.bom))
     api(libs.junit.jupiter.api)
 }

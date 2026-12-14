@@ -1,0 +1,102 @@
+package io.vaxcer.test
+
+import io.netty.handler.codec.http.QueryStringDecoder
+import io.vaxcer.runtime.RequestContext
+import io.vaxcer.web.WebHandler
+import io.vaxcer.web.error.DefaultErrorHandler
+import io.vaxcer.web.http.HttpHeaders
+import io.vaxcer.web.http.HttpMethod
+import io.vaxcer.web.http.HttpRequest
+import io.vaxcer.web.http.HttpResponse
+import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.json.JacksonJsonCodec
+import io.vaxcer.web.json.defaultJsonMapper
+import io.vaxcer.web.mvc.ControllerRegistrar
+import io.vaxcer.web.routing.Router
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import tools.jackson.databind.json.JsonMapper
+import java.util.UUID
+import kotlin.time.toKotlinDuration
+
+/**
+ * Calls the supplied controllers without scanning packages, starting workers or binding a socket.
+ * Pass test doubles to their constructors. Only the supplied controllers participate in routing.
+ */
+public class ControllerTestClient(
+    vararg controllers: Any,
+    private val mapper: JsonMapper = defaultJsonMapper(),
+) {
+    private val handler: WebHandler
+
+    init {
+        require(controllers.isNotEmpty()) { "Supply at least one controller" }
+        val router = Router()
+        val codec = JacksonJsonCodec(mapper)
+        val registrar = ControllerRegistrar(router, codec)
+        controllers.forEach(registrar::register)
+        handler = WebHandler(router, DefaultErrorHandler(codec))
+    }
+
+    public suspend fun get(path: String, configure: TestRequest.() -> Unit = {}): TestResponse =
+        request(HttpMethod.GET, path, configure = configure)
+
+    public suspend fun post(path: String, body: Any? = null, configure: TestRequest.() -> Unit = {}): TestResponse =
+        request(HttpMethod.POST, path, body, configure)
+
+    /** Returns a buffered response for assertions. Use [exchange] for streaming handlers. */
+    public suspend fun request(
+        method: HttpMethod,
+        path: String,
+        body: Any? = null,
+        configure: TestRequest.() -> Unit = {},
+    ): TestResponse {
+        val response = exchange(method, path, body, configure)
+        check(response.stream == null) { "Streaming response from $method $path. Use exchange() to collect it" }
+        val headers = response.headers.names.associateWith { response.headers.getAll(it) }
+        return TestResponse("$method $path", response.status.code, headers, response.body, mapper)
+    }
+
+    /**
+     * Returns the response before collecting its stream. [TestRequest.timeout] covers handler execution.
+     * Collect [HttpResponse.stream] in the test to control cancellation and the number of chunks read.
+     */
+    public suspend fun exchange(
+        method: HttpMethod,
+        path: String,
+        body: Any? = null,
+        configure: TestRequest.() -> Unit = {},
+    ): HttpResponse {
+        val input = testRequest(mapper, body, configure)
+        val request = try {
+            input.toRequest(method, path)
+        } catch (_: IllegalArgumentException) {
+            return HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST)
+        }
+        val context = RequestContext(request.headers["X-Request-Id"] ?: UUID.randomUUID().toString())
+        val response = withTimeout(input.timeout.toKotlinDuration()) {
+            withContext(context) { handler.handle(request) }
+        }
+        check(response.webSocket == null) { "Use TestClient.webSocket() for a WebSocket upgrade" }
+        if (method == HttpMethod.HEAD) return HttpResponse(response.status, response.headers)
+        val stream = response.stream ?: return response
+        return HttpResponse(response.status, response.headers, stream = stream.flowOn(context))
+    }
+}
+
+internal fun TestRequest.toRequest(method: HttpMethod, path: String): HttpRequest {
+    val query = queryString()
+    val uri = if ('?' in path && query.isNotEmpty()) path + "&" + query.drop(1) else path + query
+    val decoder = QueryStringDecoder(uri)
+    return object : HttpRequest {
+        override val method = method
+        override val path = decoder.rawPath()
+        override val queryParameters = decoder.parameters()
+        override val headers = HttpHeaders().also { target ->
+            this@toRequest.headers.forEach { (name, value) -> target.add(name, value) }
+        }
+        override val pathVariables = emptyMap<String, String>()
+        override val body = bodyBytes() ?: byteArrayOf()
+    }
+}
