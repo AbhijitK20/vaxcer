@@ -54,6 +54,8 @@ internal data class ServerProperties(
     val requestReadTimeout: Duration = 30.seconds,
     /** Closes a connection whose streaming request body delivers no data for this long. "0s" disables the limit. */
     val bodyReadTimeout: Duration = 30.seconds,
+    val responseWriteTimeout: Duration = Duration.ZERO,
+    val maxConcurrentRequests: Int? = null,
     /** Returns 503 when a handler does not produce a response in time. "0s", the default, disables the limit. */
     val requestTimeout: Duration = Duration.ZERO,
     val ssl: SslProperties = SslProperties(),
