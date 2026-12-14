@@ -29,6 +29,7 @@ import io.netty.handler.ssl.SslContext
 import io.netty.handler.timeout.IdleStateHandler
 import io.netty.util.AsciiString
 import io.netty.util.concurrent.GlobalEventExecutor
+import io.vaxcer.ServerShutdown
 import io.vaxcer.runtime.BlockedThreadEvent
 import io.vaxcer.runtime.BlockingMonitor
 import io.vaxcer.web.HttpExchangeObserver
@@ -65,21 +66,23 @@ internal class NettyHttpServer(
     /** Built at construction so that a bad certificate or key fails before the server binds. */
     private val sslContext: SslContext? = config.ssl?.let { SslContexts.create(it, config.http2) }
     private val started = AtomicBoolean(false)
+    private val startupComplete = CountDownLatch(1)
     /** Open client connections. A closed channel leaves the group automatically. */
     private val connections = DefaultChannelGroup(GlobalEventExecutor.INSTANCE)
-    private val stopped = AtomicBoolean(false)
-    private val terminated = CountDownLatch(1)
+    private val shutdown = ServerShutdown(inEventLoop = ::inEventLoop)
 
     private var bossGroup: EventLoopGroup? = null
     private var workerGroup: EventLoopGroup? = null
     private var serverChannel: Channel? = null
-    private var shutdownHook: Thread? = null
 
     override val port: Int
         get() = (serverChannel?.localAddress() as? InetSocketAddress)?.port
             ?: error("The server has not started")
 
-    override val isRunning: Boolean get() = started.get() && !stopped.get()
+    override val isRunning: Boolean get() = started.get() && !shutdown.isStopping
+
+    fun inEventLoop(): Boolean =
+        workerGroup?.any { it.inEventLoop() } == true || bossGroup?.any { it.inEventLoop() } == true
 
     /** The active transport. If [ServerConfig.transport] is AUTO, startup selects the transport. */
     var transport: Transport = config.transport
@@ -87,45 +90,47 @@ internal class NettyHttpServer(
 
     override fun start(): HttpServer {
         check(started.compareAndSet(false, true)) { "The server has already started" }
+        try {
+            startServer()
+        } catch (e: Throwable) {
+            startupComplete.countDown()
+            runCatching { stop(Duration.ZERO) }.onFailure { e.addSuppressed(it) }
+            throw e
+        }
+        startupComplete.countDown()
+        return this
+    }
+
+    private fun startServer() {
         val selected = Transports.select(config.transport)
         transport = selected.transport
         val boss = MultiThreadIoEventLoopGroup(1, selected.ioHandlerFactory())
-        val worker = MultiThreadIoEventLoopGroup(config.ioThreads, selected.ioHandlerFactory())
         bossGroup = boss
+        val worker = MultiThreadIoEventLoopGroup(config.ioThreads, selected.ioHandlerFactory())
         workerGroup = worker
 
-        try {
-            runtime.startLagSamplers(worker)
-            serverChannel = ServerBootstrap()
-                .group(boss, worker)
-                .channel(selected.serverChannel)
-                .option(ChannelOption.SO_BACKLOG, 1024)
-                .childOption(ChannelOption.TCP_NODELAY, true)
-                .childOption(ChannelOption.SO_KEEPALIVE, true)
-                .childHandler(object : ChannelInitializer<SocketChannel>() {
-                    override fun initChannel(ch: SocketChannel) = configureConnection(ch)
-                })
-                .bind(config.host, config.port)
-                .sync()
-                .channel()
-        } catch (e: Throwable) {
-            runtime.stopLagSamplers()
-            runtime.monitor?.close()
-            boss.shutdownGracefully(0, 0, TimeUnit.SECONDS)
-            worker.shutdownGracefully(0, 0, TimeUnit.SECONDS)
-            terminated.countDown()
-            throw e
-        }
+        runtime.startLagSamplers(worker)
+        serverChannel = ServerBootstrap()
+            .group(boss, worker)
+            .channel(selected.serverChannel)
+            .option(ChannelOption.SO_BACKLOG, 1024)
+            .childOption(ChannelOption.TCP_NODELAY, true)
+            .childOption(ChannelOption.SO_KEEPALIVE, true)
+            .childHandler(object : ChannelInitializer<SocketChannel>() {
+                override fun initChannel(ch: SocketChannel) = configureConnection(ch)
+            })
+            .bind(config.host, config.port)
+            .sync()
+            .channel()
 
         if (config.installShutdownHook) {
-            shutdownHook = Thread({ stop(hookGracePeriod) }, "vaxcer-shutdown").also { Runtime.getRuntime().addShutdownHook(it) }
+            shutdown.installHook { stop(hookGracePeriod) }
         }
         val protocols = buildList {
             add(if (sslContext != null) "https" else "http")
             if (config.http2) add(if (sslContext != null) "h2" else "h2c")
         }.joinToString("+")
         log.info("Vaxcer started on {}:{} ({} routes, {}, {})", config.host, port, webHandler.router.routes.size, transport.name.lowercase(), protocols)
-        return this
     }
 
     /**
@@ -239,7 +244,12 @@ internal class NettyHttpServer(
     }
 
     override fun stop(gracePeriod: Duration) {
-        if (!started.get() || !stopped.compareAndSet(false, true)) return
+        if (started.get()) shutdown.stop { stopServer(gracePeriod) }
+    }
+
+    private fun stopServer(gracePeriod: Duration) {
+        // A concurrent start must finish publishing its resources, even when binding fails.
+        shutdown.awaitUninterruptibly { startupComplete.await() }
         log.info("Vaxcer stopping (grace period {})", gracePeriod)
 
         // Stop accepting new connections, then ask open connections to finish their current work and close.
@@ -248,8 +258,10 @@ internal class NettyHttpServer(
 
         // Wait for active requests to finish.
         val deadline = System.nanoTime() + gracePeriod.inWholeNanoseconds
-        while (runtime.active > 0 && System.nanoTime() < deadline) {
-            Thread.sleep(10)
+        shutdown.awaitUninterruptibly {
+            while (runtime.active > 0 && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+            }
         }
         if (runtime.active > 0) log.warn("Cancelling {} requests that exceeded the shutdown grace period", runtime.active)
 
@@ -260,18 +272,10 @@ internal class NettyHttpServer(
         workerGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()
         bossGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()
 
-        shutdownHook?.let { hook ->
-            if (Thread.currentThread() !== hook) {
-                runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
-            }
-        }
         log.info("Vaxcer stopped")
-        terminated.countDown()
     }
 
-    override fun awaitTermination() {
-        terminated.await()
-    }
+    override fun awaitTermination() = shutdown.awaitTermination()
 
     internal companion object {
         private val log = LoggerFactory.getLogger(NettyHttpServer::class.java)

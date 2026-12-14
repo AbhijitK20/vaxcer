@@ -189,6 +189,8 @@ shutdown = "graceful"          # Default. "immediate" closes without waiting
 shutdown-grace-period = "30s"  # Default 10s
 ```
 
+On the server's event loop, `application.stop()` and `server.stop()` start shutdown on a separate thread and return immediately. To wait for shutdown, call `awaitTermination()` on the same object from the main thread. Calling `awaitTermination()` on the server's event loop throws `IllegalStateException`.
+
 With `graceful`, the server stops in this order:
 
 1. The readiness endpoints (`/health`, `/health/ready`) answer 503 `{"status":"OUT_OF_SERVICE"}`. The liveness endpoint (`/health/live`) still answers 200.

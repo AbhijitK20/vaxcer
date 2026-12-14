@@ -2,9 +2,9 @@ package io.vaxcer
 
 import io.vaxcer.core.ApplicationWorker
 import io.vaxcer.core.container.VaxelContainer
+import io.vaxcer.netty.NettyHttpServer
 import io.vaxcer.web.server.HttpServer
 import org.slf4j.LoggerFactory
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
@@ -14,11 +14,9 @@ public class VaxcerApplication internal constructor(
     public val serverOrNull: HttpServer?,
     private val gracePeriod: Duration,
     /** Set when [stop] starts. The readiness endpoint then answers 503. */
-    private val stopping: AtomicBoolean,
+    stopping: AtomicBoolean,
 ) {
-    private val stopped = AtomicBoolean(false)
-    private val terminated = CountDownLatch(1)
-    private var shutdownHook: Thread? = null
+    private val shutdown = ServerShutdown(stopping) { serverOrNull is NettyHttpServer && serverOrNull.inEventLoop() }
     private val startedWorkers = mutableListOf<ApplicationWorker>()
 
     internal fun startWorkers(workers: List<ApplicationWorker>) {
@@ -40,20 +38,17 @@ public class VaxcerApplication internal constructor(
 
     public val environment: io.vaxcer.core.env.Environment get() = container.environment
 
-    public fun stop() {
-        if (!stopped.compareAndSet(false, true)) return
-        stopping.set(true)
+    /** Stops the application. A call from the server's event loop starts shutdown on a separate thread and returns. */
+    public fun stop(): Unit = shutdown.stop {
         val workers = startedWorkers.asReversed()
         try {
             workers.forEach { worker -> stopSafely(worker) { worker.beginShutdown() } }
             serverOrNull?.stop(gracePeriod)
+            // A direct call to server.stop() may already be draining requests on another thread.
+            shutdown.awaitUninterruptibly { serverOrNull?.awaitTermination() }
         } finally {
             workers.forEach { worker -> stopSafely(worker) { worker.stop() } }
             container.close()
-            shutdownHook?.let { hook ->
-                if (Thread.currentThread() !== hook) runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
-            }
-            terminated.countDown()
         }
     }
 
@@ -65,11 +60,10 @@ public class VaxcerApplication internal constructor(
         }
     }
 
-    public fun awaitTermination() {
-        terminated.await()
-    }
+    /** Waits for the application to stop. Throws [IllegalStateException] on the server's event loop. */
+    public fun awaitTermination(): Unit = shutdown.awaitTermination()
 
     internal fun installShutdownHook() {
-        shutdownHook = Thread({ stop() }, "vaxcer-shutdown").also { Runtime.getRuntime().addShutdownHook(it) }
+        shutdown.installHook(::stop)
     }
 }
