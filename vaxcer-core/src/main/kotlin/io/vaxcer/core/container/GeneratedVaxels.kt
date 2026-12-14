@@ -5,6 +5,11 @@ import java.util.ServiceLoader
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 
+/** Index for KSP to check named component modules on an application's compile classpath. */
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.BINARY)
+public annotation class GeneratedVaxelModule(val id: String, val declarations: Array<String>)
+
 /**
  * Vaxel definitions generated at compile time by `vaxcer-ksp`. The processor implements this interface.
  * When a scanned package has generated definitions, the container skips classpath scanning and reflective construction.

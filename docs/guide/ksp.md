@@ -45,6 +45,43 @@ KSP는 다음 오류를 발견하면 소스 위치와 원인을 표시하고 빌
 
 앱마다 스캔하는 패키지가 다를 수 있습니다. 서로 다른 패키지나 모듈에 있는 라우트는 앱이 실제로 등록할 때 충돌을 검사합니다. 프로필이나 설정값에 따라 등록되는 컨트롤러와 코드로 추가하는 라우트도 런타임에 검사합니다.
 
+## 앱 빌드에서 컴포넌트 모듈 검사하기 {#module-checks}
+
+컴포넌트 모듈 두 개 중 하나에만 KSP를 적용하면 앱이 클래스패스 스캔을 생략해 다른 모듈의 컨트롤러가 빠질 수 있습니다. 빌드할 때 누락을 찾으려면 각 컴포넌트 모듈에 KSP 플러그인과 `vaxcer-ksp`를 적용하고 고유한 ID를 지정하세요. 예를 들어 `orders/build.gradle.kts`에는 `orders`를, `payments/build.gradle.kts`에는 `payments`를 지정합니다.
+
+```kotlin
+// orders/build.gradle.kts
+ksp { arg("vaxcer.module", "orders") }
+```
+
+앱 모듈에도 같은 플러그인과 프로세서를 적용하세요. 컴포넌트 모듈을 컴파일 클래스패스에 추가하고 ID를 `vaxcer.requiredModules`에 나열합니다. DTO만 있는 모듈은 생략하세요. 리플렉션만 쓰는 앱은 두 검사 모두 생략하세요.
+
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    implementation(project(":orders"))
+    implementation(project(":payments"))
+}
+
+ksp {
+    arg("vaxcer.requiredModules", "orders,payments")
+}
+```
+
+KSP는 각 ID로 생성된 레지스트리를 찾습니다. 생성 정보가 없으면 모듈 이름을 표시하고 빌드를 중단합니다. 의존성, 프로세서, 모듈 ID를 확인한 뒤 해당 모듈을 다시 빌드하세요. 이 검사를 위해 앱 시작 시 클래스패스를 스캔하지 않습니다.
+
+### 필수 생성자 인자 검사하기
+
+앱이 패키지 전체를 스캔하고 해당 타입의 Vaxel을 앱과 목록에 지정한 모듈에서만 등록할 때 `vaxcer.closedPackages`를 사용하세요. 예를 들어 KSP가 `shop.orders`, `shop.payments`와 하위 패키지에 선언한 타입의 모든 주입 후보를 확인할 수 있다면 다음 옵션을 추가합니다.
+
+```kotlin
+ksp { arg("vaxcer.closedPackages", "shop.orders,shop.payments") }
+```
+
+필수 Vaxel이 없거나 선택한 후보 사이에 순환 의존성이 있으면 KSP가 생성자 인자와 의존성 경로를 표시합니다. 기본값이 없고 `null`을 허용하지 않는 비제네릭 타입의 생성자 인자를 검사합니다. `@Value`, `vararg`, 등록 조건이나 후보 선택에 따라 결과가 달라지는 경로는 건너뜁니다. 팩토리 메서드의 반환 타입은 후보에 포함하고 메서드 자체의 의존성은 추적하지 않습니다.
+
+코드나 외부 모듈에서 Vaxel을 등록하거나 교체할 수 있다면 해당 타입의 패키지를 `vaxcer.closedPackages`에서 제외하세요. 모듈 ID만 검사할 수도 있습니다. 기존 런타임 검증은 유지됩니다.
+
 ## 규칙
 
 - KSP는 [SQL 저장소](./data/sql-repositories)의 이름 파라미터에 대응하는 인자가 없거나 사용하지 않는 인자가 있으면 컴파일 오류를 보고합니다. 데이터베이스 문법에 따라 해석이 달라지는 이름은 저장소를 생성할 때 검사합니다.

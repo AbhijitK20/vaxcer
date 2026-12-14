@@ -177,7 +177,7 @@ internal class ComponentGenerator(
         val moduleId = options["vaxcer.module"]
             ?: commonPackage(declarations.map { it.packageName.asString() }).replace('.', '_').ifEmpty { "root" } +
             "_" + Integer.toHexString(declarations.joinToString { it.qualifiedName!!.asString() }.hashCode())
-        val className = "VaxcerVaxels_" + moduleId.filter { it.isLetterOrDigit() || it == '_' }
+        val className = registryClassName(moduleId)
         val dependencies = Dependencies(aggregating = true, *files.toTypedArray())
 
         codeGenerator.createNewFile(dependencies, GENERATED_PACKAGE, className).bufferedWriter().use { out ->
@@ -189,6 +189,10 @@ internal class ComponentGenerator(
             out.write("import io.vaxcer.core.container.GeneratedComponent\n")
             if (listeners.isNotEmpty()) out.write("import io.vaxcer.core.container.GeneratedEventListener\n")
             out.write("import kotlin.reflect.typeOf\n\n")
+            if ("vaxcer.module" in options) {
+                val names = (components + interfaces).joinToString { str(it.qualifiedName!!.asString()) }
+                out.write("@$MODULE_INDEX(${str(moduleId)}, [$names])\n")
+            }
             out.write("public class $className : GeneratedVaxelRegistry {\n")
             out.write("    override val components: List<GeneratedComponent> = listOf(\n")
             rendered.forEach { out.write("        $it,\n") }
