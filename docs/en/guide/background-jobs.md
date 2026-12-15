@@ -1,5 +1,5 @@
 ---
-description: Schedule recurring work with a fixed delay or a five-field cron expression.
+description: Register recurring tasks with a fixed delay or a cron expression, and run them on one instance only
 ---
 
 # Background jobs
@@ -76,8 +76,63 @@ If either day field starts with `*`, both day fields must match. Otherwise, eith
 
 Registration throws `IllegalArgumentException` for invalid syntax or an expression with no possible date, such as April 31 (`0 3 31 4 *`).
 
+## Run a task on one instance only {#job-lock}
+
+To run a task on only one of several application instances, give the worker a `lock`. For each run, only the instance that acquires the lock runs the task, and the other instances skip that run. The worker name is the lock name, so use the same name on every instance.
+
+| Implementation | Module | Storage |
+|---|---|---|
+| `RedisJobLock(redis)` | `vaxcer-data-redis` | The `vaxcer:lock:<worker name>` key |
+| `SqlJobLock(client, table)` | `vaxcer-data` | A row of the lock table. The default table name is `vaxcer_job_lock` |
+
+```kotlin
+import io.vaxcer.core.ApplicationWorker
+import io.vaxcer.core.Configuration
+import io.vaxcer.core.Vaxel
+import io.vaxcer.cronWorker
+import io.vaxcer.data.redis.Redis
+import io.vaxcer.data.redis.RedisJobLock
+import java.time.ZoneId
+
+@Configuration
+class NightlyJobs {
+    @Vaxel
+    fun nightlyCleanup(cache: Cache, redis: Redis): ApplicationWorker =
+        cronWorker("nightly-cleanup", expression = "0 3 * * *", zone = ZoneId.of("Asia/Seoul"), lock = RedisJobLock(redis)) {
+            cache.removeExpired()
+        }
+}
+```
+
+Two values set how long the lock stays held.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `lockAtMostFor` | `10m` | Maximum time to hold the lock. If the instance that holds the lock stops, another instance can acquire the lock after this time. If a task runs longer, another instance can run the same task at the same time, so set a value longer than the longest run. |
+| `lockAtLeastFor` | `0s` for `fixedDelayWorker`, `30s` for `cronWorker` | Minimum time to hold the lock after it was acquired, even if the task finishes earlier |
+
+For `cronWorker`, `lockAtLeastFor` absorbs clock differences between instances. An instance whose clock is behind can try to start the same run after another instance has finished it. The remaining lock makes that instance skip the run. Set a value shorter than the schedule interval.
+
+With `fixedDelayWorker`, each instance tries the lock on its own interval. With several instances, the task can run more often than `interval`. To run the task once per `interval` across the cluster, set `lockAtLeastFor` to the value of `interval`.
+
+If the worker cannot reach the lock store, it does not run the task for that run and logs the error.
+
+### SQL lock table {#sql-job-lock}
+
+Create the lock table before you use `SqlJobLock`. You can add this SQL to a [Flyway](./data/flyway) migration. On Oracle, use `NUMBER(19)` instead of `BIGINT`.
+
+```sql
+CREATE TABLE vaxcer_job_lock (
+    name VARCHAR(200) PRIMARY KEY,
+    locked_until BIGINT NOT NULL,
+    locked_by VARCHAR(36) NOT NULL
+);
+```
+
+`locked_until` stores the expiry time in epoch milliseconds, computed with the clock of the instance that acquired the lock. Synchronize instance clocks with NTP. `RedisJobLock` does not depend on instance clocks, because Redis measures the expiry.
+
 ## Worker lifecycle {#worker-lifecycle}
 
-By default, each instance starts its workers after the server binds to its port. In [worker mode](./application-modes), workers start after container initialization. Runs of the same worker never overlap. If a task throws an exception, the worker logs its name and the exception, then follows its usual schedule. Other workers continue to run.
+By default, each instance starts its workers after the server binds to its port. In [worker mode](./application-modes), workers start after container initialization. Each instance runs its own workers. To run a task on one instance only, add a [lock](#job-lock). Runs of the same worker never overlap. If a task throws an exception, the worker logs its name and the exception, then follows its usual schedule. Other workers continue to run.
 
 During shutdown, Vaxcer cancels each pending wait or active task and waits for cleanup to finish. Use suspending calls that respond to cancellation. A blocking call that ignores cancellation can delay shutdown.

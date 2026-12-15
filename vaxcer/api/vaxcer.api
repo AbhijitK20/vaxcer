@@ -14,9 +14,13 @@ public abstract interface class io/vaxcer/ApplicationObserver : io/vaxcer/core/c
 public final class io/vaxcer/CronWorkerKt {
 	public static final fun cronWorker (Ljava/lang/String;Ljava/lang/String;Ljava/time/ZoneId;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/core/ApplicationWorker;
 	public static synthetic fun cronWorker$default (Ljava/lang/String;Ljava/lang/String;Ljava/time/ZoneId;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/core/ApplicationWorker;
+	public static final fun cronWorker-ML416i8 (Ljava/lang/String;Ljava/lang/String;Ljava/time/ZoneId;Lio/vaxcer/core/JobLock;JJLkotlin/jvm/functions/Function1;)Lio/vaxcer/core/ApplicationWorker;
+	public static synthetic fun cronWorker-ML416i8$default (Ljava/lang/String;Ljava/lang/String;Ljava/time/ZoneId;Lio/vaxcer/core/JobLock;JJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/core/ApplicationWorker;
 }
 
 public final class io/vaxcer/FixedDelayWorkerKt {
+	public static final fun fixedDelayWorker-Sn_cKJ0 (Ljava/lang/String;JJLio/vaxcer/core/JobLock;JJLkotlin/jvm/functions/Function1;)Lio/vaxcer/core/ApplicationWorker;
+	public static synthetic fun fixedDelayWorker-Sn_cKJ0$default (Ljava/lang/String;JJLio/vaxcer/core/JobLock;JJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/core/ApplicationWorker;
 	public static final fun fixedDelayWorker-vLdBGDU (Ljava/lang/String;JJLkotlin/jvm/functions/Function1;)Lio/vaxcer/core/ApplicationWorker;
 	public static synthetic fun fixedDelayWorker-vLdBGDU$default (Ljava/lang/String;JJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/core/ApplicationWorker;
 }

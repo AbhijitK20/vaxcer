@@ -83,7 +83,7 @@ class CronWorkerTest {
     }
 
     private fun TestScope.worker(expression: String, now: () -> Instant, task: suspend () -> Unit): CronWorker =
-        CronWorker("cleanup", expression, ZoneOffset.UTC, StandardTestDispatcher(testScheduler), now, task)
+        CronWorker("cleanup", expression, ZoneOffset.UTC, StandardTestDispatcher(testScheduler), now, null, task)
 
     private fun TestScope.shutdown(worker: CronWorker) {
         worker.beginShutdown()

@@ -1,6 +1,7 @@
 package io.vaxcer
 
 import io.vaxcer.core.ApplicationWorker
+import io.vaxcer.core.JobLock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -10,6 +11,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinDuration
 
 /**
@@ -17,13 +19,23 @@ import kotlin.time.toKotlinDuration
  * The fields are minute, hour, day of month, month, and day of week. Register the worker as a Vaxel.
  * Each application instance runs its own worker. Runs are serial. Missed minutes are skipped.
  * A failed run is logged. Shutdown cancels the active run and waits for its cleanup.
+ *
+ * With a [lock], a run starts only on the instance that acquires the lock named [name]. The other instances skip that run.
+ * The lock expires after [lockAtMostFor]. It stays held for at least [lockAtLeastFor] after it was acquired, so that an
+ * instance whose clock is behind does not run the same occurrence again after a short run.
  */
+@OptIn(ExperimentalVersionOverloading::class)
 public fun cronWorker(
     name: String,
     expression: String,
     zone: ZoneId = ZoneOffset.UTC,
+    @IntroducedAt("1.5.0") lock: JobLock? = null,
+    @IntroducedAt("1.5.0") lockAtMostFor: kotlin.time.Duration = 10.minutes,
+    @IntroducedAt("1.5.0") lockAtLeastFor: kotlin.time.Duration = 30.seconds,
     task: suspend () -> Unit,
-): ApplicationWorker = CronWorker(name, expression, zone, Dispatchers.Default, Instant::now, task)
+): ApplicationWorker = CronWorker(
+    name, expression, zone, Dispatchers.Default, Instant::now, lock?.let { WorkerLock(it, lockAtMostFor, lockAtLeastFor) }, task,
+)
 
 internal class CronWorker(
     private val name: String,
@@ -31,8 +43,9 @@ internal class CronWorker(
     private val zone: ZoneId,
     dispatcher: CoroutineDispatcher,
     private val now: () -> Instant,
+    lock: WorkerLock?,
     task: suspend () -> Unit,
-) : ScheduledWorker(name, dispatcher, "Cron worker '{}' failed", task) {
+) : ScheduledWorker(name, dispatcher, "Cron worker '{}' failed", lock, task) {
     private val schedule = CronSchedule.parse(expression)
 
     override suspend fun runSchedule(runTask: suspend () -> Unit) {
