@@ -82,7 +82,7 @@ DTO가 `@JsonSetter`를 붙인 메서드나 필드로 값을 받으면 스키마
 [보안 모듈](./security)을 켜면(`vaxcer.security.enabled = true`) 라우트에서 생성한 문서에 JWT bearer 스킴이 들어갑니다.
 
 - `components.securitySchemes.bearerAuth`에 `type: http`, `scheme: bearer` 스킴을 선언하고, 문서 전체에 이 스킴을 요구합니다.
-- `vaxcer.security.routes`에서 `PUBLIC` 정책인 라우트는 `security: []`로 표시해 인증 없이 호출할 수 있음을 나타냅니다.
+- `vaxcer.security.routes`나 `@AccessPolicy`에서 `PUBLIC` 정책인 라우트는 `security: []`로 표시해 인증 없이 호출할 수 있음을 나타냅니다.
 - 그 밖의 라우트에는 401, 403 응답을 표시합니다.
 
 앞단 게이트웨이가 인증하는 경우처럼 직접 정하려면 `bearer-auth`를 지정하세요. 보안 모듈을 끈 상태에서는 `PUBLIC` 정책을 읽지 않으므로 모든 operation이 스킴을 요구합니다.

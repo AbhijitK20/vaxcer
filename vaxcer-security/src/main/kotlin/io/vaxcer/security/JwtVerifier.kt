@@ -26,7 +26,7 @@ internal class JwtVerifier(
     private val rolesClaim = properties.rolesClaim
     private val processor = DefaultJWTProcessor<SecurityContext>().apply {
         setJWSTypeVerifier(DefaultJOSEObjectTypeVerifier(JOSEObjectType("at+jwt"), JOSEObjectType("application/at+jwt")))
-        setJWSKeySelector(JWSVerificationKeySelector(JWSAlgorithm.RS256, keys))
+        setJWSKeySelector(JWSVerificationKeySelector(properties.algorithms.mapTo(HashSet(), JWSAlgorithm::parse), keys))
         setJWTClaimsSetVerifier(DefaultJWTClaimsVerifier(
             properties.audience,
             JWTClaimsSet.Builder().issuer(properties.issuer).build(),

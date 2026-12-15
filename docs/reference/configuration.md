@@ -208,7 +208,7 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 | `vaxcer.openapi.servers` | `[]` | `servers`에 넣을 URL 목록 |
 | `vaxcer.openapi.ui` | `false` | Swagger UI 페이지 등록 여부 |
 | `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI 경로 |
-| `vaxcer.openapi.bearer-auth` | `vaxcer.security.enabled` 값 | JWT bearer 보안 스킴을 선언하고 모든 operation에 요구. `PUBLIC` 정책 라우트는 제외 |
+| `vaxcer.openapi.bearer-auth` | `vaxcer.security.enabled` 값 | JWT bearer 보안 스킴을 선언하고 모든 operation에 요구. `PUBLIC` 정책이나 `@AccessPolicy(AccessMode.PUBLIC)` 라우트는 제외 |
 
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 
@@ -219,6 +219,7 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 | `vaxcer.security.audience` | 필수 | 이 API를 식별하는 대상 값 |
 | `vaxcer.security.jwks-uri` | 필수 | 공개 서명 키를 제공하는 HTTPS 주소 |
 | `vaxcer.security.roles-claim` | `roles` | 역할 목록을 읽을 클레임 이름 |
-| `vaxcer.security.routes` | 빈 목록 | 등록 메서드·경로 패턴별 접근 정책. 목록에 없는 핸들러는 접근을 거부합니다. |
+| `vaxcer.security.algorithms` | `["RS256"]` | 허용할 JWS 서명 알고리즘. RSA는 `RS256`·`RS384`·`RS512`·`PS256`·`PS384`·`PS512`, EC는 `ES256`·`ES384`·`ES512` |
+| `vaxcer.security.routes` | 빈 목록 | 등록 메서드·경로 패턴별 접근 정책. 같은 라우트의 `@AccessPolicy`보다 우선합니다. 규칙과 어노테이션이 모두 없는 핸들러는 접근을 거부합니다. |
 
 정책 설정 예시는 [인증과 인가](../guide/security)를 참고하세요.

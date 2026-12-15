@@ -208,7 +208,7 @@ When you set `source`, the JSON file supplies the document content. In this mode
 | `vaxcer.openapi.servers` | `[]` | URLs for `servers` |
 | `vaxcer.openapi.ui` | `false` | Register the Swagger UI page |
 | `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI path |
-| `vaxcer.openapi.bearer-auth` | Value of `vaxcer.security.enabled` | Declare a JWT bearer scheme and require it on every operation, except routes with a `PUBLIC` policy |
+| `vaxcer.openapi.bearer-auth` | Value of `vaxcer.security.enabled` | Declare a JWT bearer scheme and require it on every operation, except routes with a `PUBLIC` rule or `@AccessPolicy(AccessMode.PUBLIC)` |
 
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 
@@ -219,6 +219,7 @@ When you set `source`, the JSON file supplies the document content. In this mode
 | `vaxcer.security.audience` | Required | Audience value identifying this API |
 | `vaxcer.security.jwks-uri` | Required | HTTPS endpoint for public signing keys |
 | `vaxcer.security.roles-claim` | `roles` | Claim containing the list of roles |
-| `vaxcer.security.routes` | Empty list | Access policies by registered method and path pattern. vaxcer denies access to handlers missing from the list |
+| `vaxcer.security.algorithms` | `["RS256"]` | Accepted JWS signature algorithms. RSA: `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`. EC: `ES256`, `ES384`, `ES512` |
+| `vaxcer.security.routes` | Empty list | Access policies by registered method and path pattern. A rule takes precedence over the `@AccessPolicy` of the same route. vaxcer denies access to handlers with neither a rule nor an annotation |
 
 For a policy example, see [Authentication and authorization](../guide/security).

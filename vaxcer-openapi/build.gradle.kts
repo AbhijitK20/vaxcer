@@ -16,7 +16,10 @@ description = "Generated OpenAPI 3.1 and 3.2 documents, classpath JSON contracts
 dependencies {
     api(project(":vaxcer-web"))
     compileOnly(libs.jakarta.validation.api)
+    // Read @AccessPolicy only when vaxcer.security.enabled requires vaxcer-security on the classpath.
+    compileOnly(project(":vaxcer-security"))
 
     testImplementation(libs.jakarta.validation.api)
+    testImplementation(project(":vaxcer-security"))
     testImplementation(libs.mockk)
 }

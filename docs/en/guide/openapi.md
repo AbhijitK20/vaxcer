@@ -82,7 +82,7 @@ A controller function gets the `operationId` `Controller.function` and a tag wit
 With the [security module](./security) enabled (`vaxcer.security.enabled = true`), the generated document declares a JWT bearer scheme.
 
 - `components.securitySchemes.bearerAuth` declares a `type: http`, `scheme: bearer` scheme, and the document requires it everywhere.
-- A route with a `PUBLIC` policy in `vaxcer.security.routes` gets `security: []`, which marks it as callable without authentication.
+- A route with a `PUBLIC` policy in `vaxcer.security.routes` or `@AccessPolicy` gets `security: []`, which marks it as callable without authentication.
 - Other routes list 401 and 403 responses.
 
 To choose yourself, for example when a gateway in front of the service authenticates requests, set `bearer-auth`. Without the security module, the generator does not read `PUBLIC` policies, so every operation requires the scheme.
