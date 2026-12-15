@@ -124,6 +124,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
               page('/reference/releases/v' + version.replaceAll('.', '-'), version, version)),
           ],
         },
+        page('/reference/compatibility', '호환성 정책', 'Compatibility policy'),
         page('/reference/configuration', '설정 레퍼런스', 'Configuration reference'),
         page('/reference/benchmarks', '벤치마크', 'Benchmarks'),
       ],
