@@ -27,6 +27,10 @@ class ResponseStatusTest {
     fun `status and stream rules determine whether to send a length`() {
         val headers = HttpHeaders.of(HttpHeaders.CONTENT_LENGTH to "123")
         assertNull(HttpResponse(HttpStatus.NO_CONTENT, headers).contentLength(head = true))
+        val zeroLength = HttpHeaders.of(HttpHeaders.CONTENT_LENGTH to "0")
+        val noContent = HttpResponse(HttpStatus.NO_CONTENT, zeroLength, stream = emptyFlow())
+        assertNull(noContent.contentLength(head = true))
+        assertNull(noContent.contentLength(head = false))
         assertNull(HttpResponse(HttpStatus.NOT_MODIFIED).contentLength(head = true))
         assertEquals("123", HttpResponse(HttpStatus.NOT_MODIFIED, headers).contentLength(head = true))
         val stream = HttpResponse(headers = headers, stream = emptyFlow())
