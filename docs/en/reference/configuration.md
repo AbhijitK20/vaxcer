@@ -179,7 +179,7 @@ For producer acknowledgments and offset handling in managed subscriptions, see [
 
 | Key | Default | Description |
 |---|---|---|
-| `vaxcer.metrics.enabled` | `false` | Enable HTTP and messaging instrumentation and register the Prometheus scrape endpoint |
+| `vaxcer.metrics.enabled` | `false` | Register the Prometheus scrape endpoint and collect HTTP, blocking worker, database pool, and messaging metrics. [Metric names](../guide/metrics) |
 | `vaxcer.metrics.path` | `/metrics` | Fixed GET path for the scraper |
 | `vaxcer.metrics.jvm` | `true` | Collect JVM memory, garbage collection, and thread metrics |
 | `vaxcer.metrics.event-loop-lag-interval` | `1s` | Delay between lag samples on each I/O event loop when metrics are enabled. `0s` disables sampling |

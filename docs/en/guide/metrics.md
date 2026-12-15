@@ -10,8 +10,6 @@ Add the `vaxcer-metrics` module to collect HTTP, database pool, and messaging me
 implementation("io.github.vaxcer:vaxcer-metrics:1.5.0")
 ```
 
-If you used `vaxcer-matric`, change the dependency to `vaxcer-metrics` and update imports from `io.vaxcer.matric` to `io.vaxcer.metrics`. Move any settings under `[metrics]` to `[vaxcer.metrics]`.
-
 Metrics are disabled by default. Enable them in `application.toml` and start the application with `runVaxcer`.
 
 ```toml
@@ -42,14 +40,12 @@ Set the Prometheus scrape target to the application's address and `/metrics`. If
 | `vaxcer_db_pool_acquire_seconds` | Seconds per connection acquisition attempt, grouped by `outcome`. Use the histogram's `_count` for the number of attempts. |
 | `vaxcer_message_attempts_total` | Successful and failed attempts by subscription group and destination. Each retry counts as an attempt. |
 | `vaxcer_message_age_seconds` | Time from the Kafka record timestamp until processing succeeds. Recorded for subscriptions and SQL projections. |
-| `vaxcer_message_offset_lag` | Difference between the last processed position and the Kafka end offset, sampled periodically per subscription and partition. Log compaction can leave gaps in offsets. |
+| `vaxcer_message_offset_lag` | Difference between the last processed position and the Kafka end offset, sampled periodically per subscription and partition. Gaps from log compaction can make this differ from the number of waiting messages. |
 | `jvm_*` | JVM memory, threads, and garbage collection. |
 
 HTTP duration labels use the registered route pattern. Requests that finish before routing use `UNMATCHED`. Interrupted responses use `outcome="incomplete"`. The histogram excludes requests rejected before dispatch.
 
 The server samples event loop lag once per second by default. Set `event-loop-lag-interval = "0s"` to disable only lag sampling. If loop lag stays low while queue wait times rise, check the duration and queue length of [blocking work](./execution-model).
-
-`vaxcer_message_age_seconds` measures time in seconds. `vaxcer_message_offset_lag` measures an offset difference, which can differ from the number of waiting messages.
 
 Register custom metrics with a constructor-injected `io.prometheus.metrics.model.registry.PrometheusRegistry`. They appear in the same response as the framework metrics.
 
