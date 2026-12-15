@@ -92,4 +92,24 @@ class ResponseCompressorTest {
         assertEquals("W/\"abc\"", compressed.get(HttpHeaderNames.ETAG))
         assertEquals("\"abc\"", headersOf("image/png", 500, extra = mapOf("ETag" to "\"abc\"")).get(HttpHeaderNames.ETAG))
     }
+
+    @Test
+    fun `when a response could be compressed then Vary lists Accept-Encoding for every client`() {
+        assertEquals(listOf("Accept-Encoding"), headersOf("text/plain", 500).getAll(HttpHeaderNames.VARY))
+        assertEquals(listOf("Accept-Encoding"), headersOf("text/plain", 500, acceptEncoding = "identity").getAll(HttpHeaderNames.VARY))
+    }
+
+    @Test
+    fun `when a response is never compressed then Vary is not added`() {
+        assertNull(headersOf("image/png", 500).get(HttpHeaderNames.VARY))
+        assertNull(headersOf("text/plain", 50).get(HttpHeaderNames.VARY))
+        assertNull(headersOf("text/plain", 500, contentEncoding = "br").get(HttpHeaderNames.VARY))
+    }
+
+    @Test
+    fun `when Vary already exists then Accept-Encoding is added once`() {
+        assertEquals(listOf("Origin", "Accept-Encoding"), headersOf("text/plain", 500, extra = mapOf("Vary" to "Origin")).getAll(HttpHeaderNames.VARY))
+        assertEquals(listOf("origin, accept-encoding"), headersOf("text/plain", 500, extra = mapOf("Vary" to "origin, accept-encoding")).getAll(HttpHeaderNames.VARY))
+        assertEquals(listOf("*"), headersOf("text/plain", 500, extra = mapOf("Vary" to "*")).getAll(HttpHeaderNames.VARY))
+    }
 }

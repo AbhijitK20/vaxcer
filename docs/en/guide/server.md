@@ -144,6 +144,8 @@ When a client sends gzip or deflate in `Accept-Encoding`, the server compresses 
 
 `text/event-stream` is not in the default list because compression can delay events. The server does not compress a response whose handler already set `Content-Encoding`, or a partial response with `Content-Range`. If the response has a strong `ETag`, compression changes it to a weak one (`W/"..."`).
 
+A response that the server can compress carries `Vary: Accept-Encoding`, even when the client did not accept compression. With this header, a shared cache such as a CDN does not send a compressed body to a client that cannot decode it.
+
 ## Behind a reverse proxy
 
 Behind a load balancer or nginx, the server sees the proxy's address on the connection. To use the original client address and scheme, enable forwarded headers.
