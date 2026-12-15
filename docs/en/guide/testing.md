@@ -20,6 +20,8 @@ tasks.test { useJUnitPlatform() }
 
 Pass the controller instances to `ControllerTestClient`. Supply test doubles in their constructors. The client uses the framework router and argument binding. It does not scan packages, run workers, install application filters or open a port.
 
+If the controller uses constraints such as `@Positive` or `@Min`, pass a Jakarta Validation `Validator` with `ControllerTestClient(controller, validator = factory.validator)`. Close the `ValidatorFactory` you created when the test finishes.
+
 Use `get`, `post`, or `request` for buffered responses. For a streaming response, use `exchange` to get the status and headers before collecting the body. This example reads one event from a continuous stream.
 
 ```kotlin

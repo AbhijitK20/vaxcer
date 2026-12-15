@@ -20,6 +20,8 @@ tasks.test { useJUnitPlatform() }
 
 컨트롤러를 직접 만들어 `ControllerTestClient`에 전달하세요. 생성자에 테스트 대역을 넣을 수 있습니다. 클라이언트는 프레임워크의 라우터와 인자 바인딩을 사용합니다. 패키지 스캔, 워커 시작, 앱 필터 등록과 포트 열기는 생략합니다.
 
+컨트롤러에 `@Positive`나 `@Min`과 같은 제약이 있으면 `ControllerTestClient(controller, validator = factory.validator)`로 Jakarta Validation의 `Validator`를 전달하세요. 테스트가 끝나면 테스트에서 만든 `ValidatorFactory`를 닫으세요.
+
 일반 응답은 `get`, `post`, `request`로 검사하세요. 스트리밍 응답은 `exchange`로 상태와 헤더를 먼저 확인할 수 있습니다. 아래 예제는 계속 이어지는 스트림에서 이벤트 하나를 읽습니다.
 
 ```kotlin

@@ -12,7 +12,9 @@ import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.mvc.ControllerRegistrar
+import io.vaxcer.web.mvc.validateParametersWith
 import io.vaxcer.web.routing.Router
+import jakarta.validation.Validator
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -24,17 +26,24 @@ import kotlin.time.toKotlinDuration
  * Calls the supplied controllers without scanning packages, starting workers or binding a socket.
  * Pass test doubles to their constructors. Only the supplied controllers participate in routing.
  */
-public class ControllerTestClient(
-    vararg controllers: Any,
-    private val mapper: JsonMapper = defaultJsonMapper(),
+public class ControllerTestClient private constructor(
+    controllers: Array<out Any>,
+    private val mapper: JsonMapper,
+    configure: ControllerRegistrar.() -> Unit,
 ) {
+    public constructor(vararg controllers: Any, mapper: JsonMapper = defaultJsonMapper()) : this(controllers, mapper, configure = {})
+
+    /** Enables Jakarta Validation before registering the controllers. The caller owns the validator. */
+    public constructor(vararg controllers: Any, mapper: JsonMapper = defaultJsonMapper(), validator: Validator) :
+        this(controllers, mapper, configure = { validateParametersWith(validator) })
+
     private val handler: WebHandler
 
     init {
         require(controllers.isNotEmpty()) { "Supply at least one controller" }
         val router = Router()
         val codec = JacksonJsonCodec(mapper)
-        val registrar = ControllerRegistrar(router, codec)
+        val registrar = ControllerRegistrar(router, codec).apply(configure)
         controllers.forEach(registrar::register)
         handler = WebHandler(router, DefaultErrorHandler(codec))
     }

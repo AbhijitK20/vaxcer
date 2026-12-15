@@ -1,6 +1,8 @@
 public final class io/vaxcer/test/ControllerTestClient {
 	public fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;)V
 	public synthetic fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Ljakarta/validation/Validator;)V
+	public synthetic fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Ljakarta/validation/Validator;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun exchange (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun exchange$default (Lio/vaxcer/test/ControllerTestClient;Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun get (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
