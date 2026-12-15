@@ -11,8 +11,9 @@ import io.vaxcer.web.routing.routes
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.milliseconds
 
 class HealthEndpointTest {
@@ -21,10 +22,17 @@ class HealthEndpointTest {
         override suspend fun check() = check()
     }
 
-    private suspend fun call(path: String, vararg indicators: HealthIndicator, stopping: Boolean = false): Pair<Int, Map<*, *>> {
+    private val readiness = ApplicationReadiness().apply { started = true }
+
+    private suspend fun call(
+        path: String,
+        vararg indicators: HealthIndicator,
+        include: List<String> = emptyList(),
+    ): Pair<Int, Map<*, *>> {
         val payload = slot<Map<*, *>>()
         val codec = mockk<JsonCodec> { every { write(capture(payload)) } returns byteArrayOf() }
-        val endpoint = HealthEndpoint(indicators.toList(), "/health", 50.milliseconds, codec, AtomicBoolean(stopping))
+        val settings = HealthProperties(timeout = 50.milliseconds, readinessInclude = include)
+        val endpoint = HealthEndpoint(indicators.toList(), settings, codec, readiness)
         val route = Router().routes(endpoint::register).routes.single { it.pattern.raw == path }
         return route.handler.handle(mockk()).status.code to payload.captured
     }
@@ -66,14 +74,56 @@ class HealthEndpointTest {
     }
 
     @Test
+    fun `when workers are starting then only liveness is available`() = runTest {
+        readiness.started = false
+        var calls = 0
+        val db = indicator("db") { calls++; Health.up() }
+        val unavailable = 503 to mapOf("status" to "OUT_OF_SERVICE")
+        assertEquals(unavailable, call("/health", db))
+        assertEquals(unavailable, call("/health/ready", db))
+        assertEquals(200, call("/health/live", db).first)
+        assertEquals(0, calls)
+        readiness.started = true
+        assertEquals(200, call("/health/ready").first)
+    }
+
+    @Test
+    fun `when only the database is required then a cache failure affects full health only`() = runTest {
+        var calls = 0
+        val cache = indicator("cache") { calls++; Health.down() }
+        val db = indicator("db") { Health.up() }
+        val include = listOf("db")
+        assertEquals(200, call("/health/ready", db, cache, include = include).first)
+        assertEquals(0, calls)
+        assertEquals(503, call("/health", db, cache, include = include).first)
+        assertEquals(1, calls)
+        assertEquals(503, call("/health/ready", indicator("db") { Health.down() }, include = include).first)
+        assertFailsWith<IllegalArgumentException> { call("/health/ready", db, include = listOf("dba")) }
+    }
+
+    @Test
+    fun `when shutdown begins during a probe then successful checks cannot restore readiness`() = runTest {
+        val db = indicator("db") { readiness.applicationStopping.set(true); Health.up() }
+        assertEquals(503, call("/health/ready", db).first)
+    }
+
+    @Test
+    fun `server shutdown makes a pending probe unavailable without claiming application shutdown`() = runTest {
+        val db = indicator("db") { readiness.serverStopping.set(true); Health.up() }
+        assertEquals(503 to mapOf("status" to "OUT_OF_SERVICE"), call("/health/ready", db))
+        assertFalse(readiness.applicationStopping.get())
+    }
+
+    @Test
     fun `when stopping then readiness leaves service and liveness stays up without running checks`() = runTest {
         var checks = 0
         val db = indicator("db") { checks++; Health.up() }
+        readiness.applicationStopping.set(true)
         val unavailable = 503 to mapOf("status" to "OUT_OF_SERVICE")
 
-        assertEquals(unavailable, call("/health/ready", db, stopping = true))
-        assertEquals(unavailable, call("/health", db, stopping = true))
-        assertEquals(200 to mapOf("status" to "UP"), call("/health/live", db, stopping = true))
+        assertEquals(unavailable, call("/health/ready", db))
+        assertEquals(unavailable, call("/health", db))
+        assertEquals(200 to mapOf("status" to "UP"), call("/health/live", db))
         assertEquals(0, checks)
     }
 }

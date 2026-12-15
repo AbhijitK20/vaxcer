@@ -83,6 +83,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 |---|---|---|
 | `vaxcer.health.enabled` | `true` | [헬스 엔드포인트](../guide/health) 등록 여부 |
 | `vaxcer.health.path` | `/health` | 기본 경로. `/live`, `/ready`가 이 경로 아래에 붙음 |
+| `vaxcer.health.readiness-include` | 모든 검사 | `/health/ready`에서 실행할 `HealthIndicator` 이름 목록. 빈 목록은 모든 검사 실행 |
 | `vaxcer.health.timeout` | `5s` | 검사 하나의 제한 시간. 넘으면 `DOWN` |
 
 ## vaxcer

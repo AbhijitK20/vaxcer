@@ -158,6 +158,8 @@ internal data class HealthProperties(
     val enabled: Boolean = true,
     val path: String = "/health",
     val timeout: Duration = 5.seconds,
+    /** Indicator names for the readiness probe. An empty list selects all checks. */
+    val readinessInclude: List<String> = emptyList(),
 )
 
 internal data class CorsProperties(
