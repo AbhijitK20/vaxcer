@@ -1,3 +1,4 @@
+import com.vanniktech.maven.publish.JavaPlatform
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinJvm
 
@@ -8,11 +9,14 @@ import com.vanniktech.maven.publish.KotlinJvm
 //   signingInMemoryKey, signingInMemoryKeyPassword   ASCII-armored GPG private key and passphrase
 plugins {
     id("com.vanniktech.maven.publish")
-    id("org.jetbrains.dokka")
 }
 
+val isPlatform = plugins.hasPlugin("java-platform")
+if (!isPlatform) pluginManager.apply("org.jetbrains.dokka")
+
 mavenPublishing {
-    configure(KotlinJvm(javadocJar = JavadocJar.Dokka("dokkaGeneratePublicationHtml")))
+    if (isPlatform) configure(JavaPlatform())
+    else configure(KotlinJvm(javadocJar = JavadocJar.Dokka("dokkaGeneratePublicationHtml")))
     publishToMavenCentral(automaticRelease = false) // Review and publish the upload in the Central Portal.
     if (providers.gradleProperty("signingInMemoryKey").isPresent) {
         signAllPublications()

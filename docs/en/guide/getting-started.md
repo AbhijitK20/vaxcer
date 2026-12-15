@@ -29,6 +29,51 @@ dependencies {
 }
 ```
 
+## Manage module versions with the BOM {#bom}
+
+If you use several vaxcer libraries, import `vaxcer-bom` once and omit their versions. The BOM supplies version constraints. Add each library you need. You can still declare versions directly without the BOM.
+
+```kotlin
+// build.gradle.kts
+dependencies {
+    implementation(platform("io.github.vaxcer:vaxcer-bom:1.5.0"))
+    implementation("io.github.vaxcer:vaxcer")
+    implementation("io.github.vaxcer:vaxcer-data")
+    testImplementation("io.github.vaxcer:vaxcer-test")
+}
+```
+
+If you use [KSP](./ksp), also add the platform to the separate `ksp` configuration. Set the version of the KSP Gradle plugin in `plugins`. The BOM manages the processor version.
+
+```kotlin
+dependencies {
+    ksp(platform("io.github.vaxcer:vaxcer-bom:1.5.0"))
+    ksp("io.github.vaxcer:vaxcer-ksp")
+}
+```
+
+In Maven, import the BOM in `dependencyManagement`.
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>io.github.vaxcer</groupId>
+      <artifactId>vaxcer-bom</artifactId>
+      <version>1.5.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+<dependencies>
+  <dependency>
+    <groupId>io.github.vaxcer</groupId>
+    <artifactId>vaxcer</artifactId>
+  </dependency>
+</dependencies>
+```
+
 ## Your first application
 
 Save this code in `src/main/kotlin/com/example/App.kt`.
