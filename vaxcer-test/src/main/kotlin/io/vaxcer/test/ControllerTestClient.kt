@@ -82,7 +82,7 @@ public class ControllerTestClient private constructor(
         val request = try {
             input.toRequest(method, path)
         } catch (_: IllegalArgumentException) {
-            return HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST)
+            return HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST).forMethod(method)
         }
         val context = RequestContext(requestIds.select(request.headers))
         val response = withTimeout(input.timeout.toKotlinDuration()) {
@@ -90,10 +90,18 @@ public class ControllerTestClient private constructor(
         }
         check(response.webSocket == null) { "Use TestClient.webSocket() for a WebSocket upgrade" }
         requestIds.setIfAbsent(response.headers, context.requestId)
-        if (method == HttpMethod.HEAD) return HttpResponse(response.status, response.headers)
-        val stream = response.stream ?: return response
+        val stream = response.stream
+        if (stream == null || method == HttpMethod.HEAD) return response.forMethod(method)
         return HttpResponse(response.status, response.headers, stream = stream.flowOn(context))
     }
+}
+
+private fun HttpResponse.forMethod(method: HttpMethod): HttpResponse {
+    if (method != HttpMethod.HEAD) return this
+    val length = contentLength(head = true)
+    val fields = headers.copy()
+    if (length == null) fields.remove(HttpHeaders.CONTENT_LENGTH) else fields[HttpHeaders.CONTENT_LENGTH] = length
+    return HttpResponse(status, fields)
 }
 
 internal fun TestRequest.toRequest(method: HttpMethod, path: String): HttpRequest {

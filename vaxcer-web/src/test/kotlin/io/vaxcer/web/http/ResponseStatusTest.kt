@@ -2,12 +2,39 @@ package io.vaxcer.web.http
 
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.annotation.resolveStatus
+import kotlinx.coroutines.flow.emptyFlow
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class ResponseStatusTest {
+    @Test
+    fun `the buffered byte count takes priority over a declared length`() {
+        val headers = HttpHeaders.of(HttpHeaders.CONTENT_LENGTH to "123")
+        val body = HttpResponse(headers = headers, body = byteArrayOf(1, 2, 3))
+        assertEquals("3", body.contentLength(head = true))
+        assertEquals("3", body.contentLength(head = false))
+        val empty = HttpResponse(headers = headers)
+        assertEquals("123", empty.contentLength(head = true))
+        assertEquals("0", empty.contentLength(head = false))
+        headers[HttpHeaders.CONTENT_LENGTH] = "-1"
+        assertEquals("0", empty.contentLength(head = true))
+    }
+
+    @Test
+    fun `status and stream rules determine whether to send a length`() {
+        val headers = HttpHeaders.of(HttpHeaders.CONTENT_LENGTH to "123")
+        assertNull(HttpResponse(HttpStatus.NO_CONTENT, headers).contentLength(head = true))
+        assertNull(HttpResponse(HttpStatus.NOT_MODIFIED).contentLength(head = true))
+        assertEquals("123", HttpResponse(HttpStatus.NOT_MODIFIED, headers).contentLength(head = true))
+        val stream = HttpResponse(headers = headers, stream = emptyFlow())
+        assertEquals("123", stream.contentLength(head = true))
+        headers.remove(HttpHeaders.CONTENT_LENGTH)
+        assertNull(stream.contentLength(head = true))
+    }
+
     @Test
     fun `when a standard status is selected by number or name then both resolve to the same status`() {
         for (status in StandardHttpStatus.entries - StandardHttpStatus.FROM_CODE) {

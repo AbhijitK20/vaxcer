@@ -289,17 +289,8 @@ internal class RequestDispatchHandler(
         )
         val headers = nettyResponse.headers()
         response.headers.forEach { name, value -> headers.add(name, value) }
-        when (response.status.code) {
-            // RFC 9110 8.6: no Content-Length on 204. On 304 only the length of the 200 body, so keep what the handler set.
-            204 -> headers.remove(HttpHeaderNames.CONTENT_LENGTH)
-            304 -> Unit
-            else -> {
-                // A HEAD handler can supply the GET length without constructing the body.
-                val declared = if (head && response.body.isEmpty()) headers.get(HttpHeaderNames.CONTENT_LENGTH) else null
-                val length = declared?.takeIf { it.isNotEmpty() && it.all { ch -> ch in '0'..'9' } }
-                headers.set(HttpHeaderNames.CONTENT_LENGTH, length ?: response.body.size)
-            }
-        }
+        val length = response.contentLength(head)
+        if (length == null) headers.remove(HttpHeaderNames.CONTENT_LENGTH) else headers.set(HttpHeaderNames.CONTENT_LENGTH, length)
         setConnection(nettyResponse, version, keep)
 
         ctx.writeAndFlush(nettyResponse).addListener(written(ctx, keep))
@@ -358,7 +349,7 @@ internal class RequestDispatchHandler(
         val start = StreamingHttpResponse(version, HttpResponseStatus.valueOf(response.status.code, response.status.reason))
         response.headers.forEach { name, value -> start.headers().add(name, value) }
         // HTTP/1.0 uses connection close to delimit a stream with no declared length.
-        val declared = response.headers[HttpHeaderNames.CONTENT_LENGTH.toString()]?.toLongOrNull()?.takeIf { it >= 0 }
+        val declared = response.contentLength(head)?.toLong()
         val reuse = keepAlive && !draining && (declared != null || version != HttpVersion.HTTP_1_0)
         if (declared == null) {
             start.headers().remove(HttpHeaderNames.CONTENT_LENGTH)
