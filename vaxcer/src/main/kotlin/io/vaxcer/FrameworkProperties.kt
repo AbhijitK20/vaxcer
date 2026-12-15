@@ -58,6 +58,8 @@ internal data class ServerProperties(
     val maxConcurrentRequests: Int? = null,
     /** Returns 503 when a handler does not produce a response in time. "0s", the default, disables the limit. */
     val requestTimeout: Duration = Duration.ZERO,
+    /** Writes error responses of the default error handler in the RFC 9457 `application/problem+json` format. */
+    val problemDetails: Boolean = false,
     val ssl: SslProperties = SslProperties(),
     val http2: Http2Properties = Http2Properties(),
     val compression: CompressionProperties = CompressionProperties(),

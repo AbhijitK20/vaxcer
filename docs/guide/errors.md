@@ -28,6 +28,33 @@ suspend fun find(id: Long): User =
 
 오류 응답 형식을 바꾸려면 `ErrorHandler` Vaxel을 등록하세요. 이 Vaxel이 기본 `DefaultErrorHandler`를 대체합니다.
 
+## Problem Details 형식 {#problem-details}
+
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) 형식으로 오류를 응답하려면 `vaxcer.server.problem-details`를 켜세요.
+
+```toml
+[vaxcer.server]
+problem-details = true
+```
+
+기본 오류 핸들러가 `Content-Type: application/problem+json`으로 응답합니다. 앞의 404 응답은 다음과 같이 바뀝니다.
+
+```json
+{"type":"about:blank","title":"Not Found","status":404,"detail":"User 99 was not found","instance":"/users/99"}
+```
+
+| 기본 형식 | Problem Details 형식 |
+|---|---|
+| `status` | `status` |
+| `error` | `title` |
+| `message` | `detail` |
+| `path` | `instance` |
+| 없음 | `type`. 항상 `about:blank` |
+
+검증 실패 응답에는 같은 `errors` 배열이 추가됩니다. 500 응답에는 `detail`이 없습니다.
+
+이 설정은 `DefaultErrorHandler`가 만드는 응답에만 적용됩니다. `@ExceptionHandler`의 반환값, 직접 등록한 `ErrorHandler`, [보안 모듈](./security#오류-응답)의 401·403 응답, [요청 수 제한](./rate-limiting)의 429 응답은 바뀌지 않습니다. `ControllerTestClient`는 항상 기본 형식으로 응답합니다.
+
 ## @ExceptionHandler
 
 `@ExceptionHandler`를 컨트롤러 함수에 붙이면 그 컨트롤러의 예외를 처리합니다. 여러 컨트롤러에서 같은 처리가 필요하면 `@ControllerAdvice` 클래스에 함수를 두세요.

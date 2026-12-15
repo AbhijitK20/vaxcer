@@ -293,8 +293,15 @@ public final class io/vaxcer/web/error/BindingException : io/vaxcer/web/error/Re
 }
 
 public final class io/vaxcer/web/error/DefaultErrorHandler : io/vaxcer/web/error/ErrorHandler {
+	public static final field Companion Lio/vaxcer/web/error/DefaultErrorHandler$Companion;
+	public static final field PROBLEM_CONTENT_TYPE Ljava/lang/String;
 	public fun <init> (Lio/vaxcer/web/json/JsonCodec;)V
+	public fun <init> (Lio/vaxcer/web/json/JsonCodec;Z)V
+	public synthetic fun <init> (Lio/vaxcer/web/json/JsonCodec;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun handle (Lio/vaxcer/web/http/HttpRequest;Ljava/lang/Throwable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/web/error/DefaultErrorHandler$Companion {
 }
 
 public abstract interface class io/vaxcer/web/error/ErrorHandler {

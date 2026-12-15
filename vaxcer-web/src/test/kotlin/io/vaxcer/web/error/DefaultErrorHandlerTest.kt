@@ -11,6 +11,8 @@ import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
+import io.vaxcer.web.validation.FieldError
+import io.vaxcer.web.validation.ValidationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import java.util.concurrent.RejectedExecutionException
@@ -43,5 +45,34 @@ class DefaultErrorHandlerTest {
     @Test
     fun `when another executor rejects a task then the response is 500`() = runTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, handler.handle(request, RejectedExecutionException()).status)
+    }
+
+    @Test
+    fun `when problem details are enabled then a validation failure uses the RFC 9457 members`() = runTest {
+        val problems = DefaultErrorHandler(JacksonJsonCodec(mapper), problemDetails = true)
+
+        val response = problems.handle(request, ValidationException(listOf(FieldError("name", "must not be blank"))))
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.status)
+        assertEquals(DefaultErrorHandler.PROBLEM_CONTENT_TYPE, response.headers[HttpHeaders.CONTENT_TYPE])
+        assertEquals(
+            mapper.readTree(
+                """{"type":"about:blank","title":"Bad Request","status":400,"detail":"Request validation failed",""" +
+                    """"instance":"/products","errors":[{"field":"name","message":"must not be blank"}]}""",
+            ),
+            mapper.readTree(response.body),
+        )
+    }
+
+    @Test
+    fun `when problem details are enabled then a 500 response omits the detail`() = runTest {
+        val problems = DefaultErrorHandler(JacksonJsonCodec(mapper), problemDetails = true)
+
+        val response = problems.handle(request, IllegalStateException("database password is wrong"))
+
+        assertEquals(
+            mapper.readTree("""{"type":"about:blank","title":"Internal Server Error","status":500,"instance":"/products"}"""),
+            mapper.readTree(response.body),
+        )
     }
 }

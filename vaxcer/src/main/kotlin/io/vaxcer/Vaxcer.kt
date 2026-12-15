@@ -144,7 +144,7 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
     val router = Router().apply { builder.routeBlocks.forEach { routes(it) } }
     builder.configureBlocking(settings.blocking)
     val webHandler = WebHandler(
-        router, DefaultErrorHandler(codec), (builder.filters + settings.frameworkFilters).sortedByOrder(),
+        router, DefaultErrorHandler(codec, settings.problemDetails), (builder.filters + settings.frameworkFilters).sortedByOrder(),
         access = settings.routeAccess(builder.routeAccess),
         requestTimeout = settings.requestTimeout,
         notFound = settings.staticResources(),
@@ -257,6 +257,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             if (server.accessLog.enabled) add(AccessLogFilter())
         }
         val requestTimeout: Duration? = server.requestTimeout.takeIf { it.isPositive() }
+        val problemDetails: Boolean = server.problemDetails
         val multipart: MultipartConfig = server.multipart.toConfig()
 
         fun staticResources(): StaticResources? =
@@ -422,7 +423,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             JacksonJsonCodec(resolver.resolve(InjectionPoint(JsonMapper::class))!!)
         })
         container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "Vaxcer default") { resolver ->
-            DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!)
+            val problemDetails = container.environment.property<Boolean>("vaxcer.server.problem-details") == true
+            DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!, problemDetails)
         })
         if (ValidationSupport.isAvailable()) ValidationSupport.registerDefaults(container)
         container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "Vaxcer default") { resolver ->
