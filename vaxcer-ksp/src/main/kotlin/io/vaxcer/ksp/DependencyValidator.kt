@@ -75,8 +75,11 @@ internal class DependencyValidator(options: Map<String, String>, private val err
     private fun requiredParameter(parameter: KSValueParameter): RequiredParameter? {
         if (parameter.hasDefault || parameter.isVararg || parameter.annotation(VALUE) != null) return null
         val type = parameter.type.resolve()
-        if (type.isError || type.nullability != Nullability.NOT_NULL || type.arguments.isNotEmpty()) return null
-        val declaration = type.declaration as? KSClassDeclaration ?: return null
+        if (type.isError || type.nullability != Nullability.NOT_NULL) return null
+        // A type alias can hide both nullability and fixed type arguments.
+        val expanded = type.configurationType()
+        if (expanded.nullable || expanded.arguments.isNotEmpty()) return null
+        val declaration = expanded.declaration ?: return null
         if (!checked(declaration)) return null
         val qualifier = parameter.annotation(QUALIFIER)?.argument("value") as? String
         return RequiredParameter(parameter.name?.asString() ?: return null, declaration.qualifiedName!!.asString(), qualifier, parameter)
