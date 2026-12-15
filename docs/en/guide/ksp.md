@@ -45,6 +45,43 @@ KSP reports the source location and fails the build for the following declaratio
 
 Each application can scan different packages. The runtime checks for collisions across packages and modules when the application registers its routes. It also checks routes that depend on profiles or properties and routes registered in code.
 
+## Check component modules in the application build {#module-checks}
+
+If only one of two component modules runs KSP, the application can skip classpath scanning and miss controllers in the other module. To catch this at build time, apply the KSP plugin and `vaxcer-ksp` to each component module and give each a unique ID. For example, set `orders` in `orders/build.gradle.kts` and `payments` in `payments/build.gradle.kts`.
+
+```kotlin
+// orders/build.gradle.kts
+ksp { arg("vaxcer.module", "orders") }
+```
+
+In the application module, apply the same plugin and processor. Put the component modules on the compile classpath and list their IDs in `vaxcer.requiredModules`. Omit DTO-only modules. For a reflection-only application, omit both checks.
+
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    implementation(project(":orders"))
+    implementation(project(":payments"))
+}
+
+ksp {
+    arg("vaxcer.requiredModules", "orders,payments")
+}
+```
+
+KSP looks up each generated registry by ID. A missing index fails the build and identifies the module. Check the dependency, processor and module ID, then rebuild that module. These checks do not scan the classpath at application startup.
+
+### Check required constructor arguments
+
+Use `vaxcer.closedPackages` only for packages that the application scans in full and whose bindings all come from this application and the listed modules. For example, add this option if KSP can see every provider for types in `shop.orders` and `shop.payments`, including subpackages.
+
+```kotlin
+ksp { arg("vaxcer.closedPackages", "shop.orders,shop.payments") }
+```
+
+KSP reports the constructor parameter and dependency path when a required Vaxel is missing or the selected candidates form a cycle. It checks direct, non-generic, non-null constructor parameters without default values. It skips `@Value`, varargs, conditional providers, and ambiguous paths. It counts factory return types as providers without following the factory's own dependencies.
+
+If code or another module can supply or replace a binding, leave its package out of `vaxcer.closedPackages`. You can still check the module IDs. Runtime validation stays enabled.
+
 ## Rules
 
 - KSP reports a compile error if a [SQL repository](./data/sql-repositories) query has an unbound named parameter or an unused argument. Names that depend on the database dialect are checked when the container creates the repository.

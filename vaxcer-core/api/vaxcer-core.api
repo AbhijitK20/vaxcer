@@ -148,6 +148,11 @@ public final class io/vaxcer/core/container/GeneratedVaxelContext {
 	public final fun vaxels (Lio/vaxcer/core/container/VaxelResolver;Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 }
 
+public abstract interface annotation class io/vaxcer/core/container/GeneratedVaxelModule : java/lang/annotation/Annotation {
+	public abstract fun declarations ()[Ljava/lang/String;
+	public abstract fun id ()Ljava/lang/String;
+}
+
 public abstract interface class io/vaxcer/core/container/GeneratedVaxelRegistry {
 	public abstract fun getComponents ()Ljava/util/List;
 	public fun getInterfaces ()Ljava/util/List;

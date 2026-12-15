@@ -21,7 +21,7 @@ internal class Errors(private val logger: KSPLogger) {
     var count = 0
         private set
 
-    fun report(message: String, at: KSAnnotated) {
+    fun report(message: String, at: KSAnnotated? = null) {
         count++
         logger.error("vaxcer-ksp: $message", at)
     }

@@ -33,6 +33,7 @@ internal class VaxcerProcessor(
     private val nativeMetadata = NativeMetadataGenerator(codeGenerator, logger, options)
     private val configuration = ConfigurationMetadataGenerator(codeGenerator, options)
     private val definitions = ComponentGenerator(codeGenerator, logger, options, errors)
+    private val dependencies = DependencyValidator(options, errors)
     private var done = false
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
@@ -61,6 +62,7 @@ internal class VaxcerProcessor(
             }
         }
         clientInterfaces.forEach(routes::client)
+        dependencies.check(resolver, components, clientInterfaces)
         if (errors.count > 0) return emptyList()
         handlers.generate(classes, files)
         nativeMetadata.generate(classes, components, clientInterfaces, files, resolver)
