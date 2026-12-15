@@ -6,6 +6,8 @@ description: Netty transport selection, connection timeouts, HTTPS, HTTP/2, resp
 
 Server settings go under `[vaxcer.server]` in `application.toml`. The [configuration reference](../reference/configuration#server) lists every key and default.
 
+`runVaxcer<App>()` starts the application and its Netty server. For a server with only lambda routes, call `vaxcer { … }.start()`.
+
 ## Select a Netty transport {#transport}
 
 On the JVM, `vaxcer.server.transport` defaults to `auto`. It selects epoll on Linux or kqueue on macOS when available and otherwise uses NIO. `vaxcer` includes native libraries for x86_64 and aarch64 on both platforms. In a native image, `auto` selects NIO.
@@ -39,8 +41,6 @@ dependencies {
     }
 }
 ```
-
-The `vaxcer` module contains the Netty server. Create a server with `runVaxcer` or `vaxcer { }`. `io.vaxcer.netty.NettyHttpServer` is internal. An app that instantiated it directly should replace its `vaxcer-transport-netty` dependency with `vaxcer` and use the `vaxcer { }` builder.
 
 ## Limit concurrent requests across the server {#concurrency}
 
@@ -193,7 +193,7 @@ On the server's event loop, `application.stop()` and `server.stop()` start shutd
 
 With `graceful`, the server stops in this order:
 
-1. The readiness endpoints (`/health`, `/health/ready`) answer 503 `{"status":"OUT_OF_SERVICE"}`. The liveness endpoint (`/health/live`) still answers 200.
+1. `/health` and `/health/ready` return 503 `{"status":"OUT_OF_SERVICE"}`. Requests that reach the `/health/live` handler still receive 200. [Health checks](./health)
 2. The server stops accepting connections.
 3. The server tells open connections to finish.
    - HTTP/1.1: A connection with no request in progress closes at once. A connection with a request in progress gets `Connection: close` on its response and closes after the response.

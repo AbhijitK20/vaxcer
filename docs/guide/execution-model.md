@@ -22,12 +22,14 @@ Netty는 이벤트 루프 스레드에서 요청을 받습니다. 일반 핸들�
 fun report(): Report = legacyJdbcDao.loadReport()
 ```
 
-핸들러에서 일부 호출만 블로킹이면 해당 호출을 `blocking { }`으로 감싸세요.
+핸들러에서 일부 호출만 블로킹이면 해당 호출을 `blocking { }`으로 감싸세요. 다음 예제는 앱의 작업 디렉터리에 있는 `data/report.csv`의 크기를 워커에서 읽고 바이트 수를 JSON으로 반환합니다.
 
 ```kotlin
-@GetMapping("/files/{name}")
-suspend fun file(@PathVariable name: String): ByteArray =
-    blocking { Files.readAllBytes(Path.of("data", name)) }
+@GetMapping("/report/size")
+suspend fun reportSize(): Map<String, Long> {
+    val bytes = blocking { Files.size(Path.of("data", "report.csv")) }
+    return mapOf("bytes" to bytes)
+}
 ```
 
 ### 워커 대기열 제한
