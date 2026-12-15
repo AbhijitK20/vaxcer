@@ -50,11 +50,13 @@ vaxcer> routes match GET /users/report
 | 명령어 | 결과 |
 | --- | --- |
 | `profiles` | 활성 프로필 |
-| `modules` | 시작할 때 불러온 모듈. 개별 기능의 활성화 여부는 설정에 따라 달라집니다. |
+| `modules` | 시작할 때 불러온 모듈과 각 모듈이 보고한 누락 설정 키 |
 | `config explain vaxcer.server.port` | 코드에서 지정한 설정과 외부 설정의 출처를 우선순위순으로 표시합니다. 민감한 값의 노출을 막기 위해 설정값은 출력하지 않습니다. |
 | `vaxels` | 등록한 Vaxel의 이름과 선언 타입 |
 | `vaxels tree userService` | 컨테이너가 `userService`를 생성할 때 실제로 주입한 의존성 |
 | `ksp report` | 스캔한 Vaxel의 생성 방식과 생성 코드 또는 리플렉션으로 호출하는 HTTP 핸들러 수 |
+
+`modules`에 `data (defaults skipped, missing 'vaxcer.data.datasource.url')`이 표시되면 데이터 모듈은 로드됐지만 기본 DB 연결과 상태 검사는 등록되지 않았습니다. DB를 사용하려면 [데이터소스 URL](./data/rdb/)을 설정하고 앱을 다시 시작하세요.
 
 ## 모듈별 상태 검사하기
 

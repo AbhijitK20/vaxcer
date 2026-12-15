@@ -29,7 +29,7 @@ internal object PropertyKeys {
     }
 
     sealed interface Segment {
-        data class Name(val original: String) : Segment {
+        data class Name(val original: String, val start: Int) : Segment {
             val canonical: String = canonical(original)
         }
         data class Index(val index: Int) : Segment
@@ -41,7 +41,7 @@ internal object PropertyKeys {
         val name = StringBuilder()
         var i = 0
         fun flush() {
-            if (name.isNotEmpty()) result += Segment.Name(name.toString())
+            if (name.isNotEmpty()) result += Segment.Name(name.toString(), i - name.length)
             name.clear()
         }
         while (i < key.length) {
@@ -55,7 +55,7 @@ internal object PropertyKeys {
                     if (index != null && index >= 0) {
                         result += Segment.Index(index)
                     } else {
-                        result += Segment.Name(inside) // A map key written as [some.key].
+                        result += Segment.Name(inside, i + 1) // A map key written as [some.key].
                     }
                     i = if (end > i) end else key.length
                 }

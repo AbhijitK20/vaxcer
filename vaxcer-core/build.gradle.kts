@@ -9,6 +9,8 @@ dependencies {
     api(libs.kotlin.reflect)
     implementation(libs.coroutines.core)
     implementation(libs.classgraph)
+    implementation(platform(libs.jackson.bom))
+    implementation(libs.jackson.core)
     implementation(libs.tomlj)
     implementation(libs.slf4j.api)
     testImplementation(libs.coroutines.test)

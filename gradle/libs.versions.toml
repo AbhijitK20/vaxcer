@@ -64,6 +64,7 @@ coroutines-reactive = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-react
 tomlj = { module = "org.tomlj:tomlj", version.ref = "tomlj" }
 classgraph = { module = "io.github.classgraph:classgraph", version.ref = "classgraph" }
 jackson-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson" }
+jackson-core = { module = "tools.jackson.core:jackson-core" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 jackson-dataformat-cbor = { module = "tools.jackson.dataformat:jackson-dataformat-cbor" }
 jackson-dataformat-csv = { module = "tools.jackson.dataformat:jackson-dataformat-csv" }

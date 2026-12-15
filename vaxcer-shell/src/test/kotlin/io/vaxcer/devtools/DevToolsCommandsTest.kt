@@ -15,6 +15,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DevToolsCommandsTest {
     private val startup = Startup()
@@ -58,6 +59,25 @@ class DevToolsCommandsTest {
     }
 
     class Consumer(@Qualifier("selected") val dependency: String)
+
+    @Test
+    fun `module diagnostics show only missing keys when tracing is enabled`() {
+        val env = EnvironmentLoader(
+            overrides = mapOf("cache.url" to "secret"),
+            systemProperties = emptyMap(),
+            environmentVariables = emptyMap(),
+        ).load(emptySet()) { true }
+        val traced = VaxelContainer(env)
+        startup.configured(listOf("data", "cache"), emptySet())
+        assertFalse(traced.hasModuleProperty("data", "vaxcer.data.datasource.url"))
+        assertTrue(traced.hasModuleProperty("cache", "cache.url"))
+        assertEquals(
+            "data (defaults skipped, missing 'vaxcer.data.datasource.url'), cache",
+            DevToolsCommands(traced, startup).modules(),
+        )
+        assertFalse(container.hasModuleProperty("data", "vaxcer.data.datasource.url"))
+        assertNull(container.missingModuleProperty("data"))
+    }
 
     @Test
     fun `dependency records include only the selected implementation`() {

@@ -21,6 +21,7 @@ public class VaxelContainer(
     private val instances = HashMap<String, Any>()
     private val creating = LinkedHashSet<String>()
     private val created = ArrayList<CreatedVaxel>()
+    private val missingModuleKeys = mutableMapOf<String, String>()
 
     /** Register a startup observer before scanning. No dependency graph is retained by default. */
     public var observer: VaxelObserver? = null
@@ -49,6 +50,17 @@ public class VaxelContainer(
     }
 
     // ---------- Registration ----------
+
+    /** Test a module's activation key. Keep only its name when startup diagnostics are enabled. */
+    public fun hasModuleProperty(module: String, key: String): Boolean {
+        check(state == State.REGISTERING) { "Check module properties before refresh" }
+        if (environment[key] != null) return true
+        if (environment.sourcesOf(key) != null) missingModuleKeys[module] = key
+        return false
+    }
+
+    /** Returns the missing activation key that prevented this module from registering its defaults. */
+    public fun missingModuleProperty(module: String): String? = missingModuleKeys[module]
 
     public fun register(definition: VaxelDefinition) {
         check(state == State.REGISTERING) { "Cannot register Vaxel $definition after refresh" }
