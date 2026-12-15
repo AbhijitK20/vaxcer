@@ -173,6 +173,58 @@ class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: Strin
 
 `withBaseUrl`, `withHeader`로 만든 클라이언트도 같은 인터셉터를 사용합니다. [분산 추적](./tracing) 모듈은 이 방식으로 `traceparent` 헤더를 붙입니다.
 
+## 재시도와 서킷 브레이커 {#resilience}
+
+일시적인 장애를 견디려면 재시도와 서킷 브레이커를 켜세요. 기본 `WebClient`와 `@HttpClient` 프록시에 적용됩니다. 두 기능은 기본으로 꺼져 있습니다.
+
+```toml
+[vaxcer.http.client.retry]
+enabled = true
+max-attempts = 3              # Includes the first attempt.
+initial-backoff = "100ms"
+max-backoff = "2s"
+multiplier = 2.0
+
+[vaxcer.http.client.circuit-breaker]
+enabled = true
+failure-threshold = 5
+open-duration = "30s"
+```
+
+### 재시도 {#retry}
+
+다음 경우에 같은 요청을 다시 보냅니다.
+
+- 연결 오류나 응답 시간 초과로 `WebClientRequestException`이 발생한 경우
+- 응답 상태가 `statuses`에 있는 경우. 기본값은 502, 503, 504입니다.
+
+재시도하는 메서드는 `methods`에 지정합니다. 기본값은 서버가 두 번 처리해도 결과가 같은 `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`입니다. `POST`와 `PATCH`는 재시도하지 않습니다. 응답이 `max-response-size`를 넘은 경우와 서킷이 열린 경우에도 재시도하지 않습니다.
+
+두 번째 시도 전에는 `initial-backoff`만큼 기다립니다. 그 뒤로는 대기 시간에 `multiplier`를 곱하며, `max-backoff`를 넘지 않습니다. 여러 클라이언트가 동시에 재시도하지 않도록 실제 대기 시간은 계산한 값의 50~100% 사이에서 임의로 정합니다.
+
+응답에 초 단위의 `Retry-After` 헤더가 있으면 그 시간만큼 기다립니다. 이 값이 `max-backoff`보다 길면 재시도하지 않고 응답을 반환합니다. 마지막 시도도 실패하면 마지막 응답을 반환하거나 마지막 예외를 던집니다.
+
+### 서킷 브레이커 {#circuit-breaker}
+
+한 호스트에 대한 요청이 `failure-threshold`번 연속으로 실패하면 서킷을 엽니다. 서킷이 열린 동안에는 요청을 보내지 않고 바로 `CircuitBreakerOpenException`을 던집니다. 서킷은 스킴, 호스트, 포트 조합마다 따로 관리합니다.
+
+`open-duration`이 지나면 요청 하나를 시험으로 보냅니다. 이 요청이 성공하면 서킷을 닫고, 실패하면 다시 엽니다. 시험 요청이 끝날 때까지 다른 요청은 계속 거부합니다.
+
+연결 오류와 응답 시간 초과는 항상 실패로 셉니다. 응답은 상태가 `failure-statuses`에 있을 때만 실패로 셉니다. 기본값은 500, 502, 503, 504입니다. 4xx 응답은 서버 장애가 아니므로 실패로 세지 않습니다.
+
+### 실행 순서
+
+재시도는 서킷 브레이커 바깥에서 실행합니다. 그래서 각 시도의 실패를 서킷 브레이커가 세고, 서킷이 열리면 남은 재시도를 멈춥니다. 두 기능은 애플리케이션의 `ClientInterceptor`보다 안쪽에서 실행합니다. 애플리케이션 인터셉터는 재시도 횟수와 관계없이 호출마다 한 번 실행됩니다.
+
+별도의 클라이언트에 적용하려면 인터셉터를 직접 전달하세요.
+
+```kotlin
+val client = WebClient.create(
+    baseUrl = "https://pay.example.com",
+    interceptors = listOf(RetryInterceptor(RetryPolicy(maxAttempts = 2)), CircuitBreakerInterceptor()),
+)
+```
+
 ## 설정
 
 `src/main/resources/application.toml`에서 기본 클라이언트의 설정을 바꿀 수 있습니다. 다음은 기본값입니다.

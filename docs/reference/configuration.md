@@ -115,6 +115,17 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
 | `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
 | `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. 2xx 스트리밍 응답은 줄바꿈을 제외한 [NDJSON](../guide/http-client#ndjson) 한 줄 또는 [SSE](../guide/http-client#sse) 이벤트 하나에 같은 한도 적용 |
+| `vaxcer.http.client.retry.enabled` | `false` | 기본 클라이언트의 재시도 사용 여부. [재시도](../guide/http-client#retry) |
+| `vaxcer.http.client.retry.max-attempts` | `3` | 첫 시도를 포함한 최대 시도 횟수 |
+| `vaxcer.http.client.retry.initial-backoff` | `100ms` | 두 번째 시도 전 대기 시간 |
+| `vaxcer.http.client.retry.max-backoff` | `2s` | 대기 시간의 상한. `Retry-After`가 이보다 길면 재시도하지 않음 |
+| `vaxcer.http.client.retry.multiplier` | `2.0` | 시도마다 대기 시간에 곱하는 값. 1.0 이상 |
+| `vaxcer.http.client.retry.statuses` | `[502, 503, 504]` | 재시도할 응답 상태 |
+| `vaxcer.http.client.retry.methods` | `["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]` | 재시도할 요청 메서드 |
+| `vaxcer.http.client.circuit-breaker.enabled` | `false` | 기본 클라이언트의 서킷 브레이커 사용 여부. [서킷 브레이커](../guide/http-client#circuit-breaker) |
+| `vaxcer.http.client.circuit-breaker.failure-threshold` | `5` | 서킷을 여는 연속 실패 횟수 |
+| `vaxcer.http.client.circuit-breaker.open-duration` | `30s` | 서킷이 열린 뒤 시험 요청을 보내기까지의 시간 |
+| `vaxcer.http.client.circuit-breaker.failure-statuses` | `[500, 502, 503, 504]` | 실패로 세는 응답 상태 |
 
 ## vaxcer.data {#data}
 

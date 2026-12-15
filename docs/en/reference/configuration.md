@@ -115,6 +115,17 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.http.client.propagate-request-id` | `true` | Forward `X-Request-Id` during request handling |
 | `vaxcer.http.client.follow-redirects` | `true` | Follow redirects according to the JDK's `NORMAL` policy |
 | `vaxcer.http.client.max-response-size` | `10MB` | Must be positive. For buffered responses, the client throws `WebClientRequestException` if the declared or actual body size exceeds the limit. For responses to `HEAD` and for 304 responses, only received bytes count. For 2xx streams, the limit applies to each [NDJSON](../guide/http-client#ndjson) line or [SSE](../guide/http-client#sse) event, excluding line endings |
+| `vaxcer.http.client.retry.enabled` | `false` | Retry requests of the default client. [Retries](../guide/http-client#retry) |
+| `vaxcer.http.client.retry.max-attempts` | `3` | Maximum number of attempts, including the first one |
+| `vaxcer.http.client.retry.initial-backoff` | `100ms` | Wait before the second attempt |
+| `vaxcer.http.client.retry.max-backoff` | `2s` | Upper limit of the wait. If `Retry-After` is longer, the client does not retry |
+| `vaxcer.http.client.retry.multiplier` | `2.0` | Factor applied to the wait after each attempt. At least 1.0 |
+| `vaxcer.http.client.retry.statuses` | `[502, 503, 504]` | Response statuses to retry |
+| `vaxcer.http.client.retry.methods` | `["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]` | Request methods to retry |
+| `vaxcer.http.client.circuit-breaker.enabled` | `false` | Use a circuit breaker in the default client. [Circuit breaker](../guide/http-client#circuit-breaker) |
+| `vaxcer.http.client.circuit-breaker.failure-threshold` | `5` | Consecutive failures that open the circuit |
+| `vaxcer.http.client.circuit-breaker.open-duration` | `30s` | Time from opening the circuit to the trial request |
+| `vaxcer.http.client.circuit-breaker.failure-statuses` | `[500, 502, 503, 504]` | Response statuses that count as failures |
 
 ## vaxcer.data {#data}
 

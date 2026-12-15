@@ -173,6 +173,58 @@ class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: Strin
 
 Clients created with `withBaseUrl` and `withHeader` use the same interceptors. The [distributed tracing](./tracing) module adds the `traceparent` header this way.
 
+## Retries and circuit breakers {#resilience}
+
+To ride out temporary failures, turn on retries and the circuit breaker. They apply to the default `WebClient` and to `@HttpClient` proxies. Both are off by default.
+
+```toml
+[vaxcer.http.client.retry]
+enabled = true
+max-attempts = 3              # Includes the first attempt.
+initial-backoff = "100ms"
+max-backoff = "2s"
+multiplier = 2.0
+
+[vaxcer.http.client.circuit-breaker]
+enabled = true
+failure-threshold = 5
+open-duration = "30s"
+```
+
+### Retries {#retry}
+
+The client sends the same request again in these cases:
+
+- A connection error or a response timeout causes `WebClientRequestException`.
+- The response status is in `statuses`. The default is 502, 503, and 504.
+
+`methods` sets the methods to retry. The default is `GET`, `HEAD`, `OPTIONS`, `PUT`, and `DELETE`, which give the same result if the server processes them twice. The client does not retry `POST` or `PATCH`. It also does not retry when a response exceeds `max-response-size` or when the circuit is open.
+
+Before the second attempt, the client waits for `initial-backoff`. After that, it multiplies the wait by `multiplier`, up to `max-backoff`. So that many clients do not retry at the same moment, the actual wait is a random value between 50% and 100% of the computed wait.
+
+If the response has a `Retry-After` header in seconds, the client waits for that time. If the value is longer than `max-backoff`, the client returns the response without a retry. If the last attempt also fails, the client returns the last response or throws the last exception.
+
+### Circuit breaker {#circuit-breaker}
+
+After `failure-threshold` consecutive failed requests to one host, the circuit opens. While the circuit is open, the client does not send requests and throws `CircuitBreakerOpenException` at once. Each combination of scheme, host, and port has its own circuit.
+
+After `open-duration`, the client sends one trial request. If it succeeds, the circuit closes. If it fails, the circuit opens again. Other requests are rejected until the trial request finishes.
+
+Connection errors and response timeouts always count as failures. A response counts as a failure only if its status is in `failure-statuses`. The default is 500, 502, 503, and 504. A 4xx response does not show a server failure, so it does not count.
+
+### Order of execution
+
+Retries run outside the circuit breaker. The circuit breaker counts the failure of each attempt, and an open circuit stops the remaining retries. Both run inside the application's `ClientInterceptor`s. An application interceptor runs once per call, however many attempts the call takes.
+
+To use them with a separate client, pass the interceptors yourself.
+
+```kotlin
+val client = WebClient.create(
+    baseUrl = "https://pay.example.com",
+    interceptors = listOf(RetryInterceptor(RetryPolicy(maxAttempts = 2)), CircuitBreakerInterceptor()),
+)
+```
+
 ## Configuration
 
 To configure the default client, set these values in `src/main/resources/application.toml`. The example shows the defaults.

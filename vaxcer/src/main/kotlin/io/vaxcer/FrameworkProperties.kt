@@ -11,6 +11,7 @@ import io.vaxcer.web.server.CompressionConfig
 import io.vaxcer.web.server.SslConfig
 import java.nio.file.Path
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -214,7 +215,38 @@ internal data class HttpClientProperties(
     val propagateRequestId: Boolean = true,
     val followRedirects: Boolean = true,
     val maxResponseSize: DataSize = DataSize.ofMegabytes(10),
+    val retry: HttpClientRetryProperties = HttpClientRetryProperties(),
+    val circuitBreaker: HttpClientCircuitBreakerProperties = HttpClientCircuitBreakerProperties(),
 ) {
     internal fun toOptions() =
         io.vaxcer.web.client.WebClientOptions(connectTimeout, readTimeout, propagateRequestId, followRedirects, maxResponseSize.bytes)
+
+    /** Retry runs outside the circuit breaker, so an open circuit ends the retries. Both run after application interceptors. */
+    internal fun resilienceInterceptors(): List<io.vaxcer.web.client.ClientInterceptor> = buildList {
+        if (retry.enabled) add(io.vaxcer.web.client.RetryInterceptor(retry.toPolicy()))
+        if (circuitBreaker.enabled) add(io.vaxcer.web.client.CircuitBreakerInterceptor(circuitBreaker.toPolicy()))
+    }
+}
+
+/** Settings under `vaxcer.http.client.retry`. */
+internal data class HttpClientRetryProperties(
+    val enabled: Boolean = false,
+    val maxAttempts: Int = 3,
+    val initialBackoff: Duration = 100.milliseconds,
+    val maxBackoff: Duration = 2.seconds,
+    val multiplier: Double = 2.0,
+    val statuses: List<Int> = listOf(502, 503, 504),
+    val methods: List<HttpMethod> = listOf(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS, HttpMethod.PUT, HttpMethod.DELETE),
+) {
+    fun toPolicy() = io.vaxcer.web.client.RetryPolicy(maxAttempts, initialBackoff, maxBackoff, multiplier, statuses.toSet(), methods.toSet())
+}
+
+/** Settings under `vaxcer.http.client.circuit-breaker`. */
+internal data class HttpClientCircuitBreakerProperties(
+    val enabled: Boolean = false,
+    val failureThreshold: Int = 5,
+    val openDuration: Duration = 30.seconds,
+    val failureStatuses: List<Int> = listOf(500, 502, 503, 504),
+) {
+    fun toPolicy() = io.vaxcer.web.client.CircuitBreakerPolicy(failureThreshold, openDuration, failureStatuses.toSet())
 }

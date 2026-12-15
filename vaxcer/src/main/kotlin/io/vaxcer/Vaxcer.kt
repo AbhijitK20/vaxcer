@@ -428,11 +428,13 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         })
         if (ValidationSupport.isAvailable()) ValidationSupport.registerDefaults(container)
         container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "Vaxcer default") { resolver ->
+            val properties = container.environment.bind<HttpClientProperties>("vaxcer.http.client")
             @Suppress("UNCHECKED_CAST")
             WebClient.create(
                 codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!,
-                options = container.environment.bind<HttpClientProperties>("vaxcer.http.client").toOptions(),
-                interceptors = (resolver.resolve(InjectionPoint(ClientInterceptor::class, multiple = true)) as List<ClientInterceptor>).sortedByOrder(),
+                options = properties.toOptions(),
+                interceptors = (resolver.resolve(InjectionPoint(ClientInterceptor::class, multiple = true)) as List<ClientInterceptor>).sortedByOrder() +
+                    properties.resilienceInterceptors(),
             )
         })
 

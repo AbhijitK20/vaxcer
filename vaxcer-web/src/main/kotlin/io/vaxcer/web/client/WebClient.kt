@@ -498,9 +498,12 @@ private class LimitedBodySubscriber(private val limit: Long, private val declare
 
     private fun tooLarge() {
         subscription.cancel()
-        result.completeExceptionally(IOException("Response body exceeds $limit bytes"))
+        result.completeExceptionally(ResponseTooLargeException("Response body exceeds $limit bytes"))
     }
 }
+
+/** Sending the request again cannot help, so retries and circuit breakers ignore this failure. */
+internal class ResponseTooLargeException(message: String) : IOException(message)
 
 /** The request failed because of a connection error, a timeout, or a response that exceeded the size limit. */
 public class WebClientRequestException(
