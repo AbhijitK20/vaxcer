@@ -7,6 +7,7 @@ import io.r2dbc.spi.ConnectionFactories
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryOptions
 import io.r2dbc.spi.ValidationDepth
+import io.vaxcer.core.ConnectionPoolObserver
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.reactor.ReactorContext
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -19,7 +20,9 @@ import kotlin.coroutines.resumeWithException
 import kotlin.time.toJavaDuration
 
 /** Connection pool. The application closes it on shutdown. */
-public class Database(properties: DatabaseProperties) : AutoCloseable {
+public class Database internal constructor(properties: DatabaseProperties, observer: ConnectionPoolObserver?) : AutoCloseable {
+    public constructor(properties: DatabaseProperties) : this(properties, null)
+
     public val dialect: Dialect
     public val connectionFactory: ConnectionFactory
     private val pool: ConnectionPool
@@ -58,7 +61,7 @@ public class Database(properties: DatabaseProperties) : AutoCloseable {
             }
             .build()
         this.pool = ConnectionPool(configuration)
-        connectionFactory = this.pool
+        connectionFactory = if (observer == null) this.pool else ObservedConnectionFactory(this.pool, observer)
         log.info("Database pool created: {} ({}, max {})", displayUrl, dialect, pool.maxSize)
     }
 

@@ -1,5 +1,6 @@
 package io.vaxcer.data
 
+import io.vaxcer.core.ConnectionPoolObserver
 import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelCreationException
@@ -16,9 +17,10 @@ public class DataModule : VaxcerModule {
         val environment = container.environment
         if (!container.hasModuleProperty(name, "vaxcer.data.datasource.url")) return
 
-        container.register(VaxelDefinition("database", Database::class, fallback = true, source = "vaxcer-data") {
+        container.register(VaxelDefinition("database", Database::class, fallback = true, source = "vaxcer-data") { resolver ->
             val properties = environment.bind<DatabaseProperties>("vaxcer.data.datasource")
-            val database = Database(properties)
+            val observer = resolver.resolve(InjectionPoint(ConnectionPoolObserver::class, optional = true))
+            val database = Database(properties, observer)
             if (properties.failFast) verify(database, properties)
             database
         })

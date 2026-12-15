@@ -43,6 +43,28 @@ public abstract interface annotation class io/vaxcer/core/ConfigurationPropertie
 	public abstract fun prefix ()Ljava/lang/String;
 }
 
+public abstract interface class io/vaxcer/core/ConnectionPoolObserver {
+	public abstract fun acquisition (Lio/vaxcer/core/ConnectionPoolObserver$Outcome;J)V
+	public abstract fun observe (Lio/vaxcer/core/ConnectionPoolObserver$Pool;)V
+}
+
+public final class io/vaxcer/core/ConnectionPoolObserver$Outcome : java/lang/Enum {
+	public static final field CANCELLED Lio/vaxcer/core/ConnectionPoolObserver$Outcome;
+	public static final field ERROR Lio/vaxcer/core/ConnectionPoolObserver$Outcome;
+	public static final field SUCCESS Lio/vaxcer/core/ConnectionPoolObserver$Outcome;
+	public static final field TIMEOUT Lio/vaxcer/core/ConnectionPoolObserver$Outcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/core/ConnectionPoolObserver$Outcome;
+	public static fun values ()[Lio/vaxcer/core/ConnectionPoolObserver$Outcome;
+}
+
+public abstract interface class io/vaxcer/core/ConnectionPoolObserver$Pool {
+	public abstract fun getAcquired ()I
+	public abstract fun getIdle ()I
+	public abstract fun getMaxSize ()I
+	public abstract fun getPending ()I
+}
+
 public abstract interface annotation class io/vaxcer/core/EventListener : java/lang/annotation/Annotation {
 }
 
