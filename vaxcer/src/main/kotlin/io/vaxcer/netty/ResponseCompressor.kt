@@ -46,11 +46,10 @@ internal class ResponseCompressor(private val config: CompressionConfig) :
         val headers = response.headers()
         if (headers.contains(HttpHeaderNames.CONTENT_ENCODING)) return false
         val contentType = headers.get(HttpHeaderNames.CONTENT_TYPE)
+        if (config.compresses(contentType)) return true
         // A 304 or 206 can omit the full representation's media type, and a multipart 206 hides it.
-        if (contentType == null || contentType.substringBefore(';').trim().equals("multipart/byteranges", ignoreCase = true)) {
-            return status == HttpResponseStatus.NOT_MODIFIED || status == HttpResponseStatus.PARTIAL_CONTENT
-        }
-        return config.compresses(contentType)
+        val typeUnknown = contentType == null || contentType.substringBefore(';').trim().equals("multipart/byteranges", ignoreCase = true)
+        return typeUnknown && (status == HttpResponseStatus.NOT_MODIFIED || status == HttpResponseStatus.PARTIAL_CONTENT)
     }
 
     private fun varyByAcceptEncoding(headers: HttpHeaders) {

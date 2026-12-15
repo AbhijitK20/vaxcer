@@ -50,8 +50,9 @@ class ResponseCompressorTest {
         extra: Map<String, String> = emptyMap(),
         status: HttpResponseStatus = HttpResponseStatus.OK,
         method: HttpMethod = HttpMethod.GET,
+        config: CompressionConfig = CompressionConfig(minResponseSize = 100),
     ): io.netty.handler.codec.http.HttpHeaders {
-        val channel = EmbeddedChannel(ResponseCompressor(CompressionConfig(minResponseSize = 100)))
+        val channel = EmbeddedChannel(ResponseCompressor(config))
         channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, method, "/").apply {
             headers().set(HttpHeaderNames.ACCEPT_ENCODING, acceptEncoding)
         })
@@ -143,6 +144,17 @@ class ResponseCompressorTest {
         assertEquals(listOf("Origin", "Accept-Encoding"), untyped.getAll(HttpHeaderNames.VARY))
         val multipart = headersOf("multipart/byteranges; boundary=THIS_STRING_SEPARATES", 300, extra = mapOf("Vary" to "Origin"), status = HttpResponseStatus.PARTIAL_CONTENT)
         assertEquals(listOf("Origin", "Accept-Encoding"), multipart.getAll(HttpHeaderNames.VARY))
+    }
+
+    @Test
+    fun `when multipart byteranges is a listed media type then a 200 response still lists Accept-Encoding`() {
+        val config = CompressionConfig(minResponseSize = 100, mimeTypes = setOf("multipart/*"))
+        val type = "multipart/byteranges; boundary=THIS_STRING_SEPARATES"
+        val gzip = headersOf(type, 500, extra = mapOf("Vary" to "Origin"), config = config)
+        assertEquals("gzip", gzip.get(HttpHeaderNames.CONTENT_ENCODING))
+        assertEquals(listOf("Origin", "Accept-Encoding"), gzip.getAll(HttpHeaderNames.VARY))
+        val identity = headersOf(type, 500, acceptEncoding = "identity", extra = mapOf("Vary" to "Origin"), config = config)
+        assertEquals(listOf("Origin", "Accept-Encoding"), identity.getAll(HttpHeaderNames.VARY))
     }
 
     @Test
