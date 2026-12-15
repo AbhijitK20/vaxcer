@@ -64,9 +64,9 @@ Follow the [Toss Technical Writing Guide](https://technical-writing.dev/) for bo
 
 Describe how each feature works. Use the release notes to explain when a feature was added or how to upgrade. Use the target release version in dependency examples. To run an example against the current source, [include the local checkout](docs/en/guide/getting-started.md#build-from-source).
 
-A stable release tag triggers the documentation deployment. To deploy the guides from `main` manually, run the CD workflow with the `docs` target.
+Each push to `main` updates the development guides in [English](https://vaxcer.github.io/vaxcer/dev/en/) and [한국어](https://vaxcer.github.io/vaxcer/dev/). Use the version menu to open the stable guides in the same language.
 
-The documentation site also provides the CLI for the latest stable version on Maven Central. After you publish a release in the Central Portal and Maven Central serves it, run the same workflow to update the CLI.
+The site root serves the guides from the latest stable release tag. A successful CD publish job makes that tag's guides eligible for deployment. The CLI archives come from the latest stable tag whose library is available on Maven Central. After Maven Central serves the new version, run CD on `main` with the `docs` target to refresh the CLI, or wait for the next push to `main`.
 
 To check the documentation, use Node.js 24 and build the site. The build fails on dead links.
 
