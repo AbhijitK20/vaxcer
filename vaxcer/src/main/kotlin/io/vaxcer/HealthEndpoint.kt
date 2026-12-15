@@ -20,11 +20,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** A server can answer probes before the last worker has started. */
 internal class ApplicationReadiness {
-    val stopping = AtomicBoolean()
+    // Stopping the server directly must not prevent the application from closing its workers and container.
+    val applicationStopping = AtomicBoolean()
+    val serverStopping = AtomicBoolean()
     @Volatile
     var started: Boolean = false
-    val ready: Boolean get() = started && !stopping.get()
+    val ready: Boolean get() = started && !applicationStopping.get() && !serverStopping.get()
 }
+
 internal class HealthEndpoint(
     private val indicators: List<HealthIndicator>,
     settings: HealthProperties,

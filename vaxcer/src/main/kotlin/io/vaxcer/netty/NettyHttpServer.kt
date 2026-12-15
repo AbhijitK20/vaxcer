@@ -55,6 +55,7 @@ internal class NettyHttpServer(
     onBlocked: (BlockedThreadEvent) -> Unit = BlockingMonitor::logBlocked,
     /** Grace period for the JVM shutdown hook that [ServerConfig.installShutdownHook] installs. */
     private val hookGracePeriod: Duration = 10.seconds,
+    stopping: AtomicBoolean = AtomicBoolean(),
 ) : HttpServer {
 
     private val runtime = ServerRuntime(
@@ -69,7 +70,7 @@ internal class NettyHttpServer(
     private val startupComplete = CountDownLatch(1)
     /** Open client connections. A closed channel leaves the group automatically. */
     private val connections = DefaultChannelGroup(GlobalEventExecutor.INSTANCE)
-    private val shutdown = ServerShutdown(inEventLoop = ::inEventLoop)
+    private val shutdown = ServerShutdown(stopping, ::inEventLoop)
 
     private var bossGroup: EventLoopGroup? = null
     private var workerGroup: EventLoopGroup? = null

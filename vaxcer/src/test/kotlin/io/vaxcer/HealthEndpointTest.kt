@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.milliseconds
 
 class HealthEndpointTest {
@@ -102,15 +103,22 @@ class HealthEndpointTest {
 
     @Test
     fun `when shutdown begins during a probe then successful checks cannot restore readiness`() = runTest {
-        val db = indicator("db") { readiness.stopping.set(true); Health.up() }
+        val db = indicator("db") { readiness.applicationStopping.set(true); Health.up() }
         assertEquals(503, call("/health/ready", db).first)
+    }
+
+    @Test
+    fun `server shutdown makes a pending probe unavailable without claiming application shutdown`() = runTest {
+        val db = indicator("db") { readiness.serverStopping.set(true); Health.up() }
+        assertEquals(503 to mapOf("status" to "OUT_OF_SERVICE"), call("/health/ready", db))
+        assertFalse(readiness.applicationStopping.get())
     }
 
     @Test
     fun `when stopping then readiness leaves service and liveness stays up without running checks`() = runTest {
         var checks = 0
         val db = indicator("db") { checks++; Health.up() }
-        readiness.stopping.set(true)
+        readiness.applicationStopping.set(true)
         val unavailable = 503 to mapOf("status" to "OUT_OF_SERVICE")
 
         assertEquals(unavailable, call("/health/ready", db))

@@ -347,7 +347,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             throw e
         }
 
-        val app = VaxcerApplication(container, server, settings?.shutdownGracePeriod ?: Duration.ZERO, readiness.stopping)
+        val app = VaxcerApplication(container, server, settings?.shutdownGracePeriod ?: Duration.ZERO, readiness.applicationStopping)
         app.startWorkers(workers)
         if (installShutdownHook) {
             try {
@@ -412,7 +412,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             multipart = settings.multipart,
         )
         val observer = container.getOrNull<HttpExchangeObserver>()
-        return NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer).start()
+        return NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping).start()
     }
 
     /** Fallback Vaxels used unless the application registers a matching type. */
