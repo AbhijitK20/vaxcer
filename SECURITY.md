@@ -9,7 +9,7 @@ Report vulnerabilities that affect vaxcer 1.2.1 or a later release. Versions 1.2
 Do not open a public issue. Use one of these private channels:
 
 - [GitHub's private reporting form](https://github.com/vaxcer/vaxcer/security/advisories/new)
-- A ticket in the [vaxcer Discord server](https://discord.gg/4HzGDUJex4)
+- A ticket in the [vaxcer Discord server](https://discord.gg/4HzGDUJex4). After you join, go to the `ticket` channel in the **normal** category and open a ticket from the panel. Do not post the report in `chat`.
 
 Include the affected module and version, the conditions under which the issue occurs, and its potential impact. A small example with synthetic data can help maintainers verify the report.
 
