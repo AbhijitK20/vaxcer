@@ -6,12 +6,25 @@ dependencyResolutionManagement {
     }
 }
 
-include(
+fun includePublishedLibraries(vararg paths: String) {
+    include(*paths)
+    val modules = paths.map { it.substringAfterLast(':') }
+    gradle.lifecycle.beforeProject {
+        if (path == ":vaxcer-bom") extra["publishedLibraries"] = modules
+    }
+    gradle.lifecycle.afterProject {
+        if (path != ":vaxcer-bom") {
+            check(pluginManager.hasPlugin("vaxcer.publish") == (path.removePrefix(":") in paths)) {
+                "The vaxcer.publish plugin and the published library list disagree for $path"
+            }
+        }
+    }
+}
+
+includePublishedLibraries(
     "vaxcer",
-    "vaxcer-bom",
     "vaxcer-core",
     "vaxcer-shell",
-    "vaxcer-cli",
     "vaxcer-runtime",
     "vaxcer-web",
     "vaxcer-data",
@@ -29,6 +42,11 @@ include(
     "vaxcer-security",
     "vaxcer-test",
     "vaxcer-ksp",
+)
+
+include(
+    "vaxcer-bom",
+    "vaxcer-cli",
     "samples:hello",
     "samples:native-check",
     "benchmarks:vaxcer-app",
