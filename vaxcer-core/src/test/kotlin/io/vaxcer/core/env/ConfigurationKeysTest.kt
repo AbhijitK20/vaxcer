@@ -23,6 +23,21 @@ class ConfigurationKeysTest {
     }
 
     @Test
+    fun `a group correction requires a unique match and a complete declared path`() {
+        val groups = ConfigurationKeys(listOf(
+            "app.server.access-log.enabled", "app.server.host.name", "app.server.post.name",
+        ))
+        assertEquals(
+            "Unknown property 'app.server.acess-log.enabled' in file. Did you mean 'app.server.access-log.enabled'?",
+            groups.warning("app.server.acess-log.enabled", "file"),
+        )
+        assertNull(groups.warning("app.server.acess-log.enabld", "file"))
+        assertNull(groups.warning("app.server.lost.name", "file"))
+        assertNull(groups.warning("app.sever.access-log", "file"))
+        assertNull(groups.warning("app.server.acess-log.enabled.extra", "file"))
+    }
+
+    @Test
     fun `a flattened list reports one warning per source for the declared name`() {
         val health = ConfigurationKeys(listOf("vaxcer.health.readiness-include"))
         val key = "vaxcer.health.readiness-includ"
@@ -49,6 +64,11 @@ class ConfigurationKeysTest {
 
     @Test
     fun `a suggestion keeps the original map key and list index`() {
+        assertEquals(
+            "Unknown property 'payment.regions[servrs].servrs[3].hostName' in overrides. " +
+                "Did you mean 'payment.regions[servrs].servers[3].hostName'?",
+            keys.warning("payment.regions[servrs].servrs[3].hostName", "overrides"),
+        )
         assertEquals(
             "Unknown property 'payment.regions[us.east].servers[3].hostNme' in overrides. " +
                 "Did you mean 'payment.regions[us.east].servers[3].host-name'?",

@@ -27,6 +27,7 @@ internal class ConfigurationKeys(names: Iterable<String>) {
         if (path != key && !checkedLists.add(source to path)) return null
         val segments = PropertyKeys.segments(path)
         var node = root
+        var correction: String? = null
         for ((index, segment) in segments.withIndex()) {
             // Scalar collections and string maps have no declared child fields.
             if (node.children.isEmpty()) return null
@@ -35,32 +36,37 @@ internal class ConfigurationKeys(names: Iterable<String>) {
                 is PropertyKeys.Segment.Index -> "[]"
             }
             val child = node.children[part] ?: node.children["*"]
-            if (child == null) {
-                // An unknown subtree can belong to an application or an optional module without metadata.
-                if (index != segments.lastIndex || node === root || node.children.values.none { it.declared }) return null
-                val message = "Unknown property '$path' in $source."
-                if (segment !is PropertyKeys.Segment.Name) return message
-                val suggestion = closest(part, node.children) ?: return message
-                val parent = if (path.endsWith(']')) path.substringBeforeLast('[').removeSuffix(".") else path.substringBeforeLast('.')
-                return "$message Did you mean '$parent.$suggestion'?"
+            if (child != null) {
+                node = child
+                continue
             }
-            node = child
+            // Only correct one segment. The rest of the path must lead to a declared property.
+            if (node === root || correction != null) return null
+            val last = index == segments.lastIndex
+            if (last && node.children.values.none { it.declared }) return null
+            val message = "Unknown property '$path' in $source."
+            val fallback = if (last) message else null
+            if (segment !is PropertyKeys.Segment.Name) return fallback
+            node = closest(part, node.children) ?: return fallback
+            val suggestion = path.replaceRange(segment.start, segment.start + segment.original.length, node.spelling)
+            correction = "$message Did you mean '$suggestion'?"
+            if (last) return correction
         }
-        return null
+        return correction.takeIf { node.declared }
     }
 
     /** Only suggest a unique, close match in the same group. */
-    private fun closest(part: String, siblings: Map<String, Node>): String? {
+    private fun closest(part: String, siblings: Map<String, Node>): Node? {
         if (part.length !in 2..128) return null
         var limit = if (part.length < 5) 1 else 2
-        var match: String? = null
+        var match: Node? = null
         var tied = false
         for ((name, sibling) in siblings) {
             if (kotlin.math.abs(name.length - part.length) > limit) continue
             val distance = editDistance(name, part)
             if (distance <= limit) {
                 tied = match != null && distance == limit
-                match = sibling.spelling
+                match = sibling
                 limit = distance
             }
         }
