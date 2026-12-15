@@ -49,13 +49,7 @@ public class TestClient(
         request("PATCH", path, body, configure)
 
     public fun request(method: String, path: String, body: Any? = null, configure: TestRequest.() -> Unit = {}): TestResponse {
-        val request = TestRequest().apply {
-            if (body != null) {
-                rawBody = mapper.writeValueAsString(body)
-                header("Content-Type", "application/json")
-            }
-            configure()
-        }
+        val request = testRequest(mapper, body, configure)
         val uri = URI.create(baseUrl + path + request.queryString())
         val builder = HttpRequest.newBuilder(uri).timeout(request.timeout)
         request.headers.forEach { (name, value) -> builder.header(name, value) }
@@ -87,6 +81,15 @@ public class TestClient(
         return TestWebSocket(socket, listener, timeout)
     }
 }
+
+internal fun testRequest(mapper: JsonMapper, body: Any?, configure: TestRequest.() -> Unit): TestRequest =
+    TestRequest().apply {
+        if (body != null) {
+            rawBody = mapper.writeValueAsString(body)
+            header("Content-Type", "application/json")
+        }
+        configure()
+    }
 
 public class TestRequest internal constructor() {
     internal val headers = ArrayList<Pair<String, String>>()

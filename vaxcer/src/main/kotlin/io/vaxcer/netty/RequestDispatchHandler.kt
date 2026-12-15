@@ -197,7 +197,7 @@ internal class RequestDispatchHandler(
             remoteAddress = remoteAddress,
             scheme = scheme,
         )
-        val requestId = request.headers[REQUEST_ID_HEADER]?.takeIf { it.isValidRequestId() } ?: runtime.nextRequestId()
+        val requestId = runtime.requestIds.select(request.headers)
         val baseContext = runtime.requestContext(ctx.channel().eventLoop(), requestId)
         val context = baseContext + observation
 
@@ -216,7 +216,7 @@ internal class RequestDispatchHandler(
                     HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 }
                 observation.status = response.status.code
-                if (REQUEST_ID_HEADER !in response.headers) response.headers[REQUEST_ID_HEADER] = requestId
+                runtime.requestIds.setIfAbsent(response.headers, requestId)
                 val stream = response.stream
                 val webSocket = response.webSocket
                 val head = request.method == HttpMethod.HEAD
@@ -267,10 +267,6 @@ internal class RequestDispatchHandler(
         ctx.pipeline().remove(this)
     }
 
-    /** Limits the length and characters of the request ID before including it in logs or response headers. */
-    private fun String.isValidRequestId(): Boolean =
-        length in 1..128 && all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' || it == ':' }
-
     /**
      * When responding before the request ends, drain up to 2 MB of the remaining body to keep the connection open.
      * Close immediately if the known remainder exceeds the limit. For a chunked body, close if draining exceeds the limit.
@@ -293,17 +289,8 @@ internal class RequestDispatchHandler(
         )
         val headers = nettyResponse.headers()
         response.headers.forEach { name, value -> headers.add(name, value) }
-        when (response.status.code) {
-            // RFC 9110 8.6: no Content-Length on 204. On 304 only the length of the 200 body, so keep what the handler set.
-            204 -> headers.remove(HttpHeaderNames.CONTENT_LENGTH)
-            304 -> Unit
-            else -> {
-                // A HEAD handler can supply the GET length without constructing the body.
-                val declared = if (head && response.body.isEmpty()) headers.get(HttpHeaderNames.CONTENT_LENGTH) else null
-                val length = declared?.takeIf { it.isNotEmpty() && it.all { ch -> ch in '0'..'9' } }
-                headers.set(HttpHeaderNames.CONTENT_LENGTH, length ?: response.body.size)
-            }
-        }
+        val length = response.contentLength(head)
+        if (length == null) headers.remove(HttpHeaderNames.CONTENT_LENGTH) else headers.set(HttpHeaderNames.CONTENT_LENGTH, length)
         setConnection(nettyResponse, version, keep)
 
         ctx.writeAndFlush(nettyResponse).addListener(written(ctx, keep))
@@ -362,7 +349,7 @@ internal class RequestDispatchHandler(
         val start = StreamingHttpResponse(version, HttpResponseStatus.valueOf(response.status.code, response.status.reason))
         response.headers.forEach { name, value -> start.headers().add(name, value) }
         // HTTP/1.0 uses connection close to delimit a stream with no declared length.
-        val declared = response.headers[HttpHeaderNames.CONTENT_LENGTH.toString()]?.toLongOrNull()?.takeIf { it >= 0 }
+        val declared = response.contentLength(head)?.toLong()
         val reuse = keepAlive && !draining && (declared != null || version != HttpVersion.HTTP_1_0)
         if (declared == null) {
             start.headers().remove(HttpHeaderNames.CONTENT_LENGTH)
@@ -459,7 +446,6 @@ internal class RequestDispatchHandler(
 
     private companion object {
         private val log = LoggerFactory.getLogger(RequestDispatchHandler::class.java)
-        private const val REQUEST_ID_HEADER = "X-Request-Id"
         private const val MAX_PENDING = 32
         private const val WRITE_CHUNK_SIZE = 16 * 1024
     }

@@ -8,8 +8,12 @@ import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Splits UTF-8 events before decoding so a chunk can end inside a character or a CRLF pair. */
-internal fun Flow<ByteArray>.sseEvents(limit: Long): Flow<ServerSentEvent<String>> = flow {
+/**
+ * Decodes UTF-8 server-sent events across chunk boundaries. [limit] bounds the bytes of each event,
+ * excluding line endings. Stops collecting the source when the consumer cancels.
+ */
+public fun Flow<ByteArray>.sseEvents(limit: Long): Flow<ServerSentEvent<String>> = flow {
+    require(limit > 0) { "The SSE event size limit must be positive" }
     val line = ByteArrayOutputStream()
     val data = StringBuilder()
     var firstLine = true

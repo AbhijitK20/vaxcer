@@ -6,6 +6,7 @@ import io.vaxcer.runtime.BlockingMonitor
 import io.vaxcer.runtime.REQUEST_ID_MDC_KEY
 import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.HttpServerObserver
+import io.vaxcer.web.http.RequestIds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -16,7 +17,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 
 /** Coroutine execution context shared by a server's requests. */
@@ -30,8 +30,7 @@ internal class ServerRuntime(
     private val dispatchers = ConcurrentHashMap<EventLoop, CoroutineDispatcher>()
     private val lagSamplers = mutableListOf<ScheduledFuture<*>>()
     private val activeRequests = AtomicInteger()
-    private val requestCounter = AtomicLong()
-    private val idPrefix = Integer.toHexString((System.nanoTime() xor System.currentTimeMillis()).toInt())
+    val requestIds = RequestIds()
 
     /**
      * Creates one dispatcher per event loop. Closing the dispatcher would also shut down the event loop.
@@ -46,8 +45,6 @@ internal class ServerRuntime(
     /** Creates the request coroutine context with the event-loop dispatcher, request context, and request ID in the MDC. */
     fun requestContext(eventLoop: EventLoop, requestId: String): CoroutineContext =
         dispatcherFor(eventLoop) + RequestContext(requestId) + MDCContext(mapOf(REQUEST_ID_MDC_KEY to requestId))
-
-    fun nextRequestId(): String = "$idPrefix-${requestCounter.incrementAndGet()}"
 
     fun startLagSamplers(worker: EventLoopGroup, nanoTime: () -> Long = System::nanoTime) {
         val interval = observer?.eventLoopLagInterval ?: return

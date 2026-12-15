@@ -19,6 +19,19 @@ public class HttpResponse(
     /** Adds a `Set-Cookie` header and returns this response. */
     public fun withCookie(cookie: Cookie): HttpResponse = apply { headers.add(HttpHeader.SET_COOKIE, cookie.toSetCookieHeader()) }
 
+    /** Returns the Content-Length to send, or null to omit it. A HEAD response can declare the GET length without a body. */
+    public fun contentLength(head: Boolean): String? {
+        // RFC 9110 8.6 forbids a length on 204 and permits only the corresponding 200 length on 304.
+        if (status.code == 204) return null
+        if (stream != null) return headers[HttpHeaders.CONTENT_LENGTH]?.takeIf { (it.toLongOrNull() ?: -1) >= 0 }
+        if (status.code == 304) return headers[HttpHeaders.CONTENT_LENGTH]
+        if (head && body.isEmpty()) {
+            val declared = headers[HttpHeaders.CONTENT_LENGTH]
+            if (!declared.isNullOrEmpty() && declared.all { it in '0'..'9' }) return declared
+        }
+        return body.size.toString()
+    }
+
     override fun toString(): String = when {
         webSocket != null -> "HttpResponse(WebSocket upgrade)"
         stream != null -> "HttpResponse($status, streaming)"
