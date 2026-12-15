@@ -9,7 +9,6 @@ import io.vaxcer.core.ConnectionPoolObserver
 import io.vaxcer.core.ConnectionPoolObserver.Outcome
 import org.slf4j.LoggerFactory
 import reactor.core.publisher.Mono
-import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -48,7 +47,6 @@ internal class ObservedConnectionFactory(
             .doOnError { error ->
                 finish(when (error) {
                     is R2dbcTimeoutException, is TimeoutException -> Outcome.TIMEOUT
-                    is CancellationException -> Outcome.CANCELLED
                     else -> Outcome.ERROR
                 })
             }

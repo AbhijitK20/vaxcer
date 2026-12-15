@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import reactor.core.publisher.BaseSubscriber
 import reactor.core.publisher.Mono
 import java.util.Optional
+import java.util.concurrent.CancellationException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -52,14 +53,16 @@ class ObservedConnectionFactoryTest {
     }
 
     @Test
-    fun `a pool timeout and a caller cancellation have distinct outcomes`() {
+    fun `only cancellation by the subscriber counts as cancelled`() {
         val timeout = R2dbcTimeoutException("Pool exhausted")
         assertSame(timeout, assertFailsWith<R2dbcTimeoutException> { acquisition(Mono.error(timeout)).block() })
+        val failure = CancellationException("Driver cancelled the operation")
+        assertSame(failure, assertFailsWith<CancellationException> { acquisition(Mono.error(failure)).block() })
         val waiting = acquisition(Mono.never()).subscribe()
         waiting.dispose()
         waiting.dispose()
 
-        assertEquals(listOf(Outcome.TIMEOUT, Outcome.CANCELLED), outcomes)
+        assertEquals(listOf(Outcome.TIMEOUT, Outcome.ERROR, Outcome.CANCELLED), outcomes)
     }
 
     @Test
