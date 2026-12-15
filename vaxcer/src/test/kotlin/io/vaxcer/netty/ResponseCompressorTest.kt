@@ -137,10 +137,21 @@ class ResponseCompressorTest {
     }
 
     @Test
+    fun `when a 206 response hides the media type of the full representation then Vary still lists Accept-Encoding`() {
+        val range = mapOf("Vary" to "Origin", "Content-Range" to "bytes 0-99/2000")
+        val untyped = headersOf(null, 100, extra = range, status = HttpResponseStatus.PARTIAL_CONTENT)
+        assertEquals(listOf("Origin", "Accept-Encoding"), untyped.getAll(HttpHeaderNames.VARY))
+        val multipart = headersOf("multipart/byteranges; boundary=THIS_STRING_SEPARATES", 300, extra = mapOf("Vary" to "Origin"), status = HttpResponseStatus.PARTIAL_CONTENT)
+        assertEquals(listOf("Origin", "Accept-Encoding"), multipart.getAll(HttpHeaderNames.VARY))
+    }
+
+    @Test
     fun `when a response cannot be compressed then Vary is not added`() {
         assertNull(headersOf("image/png", 500).get(HttpHeaderNames.VARY))
         assertNull(headersOf("text/plain", 500, contentEncoding = "br").get(HttpHeaderNames.VARY))
         assertNull(headersOf("image/png", 0, status = HttpResponseStatus.NOT_MODIFIED).get(HttpHeaderNames.VARY))
+        assertNull(headersOf("image/png", 100, extra = mapOf("Content-Range" to "bytes 0-99/2000"), status = HttpResponseStatus.PARTIAL_CONTENT).get(HttpHeaderNames.VARY))
+        assertNull(headersOf(null, 0).get(HttpHeaderNames.VARY))
         assertNull(headersOf(null, 0, status = HttpResponseStatus.NO_CONTENT).get(HttpHeaderNames.VARY))
     }
 

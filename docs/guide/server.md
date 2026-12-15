@@ -144,7 +144,9 @@ min-response-size = "1KB"
 
 `text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답과 `Content-Range`가 있는 부분 응답은 압축하지 않습니다. 응답에 강한 `ETag`가 있으면 압축할 때 약한 태그(`W/"..."`)로 바꿉니다.
 
-목록에 있는 media type의 응답에는 `Vary: Accept-Encoding`을 붙입니다. 그 응답을 압축하지 않을 때도 붙입니다. 클라이언트가 압축을 받지 않는 경우, 본문이 `min-response-size`보다 작은 경우, 부분 응답, 304 응답, HEAD 응답이 여기에 해당합니다. `Content-Type`이 없는 304 응답에도 붙입니다. 그래서 CDN 같은 공유 캐시가 압축 본문을 해석하지 못하는 클라이언트에게 압축된 응답을 보내지 않습니다.
+목록에 있는 media type의 응답에는 `Vary: Accept-Encoding`을 붙입니다. 그 응답을 압축하지 않을 때도 붙입니다. 클라이언트가 압축을 받지 않는 경우, 본문이 `min-response-size`보다 작은 경우, 부분 응답, 304 응답, HEAD 응답이 여기에 해당합니다. 그래서 CDN 같은 공유 캐시가 압축 본문을 해석하지 못하는 클라이언트에게 압축된 응답을 보내지 않습니다. `Content-Type`이 없는 304·206 응답과 `multipart/byteranges` 206 응답에도 붙입니다. 이런 응답만으로는 전체 표현의 media type을 알 수 없기 때문입니다.
+
+핸들러가 `Accept-Encoding`을 보고 인코딩을 골라 `Content-Encoding`을 직접 지정하면, 서버는 그 응답에 `Vary`를 붙이지 않습니다. 이때는 핸들러에서 `Vary: Accept-Encoding`도 직접 추가하세요.
 
 ## 리버스 프록시 뒤에서 실행하기
 

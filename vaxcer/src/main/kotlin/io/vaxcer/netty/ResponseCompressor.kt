@@ -45,8 +45,11 @@ internal class ResponseCompressor(private val config: CompressionConfig) :
         if (status.codeClass() == HttpStatusClass.INFORMATIONAL) return false
         val headers = response.headers()
         if (headers.contains(HttpHeaderNames.CONTENT_ENCODING)) return false
-        // A 304 without Content-Type can revalidate a compressed response.
-        val contentType = headers.get(HttpHeaderNames.CONTENT_TYPE) ?: return status == HttpResponseStatus.NOT_MODIFIED
+        val contentType = headers.get(HttpHeaderNames.CONTENT_TYPE)
+        // A 304 or 206 can omit the full representation's media type, and a multipart 206 hides it.
+        if (contentType == null || contentType.substringBefore(';').trim().equals("multipart/byteranges", ignoreCase = true)) {
+            return status == HttpResponseStatus.NOT_MODIFIED || status == HttpResponseStatus.PARTIAL_CONTENT
+        }
         return config.compresses(contentType)
     }
 
