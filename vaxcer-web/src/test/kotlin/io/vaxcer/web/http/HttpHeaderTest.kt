@@ -6,8 +6,27 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 
 class HttpHeaderTest {
+    @Test
+    fun `request IDs accept bounded tokens and replace invalid values`() {
+        val ids = RequestIds()
+        fun select(value: String) = ids.select(HttpHeaders.of("x-request-id" to value))
+        for (id in listOf("client-1_2.3:4", "a".repeat(128))) assertEquals(id, select(id))
+        for (id in listOf("", "a b", "a".repeat(129))) assertNotEquals(id, select(id))
+        assertNotEquals(ids.select(HttpHeaders()), ids.select(HttpHeaders()))
+    }
+
+    @Test
+    fun `a response keeps the first request ID`() {
+        val ids = RequestIds()
+        val headers = HttpHeaders()
+        ids.setIfAbsent(headers, "first")
+        ids.setIfAbsent(headers, "second")
+        assertEquals(listOf("first"), headers.getAll("x-request-id"))
+    }
+
     @Test
     fun `when header access mixes enum and string names then both refer to the same case-insensitive field`() {
         val headers = HttpHeaders()

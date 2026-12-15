@@ -9,6 +9,7 @@ import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.RequestIds
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.mvc.ControllerRegistrar
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import tools.jackson.databind.json.JsonMapper
-import java.util.UUID
 import kotlin.time.toKotlinDuration
 
 /**
@@ -38,6 +38,7 @@ public class ControllerTestClient private constructor(
         this(controllers, mapper, configure = { validateParametersWith(validator) })
 
     private val handler: WebHandler
+    private val requestIds = RequestIds()
 
     init {
         require(controllers.isNotEmpty()) { "Supply at least one controller" }
@@ -83,11 +84,12 @@ public class ControllerTestClient private constructor(
         } catch (_: IllegalArgumentException) {
             return HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST)
         }
-        val context = RequestContext(request.headers["X-Request-Id"] ?: UUID.randomUUID().toString())
+        val context = RequestContext(requestIds.select(request.headers))
         val response = withTimeout(input.timeout.toKotlinDuration()) {
             withContext(context) { handler.handle(request) }
         }
         check(response.webSocket == null) { "Use TestClient.webSocket() for a WebSocket upgrade" }
+        requestIds.setIfAbsent(response.headers, context.requestId)
         if (method == HttpMethod.HEAD) return HttpResponse(response.status, response.headers)
         val stream = response.stream ?: return response
         return HttpResponse(response.status, response.headers, stream = stream.flowOn(context))

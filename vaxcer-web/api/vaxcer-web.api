@@ -632,6 +632,12 @@ public final class io/vaxcer/web/http/RequestBodyStreamKt {
 	public static final fun readAll (Lio/vaxcer/web/http/RequestBodyStream;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class io/vaxcer/web/http/RequestIds {
+	public fun <init> ()V
+	public final fun select (Lio/vaxcer/web/http/HttpHeaders;)Ljava/lang/String;
+	public final fun setIfAbsent (Lio/vaxcer/web/http/HttpHeaders;Ljava/lang/String;)V
+}
+
 public final class io/vaxcer/web/http/ResponseEntity {
 	public static final field Companion Lio/vaxcer/web/http/ResponseEntity$Companion;
 	public fun <init> (Ljava/lang/Object;Lio/vaxcer/web/http/HttpStatus;Lio/vaxcer/web/http/HttpHeaders;)V

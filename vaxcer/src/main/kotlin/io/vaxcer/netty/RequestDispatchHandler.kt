@@ -197,7 +197,7 @@ internal class RequestDispatchHandler(
             remoteAddress = remoteAddress,
             scheme = scheme,
         )
-        val requestId = request.headers[REQUEST_ID_HEADER]?.takeIf { it.isValidRequestId() } ?: runtime.nextRequestId()
+        val requestId = runtime.requestIds.select(request.headers)
         val baseContext = runtime.requestContext(ctx.channel().eventLoop(), requestId)
         val context = baseContext + observation
 
@@ -216,7 +216,7 @@ internal class RequestDispatchHandler(
                     HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 }
                 observation.status = response.status.code
-                if (REQUEST_ID_HEADER !in response.headers) response.headers[REQUEST_ID_HEADER] = requestId
+                runtime.requestIds.setIfAbsent(response.headers, requestId)
                 val stream = response.stream
                 val webSocket = response.webSocket
                 val head = request.method == HttpMethod.HEAD
@@ -266,10 +266,6 @@ internal class RequestDispatchHandler(
         while (pending.isNotEmpty()) ReferenceCountUtil.release(pending.removeFirst())
         ctx.pipeline().remove(this)
     }
-
-    /** Limits the length and characters of the request ID before including it in logs or response headers. */
-    private fun String.isValidRequestId(): Boolean =
-        length in 1..128 && all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' || it == ':' }
 
     /**
      * When responding before the request ends, drain up to 2 MB of the remaining body to keep the connection open.
@@ -459,7 +455,6 @@ internal class RequestDispatchHandler(
 
     private companion object {
         private val log = LoggerFactory.getLogger(RequestDispatchHandler::class.java)
-        private const val REQUEST_ID_HEADER = "X-Request-Id"
         private const val MAX_PENDING = 32
         private const val WRITE_CHUNK_SIZE = 16 * 1024
     }
