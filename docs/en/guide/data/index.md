@@ -1,12 +1,12 @@
 ---
-description: Choose the vaxcer modules for a relational database, Redis, or Kafka
+description: Choose the vaxcer modules for a relational database, MongoDB, Redis, or Kafka
 ---
 
 # Data modules {#databases}
 
 `vaxcer-data` manages an R2DBC connection pool for relational databases. Set `vaxcer.data.datasource.url` to make `Database` and `DatabaseClient` available for injection.
 
-For Redis or Kafka messaging alone, add just the corresponding module. The Kafka projection and outbox modules each include both `vaxcer-data-kafka` and `vaxcer-data`.
+For MongoDB, Redis, or Kafka messaging, add the corresponding module. The Kafka projection and outbox modules each include both `vaxcer-data-kafka` and `vaxcer-data`.
 
 <!-- Show the new destination when a reader follows an old section link. -->
 <div class="data-bookmarks">
@@ -35,6 +35,7 @@ For Redis or Kafka messaging alone, add just the corresponding module. The Kafka
 | What the application needs | Module |
 | --- | --- |
 | [Access a relational database](./rdb/) | [`vaxcer-data`](../../reference/data-access) |
+| [Read and write MongoDB documents](./mongodb) | `vaxcer-data-mongodb` |
 | <span id="redis-and-kafka"></span>[Read and write Redis keys](../redis) | `vaxcer-data-redis` |
 | [Publish or consume Kafka messages](./kafka/) | `vaxcer-data-kafka` |
 | [Maintain a SQL read model from Kafka events](../kafka-projection) | `vaxcer-data-kafka-projection` |

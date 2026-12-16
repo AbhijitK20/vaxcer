@@ -1,12 +1,12 @@
 ---
-description: 관계형 데이터베이스, Redis, Kafka에 필요한 vaxcer 모듈 선택
+description: 관계형 데이터베이스, MongoDB, Redis, Kafka에 필요한 vaxcer 모듈 선택
 ---
 
 # 데이터 모듈 {#데이터베이스}
 
 `vaxcer-data`는 관계형 데이터베이스 연결을 R2DBC 풀로 관리합니다. 앱에 `vaxcer.data.datasource.url`을 설정하면 `Database`와 `DatabaseClient`를 주입받을 수 있습니다.
 
-Redis나 Kafka 메시징만 쓰는 앱은 해당 모듈만 추가하세요. Kafka 프로젝션과 아웃박스 모듈은 각각 `vaxcer-data-kafka`와 `vaxcer-data`를 함께 가져옵니다.
+MongoDB, Redis, Kafka 메시징을 쓰려면 각 기능에 해당하는 모듈을 추가하세요. Kafka 프로젝션과 아웃박스 모듈은 각각 `vaxcer-data-kafka`와 `vaxcer-data`를 함께 가져옵니다.
 
 <!-- Show the new destination when a reader follows an old section link. -->
 <div class="data-bookmarks">
@@ -35,6 +35,7 @@ Redis나 Kafka 메시징만 쓰는 앱은 해당 모듈만 추가하세요. Kafk
 | 앱에서 할 일 | 필요한 모듈 |
 | --- | --- |
 | [관계형 데이터베이스에 접근](./rdb/) | [`vaxcer-data`](../../reference/data-access) |
+| [MongoDB 문서 읽기와 쓰기](./mongodb) | `vaxcer-data-mongodb` |
 | <span id="redis와-kafka"></span>[Redis 키 읽기와 쓰기](../redis) | `vaxcer-data-redis` |
 | [Kafka 메시지 발행과 구독](./kafka/) | `vaxcer-data-kafka` |
 | [Kafka 이벤트로 SQL 조회 모델 갱신](../kafka-projection) | `vaxcer-data-kafka-projection` |
