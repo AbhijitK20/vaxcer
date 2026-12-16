@@ -130,6 +130,10 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.http.client.circuit-breaker.open-duration` | `30s` | Time from opening the circuit to the trial request |
 | `vaxcer.http.client.circuit-breaker.failure-statuses` | `[500, 502, 503, 504]` | Response statuses that count as failures |
 
+## vaxcer.mail {#mail}
+
+Set `vaxcer.mail.host` in an app that uses `vaxcer-mail` to register the default `MailSender`. For the port, credentials, TLS mode, and timeouts, see [Configure SMTP](../guide/mail#configure).
+
 ## vaxcer.data {#data}
 
 Set connection details only for modules your application uses. Use these names when supplying connection details through environment variables.

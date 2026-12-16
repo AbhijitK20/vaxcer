@@ -130,6 +130,10 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.http.client.circuit-breaker.open-duration` | `30s` | 서킷이 열린 뒤 시험 요청을 보내기까지의 시간 |
 | `vaxcer.http.client.circuit-breaker.failure-statuses` | `[500, 502, 503, 504]` | 실패로 세는 응답 상태 |
 
+## vaxcer.mail {#mail}
+
+`vaxcer-mail`을 사용하는 앱에 `vaxcer.mail.host`를 지정하면 기본 `MailSender`가 등록됩니다. 포트, 인증, TLS 모드, 제한 시간은 [SMTP 설정하기](../guide/mail#configure)를 참고하세요.
+
 ## vaxcer.data {#data}
 
 사용하는 모듈의 연결 정보만 지정하세요. 환경 변수로 지정할 때는 다음 이름을 사용합니다.
