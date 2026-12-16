@@ -4,11 +4,14 @@ description: Configure SMTP and send plain text or HTML email from a vaxcer appl
 
 # Send email
 
-Add `vaxcer-mail` to send email for tasks such as account confirmation and password resets. Inject the `MailSender` Vaxel and call its suspend function `send`.
+To send email, inject the `MailSender` that `vaxcer` provides and call its suspend function `send`. You can also send email from [workers and one-off tasks](./application-modes).
+
+For the default SMTP sender, add Angus Mail to the app’s `build.gradle.kts`. Angus Mail brings in the Jakarta Mail API. If you register your own `MailSender` as a Vaxel, it replaces the default sender and you can omit Angus Mail.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-mail:1.5.0")
+    implementation("io.github.vaxcer:vaxcer:1.5.0")
+    runtimeOnly("org.eclipse.angus:angus-mail:2.0.5")
 }
 ```
 

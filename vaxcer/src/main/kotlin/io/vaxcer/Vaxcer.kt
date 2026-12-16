@@ -9,6 +9,7 @@ import io.vaxcer.core.env.Environment
 import io.vaxcer.core.env.EnvironmentLoader
 import io.vaxcer.core.health.HealthIndicator
 import io.vaxcer.core.sortedByOrder
+import io.vaxcer.mail.MailModule
 import io.vaxcer.netty.NettyHttpServer
 import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.runtime.BlockingWorkerObserver
@@ -453,6 +454,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                     properties.resilienceInterceptors(),
             )
         })
+
+        MailModule().configure(container)
 
         // Discover extension modules on the classpath, such as vaxcer-data and vaxcer-data-redis.
         val modules = VaxcerModule.discover()

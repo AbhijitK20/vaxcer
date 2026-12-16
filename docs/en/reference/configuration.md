@@ -132,7 +132,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 
 ## vaxcer.mail {#mail}
 
-Set `vaxcer.mail.host` in an app that uses `vaxcer-mail` to register the default `MailSender`. For the port, credentials, TLS mode, and timeouts, see [Configure SMTP](../guide/mail#configure).
+Set `vaxcer.mail.host` to register the default `MailSender`. The default sender requires a Jakarta Mail provider such as Angus Mail. For dependencies and SMTP settings, see [Send email](../guide/mail).
 
 ## vaxcer.data {#data}
 

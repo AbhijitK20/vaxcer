@@ -132,7 +132,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 
 ## vaxcer.mail {#mail}
 
-`vaxcer-mail`을 사용하는 앱에 `vaxcer.mail.host`를 지정하면 기본 `MailSender`가 등록됩니다. 포트, 인증, TLS 모드, 제한 시간은 [SMTP 설정하기](../guide/mail#configure)를 참고하세요.
+`vaxcer.mail.host`를 지정하면 앱이 기본 `MailSender`를 등록합니다. 기본 발송기에는 Angus Mail 같은 Jakarta Mail 구현체가 필요합니다. 의존성과 SMTP 설정은 [이메일 보내기](../guide/mail)를 참고하세요.
 
 ## vaxcer.data {#data}
 

@@ -11,6 +11,7 @@ ksp {
     arg("vaxcer.bind.io.vaxcer.StaticProperties", "vaxcer.static")
     arg("vaxcer.bind.io.vaxcer.HealthProperties", "vaxcer.health")
     arg("vaxcer.bind.io.vaxcer.HttpClientProperties", "vaxcer.http.client")
+    arg("vaxcer.bind.io.vaxcer.mail.MailProperties", "vaxcer.mail")
 }
 
 description = "A coroutine-based web framework for Kotlin with an embedded Netty server"
@@ -37,7 +38,11 @@ dependencies {
     runtimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-x86_64") })
 
     compileOnly(libs.jakarta.validation.api)
+    // Only applications that use the default SMTP sender need a Jakarta Mail provider.
+    compileOnly(libs.jakarta.mail.api)
 
+    testImplementation(libs.jakarta.mail.api)
+    testRuntimeOnly(libs.angus.mail)
     // Exercise validator bootstrap with the EL API present and no implementation.
     testRuntimeOnly(libs.jakarta.el.api)
     testImplementation(libs.hibernate.validator)

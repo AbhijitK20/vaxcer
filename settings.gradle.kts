@@ -27,7 +27,6 @@ includePublishedLibraries(
     "vaxcer-shell",
     "vaxcer-runtime",
     "vaxcer-web",
-    "vaxcer-mail",
     "vaxcer-data",
     "vaxcer-data:vaxcer-data-exposed",
     "vaxcer-data:vaxcer-data-flyway",
