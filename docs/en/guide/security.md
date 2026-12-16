@@ -1,10 +1,10 @@
 ---
-description: Protect routes with JWT access tokens, route-specific access policies, and controller annotations, and keep values in HTTP sessions
+description: Protect routes with JWT access tokens, route-specific access policies, and controller annotations, and keep values in HTTP sessions with CSRF protection
 ---
 
 # Authentication and authorization
 
-Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server. The module also provides [HTTP sessions](#sessions) for server-rendered applications.
+Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server. The module also provides [HTTP sessions](#sessions) and [CSRF protection](#csrf) for server-rendered applications.
 
 Authentication and authorization are disabled by default. Put both the enable flag and the route rules under `vaxcer.security`.
 
@@ -185,10 +185,84 @@ Each session is one Redis hash key under `vaxcer:session:` with a time to live. 
 
 With the `vaxcer { }` builder, add the filter yourself: `filter(SessionFilter(SessionProperties(), InMemorySessionStore()))`.
 
+## CSRF protection {#csrf}
+
+A browser sends the cookies of your site with form and `fetch` requests from other sites too. When a user signed in with a session cookie opens a malicious page, that page can send a request that changes state without the user knowing. This attack is CSRF. An API that authenticates only with the `Authorization: Bearer` header does not need CSRF protection, because the browser does not send the token automatically.
+
+Turn on `vaxcer.csrf.enabled` to require a valid token on every request except `GET`, `HEAD`, `OPTIONS`, `TRACE`, and `QUERY`. The default token store keeps the token in the session, so also turn on [HTTP sessions](#sessions).
+
+```toml
+[vaxcer.session]
+enabled = true
+
+[vaxcer.csrf]
+enabled = true
+```
+
+Call `currentCsrfToken()` in a handler and put the token into the page. The client sends the token in the `X-CSRF-Token` header or the `_csrf` form field.
+
+```kotlin
+@GetMapping("/profile")
+suspend fun profile(): View = View("profile", "csrfToken" to currentCsrfToken())
+```
+
+```html
+<!-- src/main/resources/templates/profile.html (Thymeleaf) -->
+<form method="post" action="/profile">
+  <input type="hidden" name="_csrf" th:value="${csrfToken}">
+  <button>Save</button>
+</form>
+```
+
+The token is 256 random bits from `SecureRandom`. vaxcer creates it on first use. If the request has no token header and the body is a form, the filter reads the form to find the token. The parsed form is reused in the request, so the handler can read the same form again.
+
+### Token stores
+
+| `token-store` | Behavior |
+|---|---|
+| `SESSION` | Keeps the token in the session and compares it with the token of the request (synchronizer token pattern). Requires `vaxcer.session.enabled = true`. |
+| `COOKIE` | Sends the token in the `XSRF-TOKEN` cookie and checks that the token in the request header or form field is equal to the cookie value (double-submit cookie pattern). Needs no session. |
+
+With `COOKIE`, a script in the page reads the token from the cookie and sends it in the header, so the cookie is not `HttpOnly`. If a subdomain can set a cookie with the same name, use `SESSION`.
+
+### Origin check and ignored paths
+
+When `check-origin` is on, the filter checks where the request comes from before it compares tokens. It uses the headers that browsers send.
+
+1. If `Origin` is in `trusted-origins`, the request passes.
+2. If `Sec-Fetch-Site` is present, the request passes only when the value is `same-origin` or `none`.
+3. If `Sec-Fetch-Site` is absent and `Origin` is present, the request passes only when the host of `Origin` is equal to the `Host` header.
+4. If both headers are absent, the request does not come from a browser, so it passes.
+
+If a proxy changes `Host`, turn on [forwarded header handling](./server#behind-a-reverse-proxy) or add the public address to `trusted-origins`.
+
+Put paths that do not need a CSRF check in `ignored-paths`, for example webhooks that verify their own signature. `*` matches one path segment, and a trailing `**` matches the rest of the path.
+
+```toml
+[vaxcer.csrf]
+enabled = true
+ignored-paths = ["/webhooks/**", "/hooks/*/events"]
+```
+
+| Key | Default | Description |
+|---|---|---|
+| `token-store` | `SESSION` | `SESSION` or `COOKIE` |
+| `header-name` | `X-CSRF-Token` | The request header that carries the token |
+| `form-field` | `_csrf` | The form field that carries the token when the header is absent |
+| `cookie-name` | `XSRF-TOKEN` | The cookie name for `COOKIE` |
+| `secure` | `true` | Sends the `COOKIE` cookie only over HTTPS. |
+| `same-site` | `LAX` | The `SameSite` value of the `COOKIE` cookie |
+| `check-origin` | `true` | Rejects requests from another origin. |
+| `trusted-origins` | None | Origins that pass the origin check, for example `https://admin.example.com` |
+| `ignored-paths` | None | Paths that the filter does not check |
+
+With the `vaxcer { }` builder, add the filter yourself: `filter(CsrfFilter(CsrfProperties()))`. For `SESSION`, also add a `SessionFilter`.
+
 ## Error responses
 
 | Status | Cause |
 |---|---|
 | `401` | The token is missing or invalid. The response includes the `WWW-Authenticate: Bearer` header. |
 | `403` | The token is valid but lacks the permissions required for the route. |
+| `403` | The CSRF token is missing or invalid, or the request comes from another origin. |
 | `503` | vaxcer cannot retrieve a key from the public key server. |

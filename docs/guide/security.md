@@ -1,10 +1,10 @@
 ---
-description: JWT 액세스 토큰, 라우트별 접근 정책, 컨트롤러 어노테이션 정책, HTTP 세션
+description: JWT 액세스 토큰, 라우트별 접근 정책, 컨트롤러 어노테이션 정책, HTTP 세션, CSRF 보호
 ---
 
 # 인증과 인가
 
-외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요. 이 모듈은 서버에서 화면을 만드는 앱을 위한 [HTTP 세션](#sessions)도 제공합니다.
+외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요. 이 모듈은 서버에서 화면을 만드는 앱을 위한 [HTTP 세션](#sessions)과 [CSRF 보호](#csrf)도 제공합니다.
 
 인증·인가는 기본으로 꺼져 있습니다. 활성화 설정과 라우트 규칙을 함께 `vaxcer.security` 아래에 두세요.
 
@@ -185,10 +185,84 @@ class SessionConfig {
 
 `vaxcer { }` 빌더에서는 `filter(SessionFilter(SessionProperties(), InMemorySessionStore()))`로 필터를 직접 추가하세요.
 
+## CSRF 보호 {#csrf}
+
+브라우저는 다른 사이트에서 보낸 폼 요청이나 `fetch` 요청에도 우리 사이트의 쿠키를 함께 보냅니다. 세션 쿠키로 로그인한 사용자가 악성 페이지를 열면, 그 페이지가 사용자 몰래 상태를 바꾸는 요청을 보낼 수 있습니다. 이 공격을 CSRF라고 합니다. `Authorization: Bearer` 헤더로만 인증하는 API는 브라우저가 토큰을 자동으로 보내지 않으므로 CSRF 보호가 필요 없습니다.
+
+`vaxcer.csrf.enabled`를 켜면 `GET`, `HEAD`, `OPTIONS`, `TRACE`, `QUERY`가 아닌 요청은 올바른 토큰이 있어야 처리됩니다. 기본 저장 방식은 토큰을 세션에 저장하므로 [HTTP 세션](#sessions)도 켜세요.
+
+```toml
+[vaxcer.session]
+enabled = true
+
+[vaxcer.csrf]
+enabled = true
+```
+
+핸들러에서 `currentCsrfToken()`으로 토큰을 받아 페이지에 넣으세요. 클라이언트는 토큰을 `X-CSRF-Token` 헤더나 `_csrf` 폼 필드로 보냅니다.
+
+```kotlin
+@GetMapping("/profile")
+suspend fun profile(): View = View("profile", "csrfToken" to currentCsrfToken())
+```
+
+```html
+<!-- src/main/resources/templates/profile.html (Thymeleaf) -->
+<form method="post" action="/profile">
+  <input type="hidden" name="_csrf" th:value="${csrfToken}">
+  <button>저장</button>
+</form>
+```
+
+토큰은 `SecureRandom`으로 만든 256비트 난수이고, 처음 요청할 때 만들어집니다. 헤더에 토큰이 없고 본문이 폼이면 필터가 폼을 읽어 토큰을 찾습니다. 파싱한 폼은 요청 안에서 재사용되므로 핸들러는 같은 폼을 다시 읽을 수 있습니다.
+
+### 토큰 저장 방식
+
+| `token-store` | 동작 |
+|---|---|
+| `SESSION` | 토큰을 세션에 저장하고 요청의 토큰과 비교합니다(synchronizer token pattern). `vaxcer.session.enabled = true`가 필요합니다. |
+| `COOKIE` | 토큰을 `XSRF-TOKEN` 쿠키로 보내고, 요청 헤더나 폼 필드의 토큰이 쿠키 값과 같은지 비교합니다(double-submit cookie pattern). 세션이 필요 없습니다. |
+
+`COOKIE` 방식에서는 페이지의 스크립트가 쿠키에서 토큰을 읽어 헤더로 보내야 하므로 쿠키에 `HttpOnly`를 붙이지 않습니다. 하위 도메인이 같은 이름의 쿠키를 심을 수 있는 환경이면 `SESSION` 방식을 사용하세요.
+
+### 출처 확인과 제외 경로
+
+`check-origin`이 켜져 있으면 토큰을 비교하기 전에 브라우저가 보낸 헤더로 요청의 출처를 확인합니다.
+
+1. `Origin`이 `trusted-origins`에 있으면 통과합니다.
+2. `Sec-Fetch-Site`가 있으면 값이 `same-origin` 또는 `none`일 때만 통과합니다.
+3. `Sec-Fetch-Site`가 없고 `Origin`이 있으면 `Origin`의 호스트가 `Host` 헤더와 같을 때만 통과합니다.
+4. 두 헤더가 모두 없으면 브라우저 요청이 아니므로 통과합니다.
+
+프록시가 `Host`를 바꾸면 [forwarded 헤더 처리](./server#리버스-프록시-뒤에서-실행하기)를 켜거나, 공개 주소를 `trusted-origins`에 추가하세요.
+
+자체 서명으로 요청을 검증하는 웹훅처럼 CSRF 검사가 필요 없는 경로는 `ignored-paths`에 지정하세요. `*`는 경로 세그먼트 하나와 일치하고, 마지막의 `**`는 나머지 경로 전체와 일치합니다.
+
+```toml
+[vaxcer.csrf]
+enabled = true
+ignored-paths = ["/webhooks/**", "/hooks/*/events"]
+```
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `token-store` | `SESSION` | `SESSION` 또는 `COOKIE` |
+| `header-name` | `X-CSRF-Token` | 토큰을 담는 요청 헤더 |
+| `form-field` | `_csrf` | 헤더가 없을 때 토큰을 담는 폼 필드 |
+| `cookie-name` | `XSRF-TOKEN` | `COOKIE` 방식의 쿠키 이름 |
+| `secure` | `true` | `COOKIE` 방식의 쿠키를 HTTPS로만 보냅니다. |
+| `same-site` | `LAX` | `COOKIE` 방식의 쿠키에 붙일 `SameSite` 값 |
+| `check-origin` | `true` | 다른 출처에서 온 요청을 거절합니다. |
+| `trusted-origins` | 없음 | 출처 확인을 통과할 출처. 예: `https://admin.example.com` |
+| `ignored-paths` | 없음 | 검사하지 않을 경로 |
+
+`vaxcer { }` 빌더에서는 `filter(CsrfFilter(CsrfProperties()))`로 필터를 직접 추가하세요. `SESSION` 방식이면 `SessionFilter`도 함께 추가하세요.
+
 ## 오류 응답
 
 | 상태 코드 | 조건 |
 |---|---|
 | `401` | 토큰이 없거나 유효하지 않습니다. 응답에 `WWW-Authenticate: Bearer` 헤더가 포함됩니다. |
 | `403` | 토큰은 유효하지만 라우트에 필요한 권한이 없습니다. |
+| `403` | CSRF 토큰이 없거나 맞지 않습니다. 또는 다른 출처에서 온 요청입니다. |
 | `503` | 공개 키 서버에서 키를 가져올 수 없습니다. |

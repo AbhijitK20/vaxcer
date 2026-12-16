@@ -253,3 +253,20 @@ For a policy example, see [Authentication and authorization](../guide/security).
 | `vaxcer.session.domain` | None | Domain of the session cookie. Without a value, only the host that set the cookie gets it |
 
 For a usage example, see [HTTP sessions](../guide/security#sessions).
+
+## vaxcer.csrf (vaxcer-security) {#csrf-vaxcer-security}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.csrf.enabled` | `false` | Require a CSRF token on requests that change state |
+| `vaxcer.csrf.token-store` | `SESSION` | `SESSION` keeps the token in the session and requires `vaxcer.session.enabled = true`. `COOKIE` sends the token in a cookie |
+| `vaxcer.csrf.header-name` | `X-CSRF-Token` | Request header that carries the token |
+| `vaxcer.csrf.form-field` | `_csrf` | Form field that carries the token when the header is absent |
+| `vaxcer.csrf.cookie-name` | `XSRF-TOKEN` | Cookie name for `COOKIE` |
+| `vaxcer.csrf.secure` | `true` | Send the `COOKIE` cookie only over HTTPS |
+| `vaxcer.csrf.same-site` | `LAX` | `SameSite` value of the `COOKIE` cookie |
+| `vaxcer.csrf.check-origin` | `true` | Reject requests whose `Sec-Fetch-Site` or `Origin` header shows another origin |
+| `vaxcer.csrf.trusted-origins` | Empty list | Origins that pass the origin check, for example `https://admin.example.com` |
+| `vaxcer.csrf.ignored-paths` | Empty list | Paths that the filter does not check. `*` matches one segment, and a trailing `**` matches the rest of the path |
+
+For a usage example, see [CSRF protection](../guide/security#csrf).

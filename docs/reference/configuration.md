@@ -253,3 +253,20 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 | `vaxcer.session.domain` | 없음 | 세션 쿠키 도메인. 없으면 쿠키를 설정한 호스트만 받음 |
 
 사용 예시는 [HTTP 세션](../guide/security#sessions)을 참고하세요.
+
+## vaxcer.csrf (vaxcer-security) {#csrf-vaxcer-security}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.csrf.enabled` | `false` | 상태를 바꾸는 요청에 CSRF 토큰을 요구할지 지정 |
+| `vaxcer.csrf.token-store` | `SESSION` | `SESSION`은 토큰을 세션에 저장하고 `vaxcer.session.enabled = true`가 필요. `COOKIE`는 토큰을 쿠키로 보냄 |
+| `vaxcer.csrf.header-name` | `X-CSRF-Token` | 토큰을 담는 요청 헤더 |
+| `vaxcer.csrf.form-field` | `_csrf` | 헤더가 없을 때 토큰을 담는 폼 필드 |
+| `vaxcer.csrf.cookie-name` | `XSRF-TOKEN` | `COOKIE` 방식의 쿠키 이름 |
+| `vaxcer.csrf.secure` | `true` | `COOKIE` 방식의 쿠키를 HTTPS로만 보낼지 지정 |
+| `vaxcer.csrf.same-site` | `LAX` | `COOKIE` 방식의 쿠키에 붙일 `SameSite` 값 |
+| `vaxcer.csrf.check-origin` | `true` | `Sec-Fetch-Site`나 `Origin` 헤더가 다른 출처를 가리키는 요청을 거절할지 지정 |
+| `vaxcer.csrf.trusted-origins` | 빈 목록 | 출처 확인을 통과할 출처. 예: `https://admin.example.com` |
+| `vaxcer.csrf.ignored-paths` | 빈 목록 | 검사하지 않을 경로. `*`는 세그먼트 하나, 마지막의 `**`는 나머지 경로 전체와 일치 |
+
+사용 예시는 [CSRF 보호](../guide/security#csrf)를 참고하세요.
