@@ -70,6 +70,7 @@ public final class io/vaxcer/security/InMemorySessionStore : io/vaxcer/security/
 public final class io/vaxcer/security/JwtRouteAccess : io/vaxcer/web/routing/RouteAccess, io/vaxcer/web/routing/RouteContributor {
 	public fun <init> (Lio/vaxcer/security/SecurityProperties;)V
 	public fun afterRoutesRegistered ()V
+	public final fun authorize (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun authorize (Lio/vaxcer/web/http/HttpRequest;Lio/vaxcer/web/routing/Route;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun register (Lio/vaxcer/web/routing/RoutesBuilder;)V
 }
