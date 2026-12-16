@@ -10,6 +10,7 @@ import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.json.JsonCodec
+import io.vaxcer.web.routing.ApiVersionConfig
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteContributor
 import io.vaxcer.web.routing.RoutesBuilder
@@ -76,6 +77,10 @@ public class OpenApiModule : VaxcerModule {
                 val info = generatedInfo(properties, environment)
                 val configuredRoutes = configuredSecurityRoutes(info, environment)
                 val defaultVersion = environment.property<String>("vaxcer.server.api-version.default-version")
+                val versionHeader = environment.property<String>("vaxcer.server.api-version.header")
+                val versionQuery = environment.property<String>("vaxcer.server.api-version.query-parameter")
+                val apiVersion = if (versionHeader == null && versionQuery == null) null
+                    else ApiVersionConfig(versionHeader, versionQuery, defaultVersion)
                 val customizers = container.getAll<OpenApiDocumentCustomizer>().sortedByOrder()
                 val codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!
                 val excluded = properties.excludedPaths(environment)
@@ -83,6 +88,7 @@ public class OpenApiModule : VaxcerModule {
                     val routes = documentedRoutes(registered, defaultVersion)
                     val annotated = if (configuredRoutes == null) emptySet() else publicAnnotatedRoutes(routes, configuredRoutes)
                     val generator = OpenApiGenerator(specVersion, info.copy(publicRoutes = info.publicRoutes + annotated))
+                    generator.apiVersion = apiVersion
                     val result = generator.prepare(routes, customizers, excluded)
                     if (result.omitted.isNotEmpty()) {
                         LoggerFactory.getLogger(OpenApiModule::class.java).warn(
@@ -113,8 +119,17 @@ public class OpenApiModule : VaxcerModule {
     /** Routes with a rule under `vaxcer.security.routes`, or null when the document does not mark public routes. */
     private fun configuredSecurityRoutes(info: OpenApiInfo, environment: Environment): Set<String>? {
         if (!info.bearerAuth || environment.property<Boolean>("vaxcer.security.enabled") != true) return null
+        // A custom RouteAccess can enable security without vaxcer-security. Then no route has @AccessPolicy.
+        if (!securityAnnotationsPresent) return null
         return environment.bind<SecurityRoutes>("vaxcer.security").routes.mapTo(HashSet()) { "${it.method.name} ${it.path}" }
     }
+}
+
+private val securityAnnotationsPresent: Boolean = try {
+    Class.forName("io.vaxcer.security.AccessPolicy", false, OpenApiModule::class.java.classLoader)
+    true
+} catch (_: ClassNotFoundException) {
+    false
 }
 
 /**
