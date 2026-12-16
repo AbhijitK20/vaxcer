@@ -33,6 +33,8 @@ public final class io/vaxcer/web/WebHandler {
 	public fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;)V
 	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;Lio/vaxcer/web/routing/RouteAccess;Lkotlin/time/Duration;Lio/vaxcer/web/WebHandler$NotFoundHandler;Lio/vaxcer/web/http/MultipartConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;Lio/vaxcer/web/routing/RouteAccess;Lkotlin/time/Duration;Lio/vaxcer/web/WebHandler$NotFoundHandler;Lio/vaxcer/web/http/MultipartConfig;Lio/vaxcer/web/routing/ApiVersionConfig;)V
+	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;Lio/vaxcer/web/routing/RouteAccess;Lkotlin/time/Duration;Lio/vaxcer/web/WebHandler$NotFoundHandler;Lio/vaxcer/web/http/MultipartConfig;Lio/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/error/ErrorHandler;Ljava/util/List;Lio/vaxcer/web/routing/RouteAccess;Lkotlin/time/Duration;Lio/vaxcer/web/WebHandler$NotFoundHandler;Lio/vaxcer/web/http/MultipartConfig;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun acceptsStreamingBody (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;)Z
 	public final fun getRouter ()Lio/vaxcer/web/routing/Router;
@@ -41,6 +43,10 @@ public final class io/vaxcer/web/WebHandler {
 
 public abstract interface class io/vaxcer/web/WebHandler$NotFoundHandler {
 	public abstract fun handle (Lio/vaxcer/web/http/HttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface annotation class io/vaxcer/web/annotation/ApiVersion : java/lang/annotation/Annotation {
+	public abstract fun value ()Ljava/lang/String;
 }
 
 public abstract interface annotation class io/vaxcer/web/annotation/Blocking : java/lang/annotation/Annotation {
@@ -138,6 +144,35 @@ public abstract interface annotation class io/vaxcer/web/annotation/RestControll
 	public abstract fun name ()Ljava/lang/String;
 }
 
+public final class io/vaxcer/web/client/CircuitBreakerInterceptor : io/vaxcer/web/client/ClientInterceptor {
+	public fun <init> (Lio/vaxcer/web/client/CircuitBreakerPolicy;)V
+	public synthetic fun <init> (Lio/vaxcer/web/client/CircuitBreakerPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun intercept (Lio/vaxcer/web/client/ClientRequest;Lio/vaxcer/web/client/ClientExchange;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/web/client/CircuitBreakerOpenException : io/vaxcer/web/client/WebClientException {
+	public fun <init> (Lio/vaxcer/web/http/HttpMethod;Ljava/net/URI;)V
+	public final fun getMethod ()Lio/vaxcer/web/http/HttpMethod;
+	public final fun getUri ()Ljava/net/URI;
+}
+
+public final class io/vaxcer/web/client/CircuitBreakerPolicy {
+	public fun <init> ()V
+	public synthetic fun <init> (IJLjava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJLjava/util/Set;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2-UwyO8pc ()J
+	public final fun component3 ()Ljava/util/Set;
+	public final fun copy-8Mi8wO0 (IJLjava/util/Set;)Lio/vaxcer/web/client/CircuitBreakerPolicy;
+	public static synthetic fun copy-8Mi8wO0$default (Lio/vaxcer/web/client/CircuitBreakerPolicy;IJLjava/util/Set;ILjava/lang/Object;)Lio/vaxcer/web/client/CircuitBreakerPolicy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailureStatuses ()Ljava/util/Set;
+	public final fun getFailureThreshold ()I
+	public final fun getOpenDuration-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class io/vaxcer/web/client/ClientExchange {
 	public abstract fun proceed (Lio/vaxcer/web/client/ClientRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -190,6 +225,35 @@ public abstract interface annotation class io/vaxcer/web/client/HttpClient : jav
 public final class io/vaxcer/web/client/HttpInterfaceClients {
 	public static final field INSTANCE Lio/vaxcer/web/client/HttpInterfaceClients;
 	public final fun create (Lkotlin/reflect/KClass;Lio/vaxcer/web/client/WebClient;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/web/client/RetryInterceptor : io/vaxcer/web/client/ClientInterceptor {
+	public fun <init> (Lio/vaxcer/web/client/RetryPolicy;)V
+	public synthetic fun <init> (Lio/vaxcer/web/client/RetryPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun intercept (Lio/vaxcer/web/client/ClientRequest;Lio/vaxcer/web/client/ClientExchange;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/web/client/RetryPolicy {
+	public fun <init> ()V
+	public synthetic fun <init> (IJJDLjava/util/Set;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJJDLjava/util/Set;Ljava/util/Set;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2-UwyO8pc ()J
+	public final fun component3-UwyO8pc ()J
+	public final fun component4 ()D
+	public final fun component5 ()Ljava/util/Set;
+	public final fun component6 ()Ljava/util/Set;
+	public final fun copy-FbhrOv8 (IJJDLjava/util/Set;Ljava/util/Set;)Lio/vaxcer/web/client/RetryPolicy;
+	public static synthetic fun copy-FbhrOv8$default (Lio/vaxcer/web/client/RetryPolicy;IJJDLjava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lio/vaxcer/web/client/RetryPolicy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInitialBackoff-UwyO8pc ()J
+	public final fun getMaxAttempts ()I
+	public final fun getMaxBackoff-UwyO8pc ()J
+	public final fun getMethods ()Ljava/util/Set;
+	public final fun getMultiplier ()D
+	public final fun getStatuses ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/vaxcer/web/client/SseEventsKt {
@@ -293,8 +357,15 @@ public final class io/vaxcer/web/error/BindingException : io/vaxcer/web/error/Re
 }
 
 public final class io/vaxcer/web/error/DefaultErrorHandler : io/vaxcer/web/error/ErrorHandler {
+	public static final field Companion Lio/vaxcer/web/error/DefaultErrorHandler$Companion;
+	public static final field PROBLEM_CONTENT_TYPE Ljava/lang/String;
 	public fun <init> (Lio/vaxcer/web/json/JsonCodec;)V
+	public fun <init> (Lio/vaxcer/web/json/JsonCodec;Z)V
+	public synthetic fun <init> (Lio/vaxcer/web/json/JsonCodec;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun handle (Lio/vaxcer/web/http/HttpRequest;Ljava/lang/Throwable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/web/error/DefaultErrorHandler$Companion {
 }
 
 public abstract interface class io/vaxcer/web/error/ErrorHandler {
@@ -919,6 +990,24 @@ public final class io/vaxcer/web/resource/StaticResources$Companion {
 	public final fun contentType (Ljava/lang/String;)Ljava/lang/String;
 }
 
+public final class io/vaxcer/web/routing/ApiVersionConfig {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/web/routing/ApiVersionConfig;
+	public static synthetic fun copy$default (Lio/vaxcer/web/routing/ApiVersionConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/vaxcer/web/routing/ApiVersionConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDefaultVersion ()Ljava/lang/String;
+	public final fun getHeader ()Ljava/lang/String;
+	public final fun getQueryParameter ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun resolve (Lio/vaxcer/web/http/HttpRequest;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/vaxcer/web/routing/InvalidPathException : java/lang/IllegalArgumentException {
 	public fun <init> (Ljava/lang/String;)V
 }
@@ -938,6 +1027,7 @@ public final class io/vaxcer/web/routing/Route {
 	public final fun getHandler ()Lio/vaxcer/web/routing/RouteHandler;
 	public final fun getMethod ()Lio/vaxcer/web/http/HttpMethod;
 	public final fun getPattern ()Lio/vaxcer/web/routing/PathPattern;
+	public final fun getVersion ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -991,11 +1081,20 @@ public final class io/vaxcer/web/routing/RouteMatch$NotFound : io/vaxcer/web/rou
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/vaxcer/web/routing/RouteMatch$UnsupportedVersion : io/vaxcer/web/routing/RouteMatch {
+	public fun <init> (Ljava/lang/String;Ljava/util/Set;)V
+	public final fun getSupported ()Ljava/util/Set;
+	public final fun getVersion ()Ljava/lang/String;
+}
+
 public final class io/vaxcer/web/routing/Router {
 	public fun <init> ()V
 	public final fun add (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Lio/vaxcer/web/routing/RouteHandler;)Lio/vaxcer/web/routing/Route;
+	public final fun add (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/web/routing/RouteHandler;)Lio/vaxcer/web/routing/Route;
 	public final fun getRoutes ()Ljava/util/List;
 	public final fun match (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;)Lio/vaxcer/web/routing/RouteMatch;
+	public final fun match (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/web/routing/RouteMatch;
+	public static synthetic fun match$default (Lio/vaxcer/web/routing/Router;Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/vaxcer/web/routing/RouteMatch;
 }
 
 public final class io/vaxcer/web/routing/RoutesBuilder {

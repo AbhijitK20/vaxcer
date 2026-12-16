@@ -10,6 +10,7 @@ import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.json.JsonCodec
+import io.vaxcer.web.routing.ApiVersionConfig
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.RouteContributor
 import io.vaxcer.web.routing.RoutesBuilder
@@ -73,11 +74,21 @@ public class OpenApiModule : VaxcerModule {
                 OpenApiEndpoint(properties) { bytes }
             } else {
                 val specVersion = environment.property<String>("vaxcer.openapi.spec-version") ?: DEFAULT_SPEC_VERSION
-                val generator = OpenApiGenerator(specVersion, generatedInfo(properties, environment))
+                val info = generatedInfo(properties, environment)
+                val configuredRoutes = configuredSecurityRoutes(info, environment)
+                val defaultVersion = environment.property<String>("vaxcer.server.api-version.default-version")
+                val versionHeader = environment.property<String>("vaxcer.server.api-version.header")
+                val versionQuery = environment.property<String>("vaxcer.server.api-version.query-parameter")
+                val apiVersion = if (versionHeader == null && versionQuery == null) null
+                    else ApiVersionConfig(versionHeader, versionQuery, defaultVersion)
                 val customizers = container.getAll<OpenApiDocumentCustomizer>().sortedByOrder()
                 val codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!
                 val excluded = properties.excludedPaths(environment)
-                OpenApiEndpoint(properties) { routes ->
+                OpenApiEndpoint(properties) { registered ->
+                    val routes = documentedRoutes(registered, defaultVersion)
+                    val annotated = if (configuredRoutes == null) emptySet() else publicAnnotatedRoutes(routes, configuredRoutes)
+                    val generator = OpenApiGenerator(specVersion, info.copy(publicRoutes = info.publicRoutes + annotated))
+                    generator.apiVersion = apiVersion
                     val result = generator.prepare(routes, customizers, excluded)
                     if (result.omitted.isNotEmpty()) {
                         LoggerFactory.getLogger(OpenApiModule::class.java).warn(
@@ -104,6 +115,62 @@ public class OpenApiModule : VaxcerModule {
         }
         return OpenApiInfo(properties.title, properties.version, properties.description, properties.servers, bearerAuth, publicRoutes)
     }
+
+    /** Routes with a rule under `vaxcer.security.routes`, or null when the document does not mark public routes. */
+    private fun configuredSecurityRoutes(info: OpenApiInfo, environment: Environment): Set<String>? {
+        if (!info.bearerAuth || environment.property<Boolean>("vaxcer.security.enabled") != true) return null
+        // A custom RouteAccess can enable security without vaxcer-security. Then no route has @AccessPolicy.
+        if (!securityAnnotationsPresent) return null
+        return environment.bind<SecurityRoutes>("vaxcer.security").routes.mapTo(HashSet()) { "${it.method.name} ${it.path}" }
+    }
+}
+
+private val securityAnnotationsPresent: Boolean = try {
+    Class.forName("io.vaxcer.security.AccessPolicy", false, OpenApiModule::class.java.classLoader)
+    true
+} catch (_: ClassNotFoundException) {
+    false
+}
+
+/**
+ * Keeps one route for each method and path, because an OpenAPI path item has one operation per method.
+ * Prefers the route of [defaultVersion], then the route without a version, then the highest version.
+ */
+internal fun documentedRoutes(routes: List<Route>, defaultVersion: String?): List<Route> {
+    val chosen = LinkedHashMap<Pair<HttpMethod, String>, Route>()
+    for (route in routes) {
+        val key = route.method to route.pattern.raw
+        val current = chosen[key]
+        if (current == null || documentationRank(route, defaultVersion) > documentationRank(current, defaultVersion)) chosen[key] = route
+    }
+    val kept = chosen.values.toSet()
+    return routes.filter { it in kept }
+}
+
+private class DocumentationRank(val tier: Int, val version: String?) : Comparable<DocumentationRank> {
+    override fun compareTo(other: DocumentationRank): Int =
+        if (tier != other.tier) tier.compareTo(other.tier) else compareVersions(version.orEmpty(), other.version.orEmpty())
+}
+
+private fun documentationRank(route: Route, defaultVersion: String?): DocumentationRank = when (route.version) {
+    null -> DocumentationRank(1, null)
+    defaultVersion -> DocumentationRank(2, route.version)
+    else -> DocumentationRank(0, route.version)
+}
+
+/** Compares dot-separated versions by number where both parts are numbers, for example `1.10` after `1.9`. */
+private fun compareVersions(a: String, b: String): Int {
+    val left = a.split('.')
+    val right = b.split('.')
+    for (i in 0 until maxOf(left.size, right.size)) {
+        val l = left.getOrElse(i) { "" }
+        val r = right.getOrElse(i) { "" }
+        val ln = l.toLongOrNull()
+        val rn = r.toLongOrNull()
+        val result = if (ln != null && rn != null) ln.compareTo(rn) else l.compareTo(r)
+        if (result != 0) return result
+    }
+    return 0
 }
 
 /** The part of `vaxcer.security` that the document needs. */

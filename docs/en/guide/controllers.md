@@ -49,6 +49,50 @@ class OrderController(private val orders: OrderService) {
 
 Different paths can use different variable names, as in `GET /orders/{id}` and `POST /orders/{orderId}/items`. When you add a method to the same path, keep the variable names. If `GET /orders/{id}` is registered, you can add `PATCH /orders/{id}`. Registering `PATCH /orders/{orderId}` instead causes startup to fail.
 
+## API versions {#api-versioning}
+
+To serve handlers with different response formats on the same path, use `@ApiVersion`. On a function, it applies to that handler. On a class, it applies to every handler in the class. A function annotation takes precedence over the class annotation.
+
+```kotlin
+@Controller
+class OrderController(private val orders: OrderService) {
+    @GetMapping("/orders/{id}")
+    suspend fun find(@PathVariable id: Long): OrderV2 = orders.findV2(id)
+
+    @GetMapping("/orders/{id}")
+    @ApiVersion("1")
+    suspend fun findV1(@PathVariable id: Long): OrderV1 = orders.findV1(id)
+}
+```
+
+Set where vaxcer reads the version of a request in `vaxcer.server.api-version`. Set `header`, `query-parameter`, or both. If you set both, vaxcer reads the header first.
+
+```toml
+[vaxcer.server.api-version]
+header = "API-Version"
+query-parameter = "version"   # Optional.
+default-version = "1"         # Optional. Used when a request names no version.
+```
+
+For one method and path, vaxcer selects a handler in this order:
+
+1. The `@ApiVersion` handler of the requested version
+2. The handler without `@ApiVersion`
+3. If neither exists, a 400 response. The message lists the supported versions.
+
+A request without a version asks for `default-version`. If `default-version` is not set, such a request can select only the handler without `@ApiVersion`. In the example above, a request without a version or with `API-Version: 1` calls `findV1`. A request with `API-Version: 2` calls `find`.
+
+- vaxcer compares versions as exact strings. `1` and `1.0` are different versions.
+- If the same method, path, and version are registered twice, the application does not start. With [KSP](./ksp#validation), the build checks this.
+- All versions of one method and path must use the same path template. For example, `/café` and `/caf%C3%A9` cannot be versions of one route.
+- If the path and method match but no handler serves the requested version, the response is 400. vaxcer does not try a route with a path variable that also matches the path.
+- When `header` is set, a response from a handler of a versioned path has `Vary` with that header, so a shared cache keeps one response for each version.
+- All versions of one method and path must agree on whether they stream the request body. The server decides this from the path before it reads the headers.
+- If a handler has `@ApiVersion` and neither `header` nor `query-parameter` is set, the application does not start.
+- A configured rule of the [access policies](./security#access-policy) applies to all versions. You can set `@AccessPolicy` on each versioned handler.
+- The [OpenAPI document](./openapi#limitations) contains one handler for each method and path.
+- For a lambda route, set the version with `Router.add(method, path, version, handler)`.
+
 ## Parameters
 
 | Declaration | Value |

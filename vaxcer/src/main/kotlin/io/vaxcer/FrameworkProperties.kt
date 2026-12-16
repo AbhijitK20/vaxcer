@@ -11,6 +11,7 @@ import io.vaxcer.web.server.CompressionConfig
 import io.vaxcer.web.server.SslConfig
 import java.nio.file.Path
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -58,6 +59,9 @@ internal data class ServerProperties(
     val maxConcurrentRequests: Int? = null,
     /** Returns 503 when a handler does not produce a response in time. "0s", the default, disables the limit. */
     val requestTimeout: Duration = Duration.ZERO,
+    /** Writes error responses of the default error handler in the RFC 9457 `application/problem+json` format. */
+    val problemDetails: Boolean = false,
+    val apiVersion: ApiVersionProperties = ApiVersionProperties(),
     val ssl: SslProperties = SslProperties(),
     val http2: Http2Properties = Http2Properties(),
     val compression: CompressionProperties = CompressionProperties(),
@@ -88,6 +92,23 @@ internal data class SslProperties(
     )
 
     override fun toString(): String = "SslProperties(enabled=$enabled)"
+}
+
+/** Settings under `vaxcer.server.api-version`. Set [header] or [queryParameter] to route requests to `@ApiVersion` handlers. */
+internal data class ApiVersionProperties(
+    val header: String? = null,
+    val queryParameter: String? = null,
+    val defaultVersion: String? = null,
+) {
+    fun toConfig(): io.vaxcer.web.routing.ApiVersionConfig? {
+        if (header == null && queryParameter == null) {
+            check(defaultVersion == null) {
+                "vaxcer.server.api-version.default-version requires vaxcer.server.api-version.header or query-parameter"
+            }
+            return null
+        }
+        return io.vaxcer.web.routing.ApiVersionConfig(header, queryParameter, defaultVersion)
+    }
 }
 
 internal data class Http2Properties(val enabled: Boolean = false, val maxConcurrentStreams: Int = 100)
@@ -212,7 +233,38 @@ internal data class HttpClientProperties(
     val propagateRequestId: Boolean = true,
     val followRedirects: Boolean = true,
     val maxResponseSize: DataSize = DataSize.ofMegabytes(10),
+    val retry: HttpClientRetryProperties = HttpClientRetryProperties(),
+    val circuitBreaker: HttpClientCircuitBreakerProperties = HttpClientCircuitBreakerProperties(),
 ) {
     internal fun toOptions() =
         io.vaxcer.web.client.WebClientOptions(connectTimeout, readTimeout, propagateRequestId, followRedirects, maxResponseSize.bytes)
+
+    /** Retry runs outside the circuit breaker, so an open circuit ends the retries. Both run after application interceptors. */
+    internal fun resilienceInterceptors(): List<io.vaxcer.web.client.ClientInterceptor> = buildList {
+        if (retry.enabled) add(io.vaxcer.web.client.RetryInterceptor(retry.toPolicy()))
+        if (circuitBreaker.enabled) add(io.vaxcer.web.client.CircuitBreakerInterceptor(circuitBreaker.toPolicy()))
+    }
+}
+
+/** Settings under `vaxcer.http.client.retry`. */
+internal data class HttpClientRetryProperties(
+    val enabled: Boolean = false,
+    val maxAttempts: Int = 3,
+    val initialBackoff: Duration = 100.milliseconds,
+    val maxBackoff: Duration = 2.seconds,
+    val multiplier: Double = 2.0,
+    val statuses: List<Int> = listOf(502, 503, 504),
+    val methods: List<HttpMethod> = listOf(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS, HttpMethod.PUT, HttpMethod.DELETE),
+) {
+    fun toPolicy() = io.vaxcer.web.client.RetryPolicy(maxAttempts, initialBackoff, maxBackoff, multiplier, statuses.toSet(), methods.toSet())
+}
+
+/** Settings under `vaxcer.http.client.circuit-breaker`. */
+internal data class HttpClientCircuitBreakerProperties(
+    val enabled: Boolean = false,
+    val failureThreshold: Int = 5,
+    val openDuration: Duration = 30.seconds,
+    val failureStatuses: List<Int> = listOf(500, 502, 503, 504),
+) {
+    fun toPolicy() = io.vaxcer.web.client.CircuitBreakerPolicy(failureThreshold, openDuration, failureStatuses.toSet())
 }

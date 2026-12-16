@@ -82,7 +82,7 @@ DTO가 `@JsonSetter`를 붙인 메서드나 필드로 값을 받으면 스키마
 [보안 모듈](./security)을 켜면(`vaxcer.security.enabled = true`) 라우트에서 생성한 문서에 JWT bearer 스킴이 들어갑니다.
 
 - `components.securitySchemes.bearerAuth`에 `type: http`, `scheme: bearer` 스킴을 선언하고, 문서 전체에 이 스킴을 요구합니다.
-- `vaxcer.security.routes`에서 `PUBLIC` 정책인 라우트는 `security: []`로 표시해 인증 없이 호출할 수 있음을 나타냅니다.
+- `vaxcer.security.routes`나 `@AccessPolicy`에서 `PUBLIC` 정책인 라우트는 `security: []`로 표시해 인증 없이 호출할 수 있음을 나타냅니다.
 - 그 밖의 라우트에는 401, 403 응답을 표시합니다.
 
 앞단 게이트웨이가 인증하는 경우처럼 직접 정하려면 `bearer-auth`를 지정하세요. 보안 모듈을 끈 상태에서는 `PUBLIC` 정책을 읽지 않으므로 모든 operation이 스킴을 요구합니다.
@@ -99,3 +99,4 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 - 파라미터가 있는 컨트롤러 함수에는 기본 응답과 함께 400 응답을 표시합니다. 오류 응답의 본문 스키마는 `@ApiResponse`로 지정합니다.
 - Swagger UI는 jsDelivr CDN에서 스크립트를 받습니다. CDN에 접근할 수 없으면 `vaxcer.openapi.path`에 설정한 경로에서 JSON 문서를 직접 확인하세요.
 - 보안 모듈을 켜면 두 경로에도 접근 정책을 지정하세요. 운영 환경에서는 문서를 공개할지 먼저 정하세요.
+- 한 메서드와 경로에 [API 버전](./controllers#api-versioning)별 핸들러가 여러 개 있으면 하나만 문서에 넣습니다. `vaxcer.server.api-version.default-version`의 핸들러, `@ApiVersion`이 없는 핸들러, 가장 높은 버전의 핸들러 순서로 고릅니다. 버전은 점으로 나눈 숫자를 비교합니다. 버전이 있는 핸들러의 operation에는 `vaxcer.server.api-version`의 헤더나, 헤더가 없으면 쿼리 파라미터를 그 핸들러의 버전 값으로 표시합니다. 기본 버전이 아니면 필수 파라미터입니다.

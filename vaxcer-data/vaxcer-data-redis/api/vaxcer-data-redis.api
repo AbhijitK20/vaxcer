@@ -10,6 +10,11 @@ public final class io/vaxcer/data/redis/Redis : java/lang/AutoCloseable {
 	public final fun getDisplayUrl ()Ljava/lang/String;
 }
 
+public final class io/vaxcer/data/redis/RedisJobLock : io/vaxcer/core/JobLock {
+	public fun <init> (Lio/vaxcer/data/redis/Redis;)V
+	public fun tryLock-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/vaxcer/data/redis/RedisModule : io/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
 	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V

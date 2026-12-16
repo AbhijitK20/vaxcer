@@ -76,3 +76,12 @@ class OrderControllerTest {
     }
 }
 ```
+
+## Call API version handlers {#api-version}
+
+To call [`@ApiVersion`](./controllers#api-versioning) handlers, pass an `ApiVersionConfig` with the values of the application's `vaxcer.server.api-version`. A request with the version header calls the handler of that version.
+
+```kotlin
+val client = ControllerTestClient(OrderController(), apiVersion = ApiVersionConfig(header = "API-Version"))
+client.get("/orders/1") { header("API-Version", "1") }.expectStatus(200)
+```

@@ -30,6 +30,33 @@ suspend fun find(id: Long): User =
 
 To change the error format, register an `ErrorHandler` Vaxel. It replaces `DefaultErrorHandler`.
 
+## Problem Details format {#problem-details}
+
+To return errors in the [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) format, turn on `vaxcer.server.problem-details`.
+
+```toml
+[vaxcer.server]
+problem-details = true
+```
+
+The default error handler responds with `Content-Type: application/problem+json`. The 404 response above changes to this one.
+
+```json
+{"type":"about:blank","title":"Not Found","status":404,"detail":"User 99 was not found","instance":"/users/99"}
+```
+
+| Default format | Problem Details format |
+|---|---|
+| `status` | `status` |
+| `error` | `title` |
+| `message` | `detail` |
+| `path` | `instance` |
+| None | `type`. Always `about:blank` |
+
+A validation failure adds the same `errors` array. An unexpected exception produces a 500 response without `detail`. If you throw a `ResponseStatusException` with a reason, the response includes that reason in `detail`, even for status 500.
+
+This setting applies only to responses from `DefaultErrorHandler`. It does not change the return value of an `@ExceptionHandler`, a custom `ErrorHandler`, the 401 and 403 responses of the [security module](./security#error-responses), or the 429 responses of [rate limiting](./rate-limiting). `ControllerTestClient` always uses the default format.
+
 ## @ExceptionHandler
 
 Attach `@ExceptionHandler` to a controller method to handle exceptions from that controller. Put the method in a `@ControllerAdvice` class to share it across controllers.

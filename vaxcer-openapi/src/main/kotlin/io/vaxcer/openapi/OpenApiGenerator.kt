@@ -26,6 +26,7 @@ import io.vaxcer.web.http.StandardHttpStatus
 import io.vaxcer.web.json.JsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.mvc.HandlerInfo
+import io.vaxcer.web.routing.ApiVersionConfig
 import io.vaxcer.web.routing.Route
 import io.vaxcer.web.template.View
 import kotlinx.coroutines.flow.Flow
@@ -101,6 +102,9 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     public constructor(info: OpenApiInfo = OpenApiInfo()) : this(DEFAULT_SPEC_VERSION, info)
 
     private val isOpenApi32 = specVersion == "3.2.0" || specVersion == "3.2.1"
+
+    /** Where requests name the API version. A versioned route then documents that header or query parameter. */
+    internal var apiVersion: ApiVersionConfig? = null
 
     init {
         require(specVersion == DEFAULT_SPEC_VERSION || isOpenApi32) {
@@ -249,11 +253,20 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         for (variable in route.pattern.variableNames) {
             if (variable !in bound) parameters.add(0, parameter(variable, "path", true, mapOf("type" to "string")))
         }
+        versionParameter(route)?.let { parameters += it }
         if (parameters.isNotEmpty()) operation["parameters"] = parameters
         val secured = info.bearerAuth && "${route.method.name} ${route.pattern.raw}" !in info.publicRoutes
         if (info.bearerAuth && !secured) operation["security"] = emptyList<Any>()
         operation["responses"] = responses(handler, hasInput, secured)
         return operation
+    }
+
+    /** The header, or else the query parameter, that selects [route]. A request without it reaches the route only through the default version. */
+    private fun versionParameter(route: Route): Map<String, Any?>? {
+        val version = route.version ?: return null
+        val source = apiVersion ?: return null
+        val (name, location) = source.header?.let { it to "header" } ?: (source.queryParameter!! to "query")
+        return parameter(name, location, version != source.defaultVersion, mapOf("type" to "string", "enum" to listOf(version)))
     }
 
     private fun parameter(name: String, location: String, required: Boolean, schema: Map<String, Any?>, doc: Schema? = null) = buildMap {

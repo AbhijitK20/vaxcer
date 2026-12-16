@@ -12,6 +12,7 @@ import io.vaxcer.web.routing.decodePathSegment
 
 private const val WEB = "io.vaxcer.web.annotation."
 private const val REQUEST_MAPPING = "${WEB}RequestMapping"
+private const val API_VERSION = "${WEB}ApiVersion"
 private val shortcuts = mapOf(
     "${WEB}GetMapping" to "GET",
     "${WEB}PostMapping" to "POST",
@@ -39,12 +40,14 @@ internal class RouteValidator(resolver: Resolver, private val report: (String, K
     fun controller(type: KSClassDeclaration, conditional: Boolean) {
         val packageName = type.packageName.asString()
         val prefix = type.prefix()
+        val classVersion = type.annotation(API_VERSION)?.argument("value") as? String
         for (function in type.getAllFunctions()) {
             if (function.extensionReceiver != null) continue
             val (path, methods) = mapping(function, prefix, client = false) ?: continue
             val name = "${type.qualifiedName?.asString()}.${function.simpleName.asString()}"
+            val version = function.annotation(API_VERSION)?.argument("value") as? String ?: classVersion
             val keys = try {
-                controllerRoutes(packageName, path, methods, function.bindings(client = false))
+                controllerRoutes(packageName, path, methods, function.bindings(client = false), version)
             } catch (e: IllegalArgumentException) {
                 report("$name: ${e.message}", function)
                 continue
@@ -120,10 +123,19 @@ internal class RouteValidator(resolver: Resolver, private val report: (String, K
     }
 }
 
-/** A null segment is a variable. A literal, including an encoded slash, occupies one segment. */
-internal data class RouteKey(val packageName: String, val method: String, val segments: List<String?>)
+/**
+ * A null segment is a variable. A literal, including an encoded slash, occupies one segment.
+ * Routes with different API versions on the same method and path do not conflict.
+ */
+internal data class RouteKey(val packageName: String, val method: String, val segments: List<String?>, val version: String? = null)
 
-internal fun controllerRoutes(packageName: String, path: String, methods: List<String>, bound: Set<String>): List<RouteKey> {
+internal fun controllerRoutes(
+    packageName: String,
+    path: String,
+    methods: List<String>,
+    bound: Set<String>,
+    version: String? = null,
+): List<RouteKey> {
     require(methods.isNotEmpty()) { "Specify an HTTP method in @RequestMapping for '$path'" }
     require(methods.distinct().size == methods.size) { "@RequestMapping contains a duplicate HTTP method for '$path'" }
     val declared = linkedSetOf<String>()
@@ -139,7 +151,7 @@ internal fun controllerRoutes(packageName: String, path: String, methods: List<S
     for (name in bound) {
         require(name in declared) { "Path variable '$name' is not declared in '$path'. Available path variables: $declared" }
     }
-    return methods.map { RouteKey(packageName, it, segments) }
+    return methods.map { RouteKey(packageName, it, segments, version) }
 }
 
 internal fun clientRouteError(path: String, methods: List<String>, bound: Set<String>, bodies: Int): String? {

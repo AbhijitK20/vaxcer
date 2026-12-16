@@ -31,6 +31,10 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.idle-timeout` | `60s` | Closes a connection with no request in progress and no traffic. `0s` turns it off |
 | `vaxcer.server.request-read-timeout` | `30s` | Time limit for reading HTTP/1.1 request headers and any buffered body. `0s` turns it off. [When the read timer starts](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
+| `vaxcer.server.api-version.header` | None | Request header that carries the API version. [API versions](../guide/controllers#api-versioning) |
+| `vaxcer.server.api-version.query-parameter` | None | Query parameter that carries the API version. The header takes precedence |
+| `vaxcer.server.api-version.default-version` | None | Version for a request that names none. Requires `header` or `query-parameter` |
+| `vaxcer.server.problem-details` | `false` | Sends default error responses in the RFC 9457 `application/problem+json` format. [Problem Details format](../guide/errors#problem-details) |
 | `vaxcer.server.max-concurrent-requests` | Unlimited | Maximum active HTTP requests across the server. Positive integer. Excess requests receive 503 |
 | `vaxcer.server.response-write-timeout` | `0s` | Maximum time without progress while a streaming response write is pending. `0s` turns it off |
 | `vaxcer.server.body-read-timeout` | `30s` | If no data arrives for this long, the streaming body reader throws an exception with status 408. The server closes the HTTP/1.1 connection or the affected HTTP/2 stream. Time paused for backpressure does not count. `0s` turns it off |
@@ -114,6 +118,17 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.http.client.propagate-request-id` | `true` | Forward `X-Request-Id` during request handling |
 | `vaxcer.http.client.follow-redirects` | `true` | Follow redirects according to the JDK's `NORMAL` policy |
 | `vaxcer.http.client.max-response-size` | `10MB` | Must be positive. For buffered responses, the client throws `WebClientRequestException` if the declared or actual body size exceeds the limit. For responses to `HEAD` and for 304 responses, only received bytes count. For 2xx streams, the limit applies to each [NDJSON](../guide/http-client#ndjson) line or [SSE](../guide/http-client#sse) event, excluding line endings |
+| `vaxcer.http.client.retry.enabled` | `false` | Retry requests of the default client. [Retries](../guide/http-client#retry) |
+| `vaxcer.http.client.retry.max-attempts` | `3` | Maximum number of attempts, including the first one |
+| `vaxcer.http.client.retry.initial-backoff` | `100ms` | Wait before the second attempt |
+| `vaxcer.http.client.retry.max-backoff` | `2s` | Upper limit of the wait. If `Retry-After` is longer, the client does not retry |
+| `vaxcer.http.client.retry.multiplier` | `2.0` | Factor applied to the wait after each attempt. At least 1.0 |
+| `vaxcer.http.client.retry.statuses` | `[502, 503, 504]` | Response statuses to retry |
+| `vaxcer.http.client.retry.methods` | `["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]` | Request methods to retry |
+| `vaxcer.http.client.circuit-breaker.enabled` | `false` | Use a circuit breaker in the default client. [Circuit breaker](../guide/http-client#circuit-breaker) |
+| `vaxcer.http.client.circuit-breaker.failure-threshold` | `5` | Consecutive failures that open the circuit |
+| `vaxcer.http.client.circuit-breaker.open-duration` | `30s` | Time from opening the circuit to the trial request |
+| `vaxcer.http.client.circuit-breaker.failure-statuses` | `[500, 502, 503, 504]` | Response statuses that count as failures |
 
 ## vaxcer.data {#data}
 
@@ -207,7 +222,7 @@ When you set `source`, the JSON file supplies the document content. In this mode
 | `vaxcer.openapi.servers` | `[]` | URLs for `servers` |
 | `vaxcer.openapi.ui` | `false` | Register the Swagger UI page |
 | `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI path |
-| `vaxcer.openapi.bearer-auth` | Value of `vaxcer.security.enabled` | Declare a JWT bearer scheme and require it on every operation, except routes with a `PUBLIC` policy |
+| `vaxcer.openapi.bearer-auth` | Value of `vaxcer.security.enabled` | Declare a JWT bearer scheme and require it on every operation, except routes with a `PUBLIC` rule or `@AccessPolicy(AccessMode.PUBLIC)` |
 
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 
@@ -218,6 +233,7 @@ When you set `source`, the JSON file supplies the document content. In this mode
 | `vaxcer.security.audience` | Required | Audience value identifying this API |
 | `vaxcer.security.jwks-uri` | Required | HTTPS endpoint for public signing keys |
 | `vaxcer.security.roles-claim` | `roles` | Claim containing the list of roles |
-| `vaxcer.security.routes` | Empty list | Access policies by registered method and path pattern. vaxcer denies access to handlers missing from the list |
+| `vaxcer.security.algorithms` | `["RS256"]` | Accepted JWS signature algorithms. RSA: `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`. EC: `ES256`, `ES384`, `ES512` |
+| `vaxcer.security.routes` | Empty list | Access policies by registered method and path pattern. A rule takes precedence over the `@AccessPolicy` of the same route. vaxcer denies access to handlers with neither a rule nor an annotation |
 
 For a policy example, see [Authentication and authorization](../guide/security).

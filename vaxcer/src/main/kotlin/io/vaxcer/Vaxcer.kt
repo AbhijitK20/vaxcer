@@ -144,11 +144,12 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
     val router = Router().apply { builder.routeBlocks.forEach { routes(it) } }
     builder.configureBlocking(settings.blocking)
     val webHandler = WebHandler(
-        router, DefaultErrorHandler(codec), (builder.filters + settings.frameworkFilters).sortedByOrder(),
+        router, DefaultErrorHandler(codec, settings.problemDetails), (builder.filters + settings.frameworkFilters).sortedByOrder(),
         access = settings.routeAccess(builder.routeAccess),
         requestTimeout = settings.requestTimeout,
         notFound = settings.staticResources(),
         multipart = settings.multipart,
+        apiVersion = settings.apiVersion(router),
     )
     return NettyHttpServer(settings.serverConfig(builder.installShutdownHook), webHandler, hookGracePeriod = settings.shutdownGracePeriod)
 }
@@ -257,6 +258,17 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             if (server.accessLog.enabled) add(AccessLogFilter())
         }
         val requestTimeout: Duration? = server.requestTimeout.takeIf { it.isPositive() }
+        val problemDetails: Boolean = server.problemDetails
+
+        /** Fails when a route declares a version that no request could select. */
+        fun apiVersion(router: Router): io.vaxcer.web.routing.ApiVersionConfig? {
+            val config = server.apiVersion.toConfig()
+            val versioned = router.routes.filter { it.version != null }
+            check(config != null || versioned.isEmpty()) {
+                "Routes declare an API version, but vaxcer.server.api-version sets no header or query-parameter: ${versioned.joinToString()}"
+            }
+            return config
+        }
         val multipart: MultipartConfig = server.multipart.toConfig()
 
         fun staticResources(): StaticResources? =
@@ -387,7 +399,11 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         contributors.forEach { router.routes(it::register) }
         if (settings.health.enabled) {
             val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health, codec, readiness)
-            val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
+            // A route that only some versions serve also takes the path, for example with a default version.
+            val versions = listOf<String?>(null) + router.routes.mapNotNullTo(LinkedHashSet()) { it.version }
+            val taken = health.paths.filter { path ->
+                versions.any { (router.match(HttpMethod.GET, path, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
+            }
             check(taken.isEmpty()) {
                 "The built-in health endpoint conflicts with application routes: GET ${taken.joinToString()}. " +
                     "Remove those routes, change vaxcer.health.path, or set vaxcer.health.enabled = false."
@@ -410,6 +426,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             requestTimeout = settings.requestTimeout,
             notFound = settings.staticResources(),
             multipart = settings.multipart,
+            apiVersion = settings.apiVersion(router),
         )
         val observer = container.getOrNull<HttpExchangeObserver>()
         return NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping).start()
@@ -422,15 +439,18 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             JacksonJsonCodec(resolver.resolve(InjectionPoint(JsonMapper::class))!!)
         })
         container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "Vaxcer default") { resolver ->
-            DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!)
+            val problemDetails = container.environment.property<Boolean>("vaxcer.server.problem-details") == true
+            DefaultErrorHandler(resolver.resolve(InjectionPoint(JsonCodec::class))!!, problemDetails)
         })
         if (ValidationSupport.isAvailable()) ValidationSupport.registerDefaults(container)
         container.register(VaxelDefinition("webClient", WebClient::class, fallback = true, source = "Vaxcer default") { resolver ->
+            val properties = container.environment.bind<HttpClientProperties>("vaxcer.http.client")
             @Suppress("UNCHECKED_CAST")
             WebClient.create(
                 codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!,
-                options = container.environment.bind<HttpClientProperties>("vaxcer.http.client").toOptions(),
-                interceptors = (resolver.resolve(InjectionPoint(ClientInterceptor::class, multiple = true)) as List<ClientInterceptor>).sortedByOrder(),
+                options = properties.toOptions(),
+                interceptors = (resolver.resolve(InjectionPoint(ClientInterceptor::class, multiple = true)) as List<ClientInterceptor>).sortedByOrder() +
+                    properties.resilienceInterceptors(),
             )
         })
 

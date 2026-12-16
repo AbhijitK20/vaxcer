@@ -1,6 +1,7 @@
 package io.vaxcer.web.mvc
 
 import io.vaxcer.runtime.BlockingWorkerRejectedException
+import io.vaxcer.web.annotation.ApiVersion
 import io.vaxcer.web.annotation.Blocking
 import io.vaxcer.web.annotation.Consumes
 import io.vaxcer.web.annotation.FormField
@@ -99,6 +100,7 @@ public class ControllerRegistrar(
         val type = controller::class
         val prefix = type.findAnnotation<RequestMapping>()?.path.orEmpty()
         val classBlocking = type.hasAnnotation<Blocking>()
+        val classVersion = type.findAnnotation<ApiVersion>()?.value
         val localHandlers = ExceptionHandlerResolver(
             ExceptionHandlerMethod.collect(controller, codec, invokers, bodyWriters, templateEngine).onEach { count(it.isGenerated) },
             type.simpleName ?: "controller",
@@ -111,9 +113,10 @@ public class ControllerRegistrar(
             check(mapping.methods.isNotEmpty()) { "$description: specify an HTTP method in @RequestMapping" }
             val path = MappingPaths.controllerPath(prefix, mapping.path)
             val handler = createHandler(controller, function, path, description, classBlocking, localHandlers)
+            val version = function.findAnnotation<ApiVersion>()?.value ?: classVersion
             for (method in mapping.methods) {
-                routes += router.add(method, path, handler)
-                log.debug("Mapped {} {} -> {}", method, path, description)
+                routes += router.add(method, path, version, handler)
+                log.debug("Mapped {} -> {}", routes.last(), description)
             }
         }
         return routes

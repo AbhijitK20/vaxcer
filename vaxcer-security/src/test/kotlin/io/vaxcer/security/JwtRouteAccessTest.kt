@@ -4,7 +4,15 @@ import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
+import io.vaxcer.web.annotation.Controller
+import io.vaxcer.web.annotation.GetMapping
+import io.vaxcer.web.annotation.PathVariable
+import io.vaxcer.web.json.JacksonJsonCodec
+import io.vaxcer.web.json.defaultJsonMapper
+import io.vaxcer.web.mvc.ControllerRegistrar
+import io.vaxcer.web.routing.Route
 import io.vaxcer.web.routing.Router
+import io.vaxcer.web.routing.routes
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -87,5 +95,51 @@ class JwtRouteAccessTest {
     @Test
     fun `when two policies name the same route then policy creation fails`() {
         assertFailsWith<IllegalArgumentException> { JwtRouteAccess(listOf(required, required)) { principal } }
+    }
+
+    @Test
+    fun `when a controller function has an access policy then it applies without a configured rule`() = runBlocking(RequestContext("test")) {
+        val annotated = controllerRoute(AnnotatedUsers())
+        request.headers["Authorization"] = "Bearer token"
+
+        assertNull(JwtRouteAccess(emptyList()) { principal }.authorize(request, annotated))
+        assertEquals(403, JwtRouteAccess(emptyList()) { principal.copy(roles = emptySet()) }.authorize(request, annotated)?.status?.code)
+    }
+
+    @Test
+    fun `when a configured rule and an annotation name the same route then the configured rule wins`() = runBlocking {
+        val annotated = controllerRoute(AnnotatedUsers())
+        val open = SecurityRule(HttpMethod.GET, "/users/{id}", AccessMode.PUBLIC)
+
+        assertNull(JwtRouteAccess(listOf(open)) { error("Unexpected token verification") }.authorize(request, annotated))
+    }
+
+    @Test
+    fun `when an annotation requires access without a permission then route registration fails`() {
+        val router = Router()
+        ControllerRegistrar(router, JacksonJsonCodec(defaultJsonMapper())).register(InvalidUsers())
+        val policy = JwtRouteAccess(emptyList()) { principal }
+        router.routes(policy::register)
+
+        val failure = assertFailsWith<IllegalStateException> { policy.afterRoutesRegistered() }
+        assertEquals(true, failure.message?.contains("InvalidUsers.find()"))
+    }
+
+    private fun controllerRoute(controller: Any): Route =
+        ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper())).register(controller).single()
+
+    @Controller
+    @AccessPolicy(AccessMode.AUTHENTICATED)
+    class AnnotatedUsers {
+        @GetMapping("/users/{id}")
+        @AccessPolicy(AccessMode.REQUIRE, roles = ["user"])
+        fun find(@PathVariable("id") id: String) = id
+    }
+
+    @Controller
+    class InvalidUsers {
+        @GetMapping("/users/{id}")
+        @AccessPolicy(AccessMode.REQUIRE)
+        fun find(@PathVariable("id") id: String) = id
     }
 }

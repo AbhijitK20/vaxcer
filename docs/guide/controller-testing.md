@@ -76,3 +76,12 @@ class OrderControllerTest {
     }
 }
 ```
+
+## API 버전 핸들러 호출 {#api-version}
+
+[`@ApiVersion`](./controllers#api-versioning) 핸들러를 호출하려면 앱의 `vaxcer.server.api-version`과 같은 값으로 `ApiVersionConfig`를 만들어 전달하세요. 요청에 버전 헤더를 지정하면 해당 버전의 핸들러를 호출합니다.
+
+```kotlin
+val client = ControllerTestClient(OrderController(), apiVersion = ApiVersionConfig(header = "API-Version"))
+client.get("/orders/1") { header("API-Version", "1") }.expectStatus(200)
+```

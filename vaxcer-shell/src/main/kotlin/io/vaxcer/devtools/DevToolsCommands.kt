@@ -34,6 +34,8 @@ internal class DevToolsCommands(private val container: VaxelContainer, private v
             is RouteMatch.Found -> result.route.describe() + " " + result.pathVariables
             is RouteMatch.MethodNotAllowed -> "Method not allowed. Allowed: " + result.allowed.joinToString()
             RouteMatch.NotFound -> "No matching route"
+            // This command sends no API version. Handlers without @ApiVersion would have matched.
+            is RouteMatch.UnsupportedVersion -> "Requires an API version. Supported: " + result.supported.sorted().joinToString()
         }
     }
 

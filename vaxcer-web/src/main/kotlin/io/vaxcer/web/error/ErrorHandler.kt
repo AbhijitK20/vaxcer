@@ -20,9 +20,17 @@ public fun interface ErrorHandler {
  * `{"status":404,"error":"Not Found","message":"...","path":"/users/1"}`
  * Validation failures also include `"errors":[{"field":"name","message":"..."}]`.
  *
+ * With [problemDetails], the response uses the RFC 9457 `application/problem+json` format:
+ * `{"type":"about:blank","title":"Not Found","status":404,"detail":"...","instance":"/users/1"}`.
+ * Validation failures add the same `errors` member.
+ *
  * A rejected cache load returns 503 without logging a stack trace. The response omits the cause of a 5xx error.
  */
-public class DefaultErrorHandler(private val codec: JsonCodec) : ErrorHandler {
+@OptIn(ExperimentalVersionOverloading::class)
+public class DefaultErrorHandler(
+    private val codec: JsonCodec,
+    @IntroducedAt("1.5.0") private val problemDetails: Boolean = false,
+) : ErrorHandler {
 
     override suspend fun handle(request: HttpRequest, error: Throwable): HttpResponse {
         val (status, message) = when (error) {
@@ -43,22 +51,32 @@ public class DefaultErrorHandler(private val codec: JsonCodec) : ErrorHandler {
 
     private fun response(request: HttpRequest, status: HttpStatus, error: Throwable, message: String?): HttpResponse {
         val body = LinkedHashMap<String, Any>()
-        body["status"] = status.code
-        body["error"] = status.reason
-        if (message != null) body["message"] = message
-        body["path"] = request.path
+        if (problemDetails) {
+            body["type"] = "about:blank"
+            body["title"] = status.reason
+            body["status"] = status.code
+            if (message != null) body["detail"] = message
+            body["instance"] = request.path
+        } else {
+            body["status"] = status.code
+            body["error"] = status.reason
+            if (message != null) body["message"] = message
+            body["path"] = request.path
+        }
         if (error is ValidationException) {
             body["errors"] = error.errors.map { mapOf("field" to it.field, "message" to it.message) }
         }
 
-        val headers = HttpHeaders.of(HttpHeaders.CONTENT_TYPE to JsonCodec.CONTENT_TYPE)
+        val headers = HttpHeaders.of(HttpHeaders.CONTENT_TYPE to if (problemDetails) PROBLEM_CONTENT_TYPE else JsonCodec.CONTENT_TYPE)
         if (error is MethodNotAllowedException) {
             headers[HttpHeaders.ALLOW] = error.allowed.sorted().joinToString(", ")
         }
         return HttpResponse(status, headers, codec.write(body))
     }
 
-    private companion object {
+    public companion object {
+        /** RFC 9457 media type for problem details. */
+        public const val PROBLEM_CONTENT_TYPE: String = "application/problem+json"
         private val log = LoggerFactory.getLogger(DefaultErrorHandler::class.java)
     }
 }

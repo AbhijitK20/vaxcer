@@ -26,7 +26,7 @@ class FixedDelayWorkerTest {
     @Test
     fun `each run waits for the previous run and its delay even after a failure`() = runTest {
         val starts = mutableListOf<Long>()
-        val worker = FixedDelayWorker("cleanup", 1.seconds, 2.seconds, StandardTestDispatcher(testScheduler)) {
+        val worker = FixedDelayWorker("cleanup", 1.seconds, 2.seconds, StandardTestDispatcher(testScheduler), null) {
             starts += currentTime
             delay(3.seconds)
             if (starts.size == 1) error("Task failed")

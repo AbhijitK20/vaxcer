@@ -242,6 +242,12 @@ public final class io/vaxcer/data/SortOrder : java/lang/Enum {
 	public static fun values ()[Lio/vaxcer/data/SortOrder;
 }
 
+public final class io/vaxcer/data/SqlJobLock : io/vaxcer/core/JobLock {
+	public fun <init> (Lio/vaxcer/data/DatabaseClient;Ljava/lang/String;)V
+	public synthetic fun <init> (Lio/vaxcer/data/DatabaseClient;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun tryLock-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/vaxcer/data/SqlJson {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;

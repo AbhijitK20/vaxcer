@@ -72,6 +72,14 @@ public abstract interface class io/vaxcer/core/EventPublisher {
 	public abstract fun publish (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class io/vaxcer/core/JobLease {
+	public abstract fun release-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class io/vaxcer/core/JobLock {
+	public abstract fun tryLock-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface annotation class io/vaxcer/core/Order : java/lang/annotation/Annotation {
 	public abstract fun value ()I
 }

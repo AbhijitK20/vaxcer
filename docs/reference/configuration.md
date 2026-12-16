@@ -31,6 +31,10 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.idle-timeout` | `60s` | 처리 중인 요청과 송수신이 없는 연결을 닫는 시간. `0s`이면 끔 |
 | `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간. `0s`이면 끔. [요청별 타이머 시작 시점](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
+| `vaxcer.server.api-version.header` | 없음 | API 버전을 읽을 요청 헤더. [API 버전](../guide/controllers#api-versioning) |
+| `vaxcer.server.api-version.query-parameter` | 없음 | API 버전을 읽을 쿼리 파라미터. 헤더가 있으면 헤더가 우선 |
+| `vaxcer.server.api-version.default-version` | 없음 | 요청에 버전이 없을 때 사용할 버전. `header`나 `query-parameter`가 필요 |
+| `vaxcer.server.problem-details` | `false` | 기본 오류 응답을 RFC 9457 `application/problem+json` 형식으로 보냄. [Problem Details 형식](../guide/errors#problem-details) |
 | `vaxcer.server.max-concurrent-requests` | 무제한 | 서버 전체에서 동시에 처리할 HTTP 요청 수의 상한. 양의 정수. 초과하면 503 |
 | `vaxcer.server.response-write-timeout` | `0s` | 스트리밍 응답의 쓰기가 진행되지 않아도 기다릴 시간. 쓰기 대기 중에만 적용. `0s`이면 끔 |
 | `vaxcer.server.body-read-timeout` | `30s` | 이 시간 동안 스트리밍 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생하고 HTTP/1.1 연결 또는 해당 HTTP/2 스트림이 닫힘. 백프레셔로 읽기를 멈춘 시간은 제외. `0s`이면 끔 |
@@ -114,6 +118,17 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.http.client.propagate-request-id` | `true` | 요청 처리 중이면 `X-Request-Id` 전달 |
 | `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
 | `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. 2xx 스트리밍 응답은 줄바꿈을 제외한 [NDJSON](../guide/http-client#ndjson) 한 줄 또는 [SSE](../guide/http-client#sse) 이벤트 하나에 같은 한도 적용 |
+| `vaxcer.http.client.retry.enabled` | `false` | 기본 클라이언트의 재시도 사용 여부. [재시도](../guide/http-client#retry) |
+| `vaxcer.http.client.retry.max-attempts` | `3` | 첫 시도를 포함한 최대 시도 횟수 |
+| `vaxcer.http.client.retry.initial-backoff` | `100ms` | 두 번째 시도 전 대기 시간 |
+| `vaxcer.http.client.retry.max-backoff` | `2s` | 대기 시간의 상한. `Retry-After`가 이보다 길면 재시도하지 않음 |
+| `vaxcer.http.client.retry.multiplier` | `2.0` | 시도마다 대기 시간에 곱하는 값. 1.0 이상 |
+| `vaxcer.http.client.retry.statuses` | `[502, 503, 504]` | 재시도할 응답 상태 |
+| `vaxcer.http.client.retry.methods` | `["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]` | 재시도할 요청 메서드 |
+| `vaxcer.http.client.circuit-breaker.enabled` | `false` | 기본 클라이언트의 서킷 브레이커 사용 여부. [서킷 브레이커](../guide/http-client#circuit-breaker) |
+| `vaxcer.http.client.circuit-breaker.failure-threshold` | `5` | 서킷을 여는 연속 실패 횟수 |
+| `vaxcer.http.client.circuit-breaker.open-duration` | `30s` | 서킷이 열린 뒤 시험 요청을 보내기까지의 시간 |
+| `vaxcer.http.client.circuit-breaker.failure-statuses` | `[500, 502, 503, 504]` | 실패로 세는 응답 상태 |
 
 ## vaxcer.data {#data}
 
@@ -207,7 +222,7 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 | `vaxcer.openapi.servers` | `[]` | `servers`에 넣을 URL 목록 |
 | `vaxcer.openapi.ui` | `false` | Swagger UI 페이지 등록 여부 |
 | `vaxcer.openapi.ui-path` | `/swagger-ui` | Swagger UI 경로 |
-| `vaxcer.openapi.bearer-auth` | `vaxcer.security.enabled` 값 | JWT bearer 보안 스킴을 선언하고 모든 operation에 요구. `PUBLIC` 정책 라우트는 제외 |
+| `vaxcer.openapi.bearer-auth` | `vaxcer.security.enabled` 값 | JWT bearer 보안 스킴을 선언하고 모든 operation에 요구. `PUBLIC` 정책이나 `@AccessPolicy(AccessMode.PUBLIC)` 라우트는 제외 |
 
 ## vaxcer.security (vaxcer-security) {#security-vaxcer-security}
 
@@ -218,6 +233,7 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 | `vaxcer.security.audience` | 필수 | 이 API를 식별하는 대상 값 |
 | `vaxcer.security.jwks-uri` | 필수 | 공개 서명 키를 제공하는 HTTPS 주소 |
 | `vaxcer.security.roles-claim` | `roles` | 역할 목록을 읽을 클레임 이름 |
-| `vaxcer.security.routes` | 빈 목록 | 등록 메서드·경로 패턴별 접근 정책. 목록에 없는 핸들러는 접근을 거부합니다. |
+| `vaxcer.security.algorithms` | `["RS256"]` | 허용할 JWS 서명 알고리즘. RSA는 `RS256`·`RS384`·`RS512`·`PS256`·`PS384`·`PS512`, EC는 `ES256`·`ES384`·`ES512` |
+| `vaxcer.security.routes` | 빈 목록 | 등록 메서드·경로 패턴별 접근 정책. 같은 라우트의 `@AccessPolicy`보다 우선합니다. 규칙과 어노테이션이 모두 없는 핸들러는 접근을 거부합니다. |
 
 정책 설정 예시는 [인증과 인가](../guide/security)를 참고하세요.
