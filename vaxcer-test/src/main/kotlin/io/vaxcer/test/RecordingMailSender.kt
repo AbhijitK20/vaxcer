@@ -1,5 +1,6 @@
 package io.vaxcer.test
 
+import io.vaxcer.mail.MailBody
 import io.vaxcer.mail.MailMessage
 import io.vaxcer.mail.MailSender
 
@@ -11,8 +12,20 @@ public class RecordingMailSender : MailSender {
     public val sentMessages: List<MailMessage> get() = synchronized(messages) { messages.toList() }
 
     override suspend fun send(message: MailMessage) {
-        synchronized(messages) { messages.add(message) }
+        val snapshot = message.copy(
+            to = message.to.toList(),
+            cc = message.cc.toList(),
+            bcc = message.bcc.toList(),
+            attachments = message.attachments.toList(),
+            inlineImages = message.inlineImages.toList(),
+            plainText = message.plainText.snapshot(),
+            html = message.html.snapshot(),
+        )
+        synchronized(messages) { messages.add(snapshot) }
     }
+
+    private fun MailBody?.snapshot(): MailBody? =
+        if (this is MailBody.Template) copy(model = model.toMap()) else this
 
     /** Removes all recorded messages. */
     public fun clear() {
