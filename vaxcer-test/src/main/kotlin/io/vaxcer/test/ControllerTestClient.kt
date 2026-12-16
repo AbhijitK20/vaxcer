@@ -1,6 +1,7 @@
 package io.vaxcer.test
 
 import io.netty.handler.codec.http.QueryStringDecoder
+import io.vaxcer.runtime.REQUEST_ID_MDC_KEY
 import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.error.DefaultErrorHandler
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.slf4j.MDCContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import tools.jackson.databind.json.JsonMapper
@@ -93,12 +95,13 @@ public class ControllerTestClient private constructor(
         } catch (_: IllegalArgumentException) {
             return HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST).forMethod(method)
         }
-        val context = RequestContext(requestIds.select(request.headers))
+        val requestId = requestIds.select(request.headers)
+        val context = RequestContext(requestId) + MDCContext(mapOf(REQUEST_ID_MDC_KEY to requestId))
         val response = withTimeout(input.timeout.toKotlinDuration()) {
             withContext(context) { handler.handle(request) }
         }
         check(response.webSocket == null) { "Use TestClient.webSocket() for a WebSocket upgrade" }
-        return response.forMethod(method, context).also { requestIds.setIfAbsent(it.headers, context.requestId) }
+        return response.forMethod(method, context).also { requestIds.setIfAbsent(it.headers, requestId) }
     }
 }
 
