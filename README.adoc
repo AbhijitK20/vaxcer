@@ -1,36 +1,23 @@
-= image:docs/public/brand/vaxcer-logo.svg[vaxcer]
+= image:docs/public/brand/vaxcer-logo.svg[vaxcer,300]
 :showtitle:
 :idprefix:
 :idseparator: -
 
-image:https://img.shields.io/badge/vaxcer-1.5.0-blue[vaxcer 1.5.0,link=docs/en/guide/getting-started.md]
-image:https://img.shields.io/badge/Java-25%2B-9C4F24[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
-image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
+image:https://img.shields.io/maven-central/v/io.github.vaxcer/vaxcer?strategy=releaseProperty&label=Maven%20Central&logo=apachemaven&logoColor=white&color=BC462B[vaxcer on Maven Central,link=https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer]
+image:https://img.shields.io/badge/Java-25%2B-9C4F24?logo=openjdk&logoColor=white[Java 25 or later,link=docs/en/guide/getting-started.md#compatibility]
+image:https://img.shields.io/badge/Kotlin-2.4%2B-7F52FF?logo=kotlin&logoColor=white[Kotlin 2.4 or later,link=docs/en/guide/getting-started.md#compatibility]
+image:https://github.com/vaxcer/vaxcer/actions/workflows/ci.yml/badge.svg?branch=main[CI on main,link=https://github.com/vaxcer/vaxcer/actions/workflows/ci.yml]
 image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
 
-vaxcer is a non-blocking Kotlin web framework built on Netty. Use annotations to map requests to controller functions. A controller receives its services through its constructor. By default, handlers run on the event loop. When a `suspend` handler suspends, the event loop can serve another request.
+vaxcer is a Kotlin web framework for building HTTP services with coroutines. By default, handlers run on a Netty link:docs/en/guide/execution-model.md[event loop]. When a handler suspends, the same thread can serve another request.
 
-== Install
-
-Use JDK 25. For a new application, link:docs/en/guide/project-cli.md[generate a Gradle project with the vaxcer CLI]. To add vaxcer to an existing Kotlin application, use these Maven Central coordinates in its `build.gradle.kts`.
-
-[source,kotlin]
-----
-// build.gradle.kts
-repositories {
-    mavenCentral()
-}
-
-dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.5.0")
-}
-----
-
-The `vaxcer` dependency includes Logback at runtime. You can link:docs/en/guide/getting-started.md#replace-the-logging-provider[replace the logging provider]. To try unreleased changes, use a link:docs/en/guide/getting-started.md#development-snapshot[development snapshot] or link:docs/en/guide/getting-started.md#build-from-source[build from source].
+https://vaxcer.github.io/vaxcer/en/[English docs] · https://vaxcer.github.io/vaxcer/[한국어 문서] · link:samples/hello[Sample app] · https://vaxcer.github.io/vaxcer/en/reference/changelog[Changelog] · https://discord.gg/4HzGDUJex4[Discord]
 
 == Handle a request
 
-Place the controller in the application class's package or one of its subpackages. vaxcer scans these packages at startup.
+For `GET /hello/Ada`, vaxcer calls `hello("Ada")` on the link:docs/en/guide/controllers.md[controller] and sends the returned map as JSON.
+
+Use JDK 25 and a Kotlin/JVM project with the Gradle Wrapper. Save this code in `src/main/kotlin/example/App.kt`.
 
 [source,kotlin]
 ----
@@ -55,7 +42,38 @@ fun main() {
 }
 ----
 
-Run `main`. In another terminal, send a request to `/hello/Ada` on the default port.
+`runVaxcer<App>()` looks for controllers in the `example` package and its subpackages. It starts the server on port `8080` by default.
+
+[[install]]
+== Run the server
+
+In `build.gradle.kts`, add the vaxcer dependency from Maven Central and set the entry point to `example.AppKt`. Kotlin generates this class for the `main` function in `App.kt`.
+
+[source,kotlin]
+----
+plugins {
+    kotlin("jvm") version "2.5.0"
+    application
+}
+
+repositories { mavenCentral() }
+
+kotlin { jvmToolchain(25) }
+application { mainClass.set("example.AppKt") }
+
+dependencies {
+    implementation("io.github.vaxcer:vaxcer:1.4.0")
+}
+----
+
+Start the server from the project root.
+
+[source,shell]
+----
+./gradlew run
+----
+
+In another terminal, request a greeting.
 
 [source,console]
 ----
@@ -63,20 +81,42 @@ $ curl -s http://localhost:8080/hello/Ada
 {"message":"Hello, Ada!"}
 ----
 
-The link:samples/hello[sample application] also shows constructor injection and a lambda route. In the default web mode, `runVaxcer` serves `/health`.
+The server also exposes a link:docs/en/guide/health.md[health endpoint] at `GET /health`.
 
-The link:docs/en/guide/getting-started.md[guides in this repository] follow `main`. Read the documentation online in https://vaxcer.github.io/vaxcer/en/[English] or https://vaxcer.github.io/vaxcer/[한국어].
+== Examples and guides
 
-== Support
+[cols="1,2",options="header"]
+|===
+|Task |Where to start
 
-See the link:SUPPORT.md[support guide] to ask a usage question, report a bug, or request a feature. To chat with the community, join the https://discord.gg/4HzGDUJex4[vaxcer Discord server].
+|Create a project
+|The link:docs/en/guide/project-cli.md[vaxcer CLI] generates a Gradle project with a sample controller.
 
-== Contributing
+|Inject a service
+|In the sample app, vaxcer injects `UserService` through the link:samples/hello/src/main/kotlin/io/vaxcer/samples/hello/Users.kt[`UserController` constructor].
 
-Preview the documentation for `main` in https://vaxcer.github.io/vaxcer/dev/en/[English] or https://vaxcer.github.io/vaxcer/dev/[한국어].
+|Add a lambda route
+|link:samples/hello/src/main/kotlin/io/vaxcer/samples/hello/HelloApplication.kt[`HelloApplication.kt`] registers `GET /ping` alongside the controller routes.
 
-See the link:CONTRIBUTING.md[contributor guide] to build vaxcer from source, run the tests, and submit a change.
+|Change the logging provider
+|vaxcer includes Logback at runtime. If your app uses another SLF4J provider, link:docs/en/guide/getting-started.md#replace-the-logging-provider[exclude Logback].
 
-== Security and license
+|Try unreleased changes
+|Use a link:docs/en/guide/getting-started.md#development-snapshot[development snapshot] or link:docs/en/guide/getting-started.md#build-from-source[build from source].
+|===
 
-See the link:SECURITY.md[security policy] for supported releases and private reporting. vaxcer is distributed under the link:LICENSE[MIT License].
+The link:docs/en/guide/getting-started.md[guides in this repository] follow `main`. Read them online in https://vaxcer.github.io/vaxcer/dev/en/[English] or https://vaxcer.github.io/vaxcer/dev/[한국어].
+
+== Support and contributions
+
+* link:SUPPORT.md[Ask a question, report a bug, or request a feature].
+* link:CONTRIBUTING.md[Build vaxcer from source and submit a pull request].
+* link:SECURITY.md[Check supported releases and report vulnerabilities privately].
+
+vaxcer is available under the link:LICENSE[MIT License].
+
+== Sponsors
+
+image:https://wsrv.nl/?url=github.com/team-cowork.png&w=64&h=64&fit=cover&bg=white&mask=circle&output=png&maxage=1d[team-cowork,32,link=https://github.com/team-cowork]{nbsp}
+image:https://wsrv.nl/?url=github.com/ZaMan0806.png&w=64&h=64&fit=cover&bg=white&mask=circle&output=png&maxage=1d[ZaMan0806,32,link=https://github.com/ZaMan0806]{nbsp}
+image:https://wsrv.nl/?url=github.com/LIMSIHYEON.png&w=64&h=64&fit=cover&bg=white&mask=circle&output=png&maxage=1d[LIMSIHYEON,32,link=https://github.com/LIMSIHYEON]

@@ -102,6 +102,17 @@
   padding: 0;
 }
 
+.sponsor-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sponsor-list img {
+  border-radius: 50%;
+  background: white;
+}
+
 .data-bookmarks a:not(:target) {
   display: none;
 }

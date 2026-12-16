@@ -68,3 +68,13 @@ class HelloController {
 저장소의 가이드는 `main`을 기준으로 작성합니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다. 업그레이드하기 전에 [버전별 변경 사항](/reference/changelog)을 확인하세요.
 
 AI 도구에서 읽을 수 있는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt)도 제공합니다.
+
+## 후원자 {#sponsors}
+
+<!-- #region sponsor-list -->
+<div class="sponsor-list">
+  <a href="https://github.com/team-cowork"><img src="https://github.com/team-cowork.png?size=64" alt="team-cowork" width="32" height="32"></a>
+  <a href="https://github.com/ZaMan0806"><img src="https://github.com/ZaMan0806.png?size=64" alt="ZaMan0806" width="32" height="32"></a>
+  <a href="https://github.com/LIMSIHYEON"><img src="https://github.com/LIMSIHYEON.png?size=64" alt="LIMSIHYEON" width="32" height="32"></a>
+</div>
+<!-- #endregion sponsor-list -->
