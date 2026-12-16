@@ -16,4 +16,6 @@ description = "Bearer JWT authentication, route authorization, and HTTP sessions
 dependencies {
     api(project(":vaxcer-web"))
     implementation(libs.nimbus.jose.jwt)
+    // Only RedisSessionStore uses it. Applications that use that class add vaxcer-data-redis.
+    compileOnly(project(":vaxcer-data:vaxcer-data-redis"))
 }

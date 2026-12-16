@@ -30,6 +30,14 @@ public final class io/vaxcer/security/JwtRouteAccessKt {
 	public static final fun currentPrincipalOrNull (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class io/vaxcer/security/RedisSessionStore : io/vaxcer/security/SessionStore {
+	public fun <init> (Lio/vaxcer/data/redis/RedisOperations;Ljava/lang/String;)V
+	public synthetic fun <init> (Lio/vaxcer/data/redis/RedisOperations;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun save-exY8QGI (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/vaxcer/security/SecurityModule : io/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
 	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
