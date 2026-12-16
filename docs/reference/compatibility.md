@@ -4,7 +4,9 @@ description: 공개 API, 설정 키, 모듈과 빌드 도구의 호환성 및 �
 
 # 호환성 정책
 
-업그레이드할 때는 [도구별 지원 범위](../guide/getting-started#지원-범위)와 [버전별 변경 사항](./changelog)을 먼저 확인하세요. 이 정책은 정식 릴리스의 공개 API에 적용합니다. 스냅샷은 배포 사이에 바뀔 수 있습니다. 보안 수정 지원 범위는 [보안 정책](https://github.com/vaxcer/vaxcer/blob/main/SECURITY.md)을 따릅니다.
+이 정책은 [정책 도입](https://github.com/vaxcer/vaxcer/pull/105) 이후에 배포한 정식 릴리스에만 적용합니다. 스냅샷은 배포 사이에 바뀔 수 있습니다.
+
+업그레이드할 때는 [도구별 지원 범위](../guide/getting-started#지원-범위)와 [버전별 변경 사항](./changelog)을 먼저 확인하세요. 보안 수정 지원 범위는 [보안 정책](https://github.com/vaxcer/vaxcer/blob/main/SECURITY.md)을 따릅니다.
 
 ## 릴리스별 변경 범위
 
