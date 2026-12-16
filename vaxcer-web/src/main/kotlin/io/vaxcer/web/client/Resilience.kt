@@ -113,18 +113,19 @@ public class CircuitBreakerInterceptor internal constructor(
     override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
         val uri = request.url
         val circuit = circuits.computeIfAbsent("${uri.scheme}://${uri.authority}") { Circuit() }
-        if (!circuit.tryAcquire()) throw CircuitBreakerOpenException(request.method, uri)
+        val trial = circuit.tryAcquire() ?: throw CircuitBreakerOpenException(request.method, uri)
         val response = try {
             next.proceed(request)
         } catch (e: WebClientRequestException) {
-            if (e.isResponseTooLarge()) circuit.release(failed = false) else circuit.release(failed = true)
+            // The host answered an oversized response, so neither count it as a failure nor let it close the circuit.
+            circuit.release(trial, failed = if (e.isResponseTooLarge()) null else true)
             throw e
         } catch (e: Throwable) {
             // Cancellation and interceptor errors say nothing about the host. Free the trial slot without counting them.
-            circuit.release(failed = null)
+            circuit.release(trial, failed = null)
             throw e
         }
-        circuit.release(failed = response.status.code in policy.failureStatuses)
+        circuit.release(trial, failed = response.status.code in policy.failureStatuses)
         return response
     }
 
@@ -133,19 +134,22 @@ public class CircuitBreakerInterceptor internal constructor(
         private var openedAt: Long? = null
         private var trialInFlight = false
 
+        /** Returns null if the circuit rejects the request, true for the trial request, and false otherwise. */
         @Synchronized
-        fun tryAcquire(): Boolean {
-            val opened = openedAt ?: return true
-            if (trialInFlight || nanoTime() - opened < policy.openDuration.inWholeNanoseconds) return false
+        fun tryAcquire(): Boolean? {
+            val opened = openedAt ?: return false
+            if (trialInFlight || nanoTime() - opened < policy.openDuration.inWholeNanoseconds) return null
             trialInFlight = true
             return true
         }
 
-        /** A null [failed] releases a trial without changing the circuit. */
+        /**
+         * A null [failed] leaves the circuit unchanged. Only the trial frees the trial slot, and a request
+         * admitted before the circuit opened does not change an open circuit.
+         */
         @Synchronized
-        fun release(failed: Boolean?) {
-            val trial = trialInFlight
-            trialInFlight = false
+        fun release(trial: Boolean, failed: Boolean?) {
+            if (trial) trialInFlight = false else if (openedAt != null) return
             when (failed) {
                 null -> Unit
                 false -> {

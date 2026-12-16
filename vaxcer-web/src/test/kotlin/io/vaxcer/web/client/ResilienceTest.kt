@@ -4,7 +4,10 @@ import io.vaxcer.web.http.HttpHeaders
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import java.io.IOException
@@ -109,5 +112,41 @@ class ResilienceTest {
         breaker.intercept(client.get("/items"), Script(response(500)))
         assertFailsWith<CircuitBreakerOpenException> { breaker.intercept(client.get("/items"), Script()) }
         assertEquals(200, breaker.intercept(client.get("https://other.example.com/items"), Script(response(200))).status.code)
+    }
+
+    @Test
+    fun `when a request admitted before the circuit opened finishes during the trial then no second trial starts`() = runTest {
+        var now = 0L
+        val breaker = CircuitBreakerInterceptor(CircuitBreakerPolicy(failureThreshold = 1, openDuration = 10.seconds)) { now }
+        val earlier = CompletableDeferred<ClientResponse>()
+        val trial = CompletableDeferred<ClientResponse>()
+        val earlierCall = async { breaker.intercept(client.get("/items"), ClientExchange { earlier.await() }) }
+        runCurrent()
+        breaker.intercept(client.get("/items"), Script(response(500)))
+        now += 10.seconds.inWholeNanoseconds
+        val trialCall = async { breaker.intercept(client.get("/items"), ClientExchange { trial.await() }) }
+        runCurrent()
+
+        earlier.complete(response(200))
+        earlierCall.await()
+        assertFailsWith<CircuitBreakerOpenException> { breaker.intercept(client.get("/items"), Script()) }
+
+        trial.complete(response(200))
+        trialCall.await()
+        assertEquals(200, breaker.intercept(client.get("/items"), Script(response(200))).status.code)
+    }
+
+    @Test
+    fun `when the trial gets an oversized response then the circuit stays open`() = runTest {
+        var now = 0L
+        val breaker = CircuitBreakerInterceptor(CircuitBreakerPolicy(failureThreshold = 2, openDuration = 10.seconds)) { now }
+        val tooLarge = WebClientRequestException(io.vaxcer.web.http.HttpMethod.GET, client.resolve("/items"), "too large", ResponseTooLargeException("limit"))
+        repeat(2) { breaker.intercept(client.get("/items"), Script(response(500))) }
+        now += 10.seconds.inWholeNanoseconds
+
+        assertFailsWith<WebClientRequestException> { breaker.intercept(client.get("/items"), Script(tooLarge)) }
+        // A closed circuit would need two more failures. The still-open circuit reopens after one failed trial.
+        breaker.intercept(client.get("/items"), Script(response(500)))
+        assertFailsWith<CircuitBreakerOpenException> { breaker.intercept(client.get("/items"), Script()) }
     }
 }
