@@ -14,7 +14,23 @@ import io.prometheus.metrics.core.metrics.GaugeWithCallback
 import io.prometheus.metrics.core.metrics.Histogram
 import io.prometheus.metrics.model.registry.Collector
 import io.prometheus.metrics.model.registry.PrometheusRegistry
+import io.vaxcer.core.container.InjectionPoint
+import io.vaxcer.core.container.VaxelResolver
 import java.util.concurrent.TimeUnit.NANOSECONDS
+
+// The container closes dependencies after their clients, even when another Vaxel fails to start.
+internal class MongoMetrics(registry: PrometheusRegistry?) : AutoCloseable {
+    val listener = registry?.let(::MongoPoolMetrics)
+
+    companion object {
+        fun create(resolver: VaxelResolver): MongoMetrics =
+            MongoMetrics(resolver.resolve(InjectionPoint(PrometheusRegistry::class, optional = true)))
+    }
+
+    override fun close() {
+        listener?.unregister()
+    }
+}
 
 /** Aggregates the driver's per-server pool events without adding server address labels. */
 internal class MongoPoolMetrics(private val registry: PrometheusRegistry) : ConnectionPoolListener {

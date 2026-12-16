@@ -2,7 +2,6 @@ package io.vaxcer.data.mongodb
 
 import com.mongodb.kotlin.client.coroutine.MongoClient
 import com.mongodb.kotlin.client.coroutine.MongoDatabase
-import io.prometheus.metrics.model.registry.PrometheusRegistry
 import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.InjectionPoint
 import io.vaxcer.core.container.VaxelContainer
@@ -21,11 +20,13 @@ public class MongoModule : VaxcerModule {
         if (!container.hasModuleProperty(name, "$PREFIX.connection-string")) return
         val properties = environment.bind<MongoProperties>(PREFIX)
 
-        container.register(VaxelDefinition("mongoMetrics", MongoMetrics::class, fallbackFor = MongoClient::class, source = MODULE) { resolver ->
-            MongoMetrics(resolver.resolve(InjectionPoint(PrometheusRegistry::class, optional = true)))
-        })
+        if (prometheusAvailable()) {
+            container.register(VaxelDefinition("mongoMetrics", MongoMetrics::class, fallbackFor = MongoClient::class, source = MODULE) { resolver ->
+                MongoMetrics.create(resolver)
+            })
+        }
         container.register(VaxelDefinition("mongoClient", MongoClient::class, fallback = true, source = MODULE) { resolver ->
-            val metrics = resolver.resolve(InjectionPoint(MongoMetrics::class))!!.listener
+            val metrics = resolver.resolve(InjectionPoint(MongoMetrics::class, optional = true))?.listener
             val client = MongoClient.create(properties.clientSettings(metrics))
             try {
                 metrics?.register()
@@ -47,18 +48,16 @@ public class MongoModule : VaxcerModule {
         })
     }
 
+    private fun prometheusAvailable(): Boolean = try {
+        Class.forName("io.prometheus.metrics.core.metrics.Histogram", false, javaClass.classLoader)
+        true
+    } catch (_: ClassNotFoundException) {
+        false
+    }
+
     private companion object {
         const val PREFIX = "vaxcer.data.mongodb"
         const val MODULE = "vaxcer-data-mongodb"
-    }
-}
-
-// The container closes dependencies after their clients, even when another Vaxel fails to start.
-internal class MongoMetrics(registry: PrometheusRegistry?) : AutoCloseable {
-    val listener = registry?.let(::MongoPoolMetrics)
-
-    override fun close() {
-        listener?.unregister()
     }
 }
 
