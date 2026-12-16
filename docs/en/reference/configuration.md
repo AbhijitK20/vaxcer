@@ -237,3 +237,19 @@ When you set `source`, the JSON file supplies the document content. In this mode
 | `vaxcer.security.routes` | Empty list | Access policies by registered method and path pattern. A rule takes precedence over the `@AccessPolicy` of the same route. vaxcer denies access to handlers with neither a rule nor an annotation |
 
 For a policy example, see [Authentication and authorization](../guide/security).
+
+## vaxcer.session (vaxcer-security) {#session-vaxcer-security}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.session.enabled` | `false` | Use server-side HTTP sessions |
+| `vaxcer.session.idle-timeout` | `30m` | A session expires when no request uses it for this time |
+| `vaxcer.session.absolute-timeout` | `8h` | A session expires this long after it was created, even when requests keep using it |
+| `vaxcer.session.cookie-name` | `VAXCER_SESSION` | Name of the session cookie |
+| `vaxcer.session.secure` | `true` | Send the session cookie only over HTTPS |
+| `vaxcer.session.http-only` | `true` | Prevent page scripts from reading the session cookie |
+| `vaxcer.session.same-site` | `LAX` | `STRICT`, `LAX`, or `NONE`. `NONE` requires `secure = true` |
+| `vaxcer.session.path` | `/` | Path of the session cookie |
+| `vaxcer.session.domain` | None | Domain of the session cookie. Without a value, only the host that set the cookie gets it |
+
+For a usage example, see [HTTP sessions](../guide/security#sessions).

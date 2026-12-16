@@ -237,3 +237,19 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 | `vaxcer.security.routes` | 빈 목록 | 등록 메서드·경로 패턴별 접근 정책. 같은 라우트의 `@AccessPolicy`보다 우선합니다. 규칙과 어노테이션이 모두 없는 핸들러는 접근을 거부합니다. |
 
 정책 설정 예시는 [인증과 인가](../guide/security)를 참고하세요.
+
+## vaxcer.session (vaxcer-security) {#session-vaxcer-security}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.session.enabled` | `false` | 서버 측 HTTP 세션을 사용할지 지정 |
+| `vaxcer.session.idle-timeout` | `30m` | 요청이 세션을 사용하지 않으면 세션이 만료되는 시간 |
+| `vaxcer.session.absolute-timeout` | `8h` | 요청이 계속 세션을 사용해도 생성 후 세션이 만료되는 시간 |
+| `vaxcer.session.cookie-name` | `VAXCER_SESSION` | 세션 쿠키 이름 |
+| `vaxcer.session.secure` | `true` | 세션 쿠키를 HTTPS로만 보낼지 지정 |
+| `vaxcer.session.http-only` | `true` | 페이지의 스크립트가 세션 쿠키를 읽지 못하게 할지 지정 |
+| `vaxcer.session.same-site` | `LAX` | `STRICT`, `LAX`, `NONE` 중 하나. `NONE`은 `secure = true`가 필요 |
+| `vaxcer.session.path` | `/` | 세션 쿠키 경로 |
+| `vaxcer.session.domain` | 없음 | 세션 쿠키 도메인. 없으면 쿠키를 설정한 호스트만 받음 |
+
+사용 예시는 [HTTP 세션](../guide/security#sessions)을 참고하세요.
