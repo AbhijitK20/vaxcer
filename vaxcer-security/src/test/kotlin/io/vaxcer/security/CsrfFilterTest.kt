@@ -8,7 +8,11 @@ import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.form
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -90,6 +94,27 @@ class CsrfFilterTest {
         send(HttpMethod.PATCH, mapOf("Cookie" to cookie, "X-CSRF-Token" to token))
         assertForbidden { send(HttpMethod.POST, form + ("Cookie" to cookie), "_csrf=wrong") }
         assertForbidden { send(HttpMethod.POST, form, "_csrf=$token") }
+    }
+
+    @Test
+    fun `when coroutines of one request ask for the token in parallel then they share one token`() {
+        val sessions = SessionFilter(SessionProperties(), InMemorySessionStore())
+        val csrf = CsrfFilter(CsrfProperties())
+        // The race window is short, so repeat the request to make a lost token visible.
+        repeat(200) {
+            var tokens = emptyList<String>()
+            var stored: String? = null
+            runBlocking(RequestContext("test")) {
+                sessions.filter(request(HttpMethod.GET)) {
+                    csrf.filter(it) {
+                        tokens = withContext(Dispatchers.Default) { List(16) { async { currentCsrfToken() } }.awaitAll() }
+                        stored = currentSession()["io.vaxcer.security.csrf"]
+                        HttpResponse.ok("done")
+                    }
+                }
+            }
+            assertEquals(setOf(stored), tokens.toSet(), "Forms rendered in parallel must share the token kept in the session")
+        }
     }
 
     @Test

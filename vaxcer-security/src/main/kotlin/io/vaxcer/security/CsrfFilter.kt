@@ -14,6 +14,8 @@ import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.SameSite
 import io.vaxcer.web.http.form
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 
 /** Where [CsrfFilter] keeps the expected token. */
@@ -176,14 +178,23 @@ internal class CsrfScope(private val properties: CsrfProperties, private val coo
         CsrfTokenStore.COOKIE -> cookieToken
     }
 
+    private val mutex = Mutex()
+
+    @Volatile
+    private var current: String? = null
+
+    /** Creates the token at most once per request, so that coroutines that render forms in parallel share one token. */
     suspend fun token(): String {
         used = true
-        return when (properties.tokenStore) {
-            CsrfTokenStore.SESSION -> {
-                val session = currentSession()
-                session[CSRF_SCOPE_KEY] ?: Session.newSessionId().also { session[CSRF_SCOPE_KEY] = it }
-            }
-            CsrfTokenStore.COOKIE -> synchronized(this) { cookieToken ?: issued ?: Session.newSessionId().also { issued = it } }
+        current?.let { return it }
+        return mutex.withLock {
+            current ?: when (properties.tokenStore) {
+                CsrfTokenStore.SESSION -> {
+                    val session = currentSession()
+                    session[CSRF_SCOPE_KEY] ?: Session.newSessionId().also { session[CSRF_SCOPE_KEY] = it }
+                }
+                CsrfTokenStore.COOKIE -> cookieToken ?: Session.newSessionId().also { issued = it }
+            }.also { current = it }
         }
     }
 }
