@@ -198,15 +198,15 @@ The client sends the same request again in these cases:
 - A connection error or a response timeout causes `WebClientRequestException`.
 - The response status is in `statuses`. The default is 502, 503, and 504.
 
-`methods` sets the methods to retry. The default is `GET`, `HEAD`, `OPTIONS`, `PUT`, and `DELETE`, which give the same result if the server processes them twice. The client does not retry `POST` or `PATCH`. It also does not retry when a response exceeds `max-response-size` or when the circuit is open.
+`methods` sets the methods to retry. The default is `GET`, `HEAD`, `OPTIONS`, `PUT`, and `DELETE`, which give the same result if the server processes them twice. Add `POST` or `PATCH` only if the server can safely process the same request more than once. The client does not retry when a response exceeds `max-response-size` or when the circuit is open.
 
 Before the second attempt, the client waits for `initial-backoff`. After that, it multiplies the wait by `multiplier`, up to `max-backoff`. So that many clients do not retry at the same moment, the actual wait is a random value between 50% and 100% of the computed wait.
 
-If the response has a `Retry-After` header in seconds, the client waits for that time. If the value is longer than `max-backoff`, the client returns the response without a retry. If the last attempt also fails, the client returns the last response or throws the last exception.
+If the response has a `Retry-After` header, the client waits for that time. The value can be a number of seconds or an HTTP date such as `Sun, 06 Nov 1994 08:49:37 GMT`. If the wait is longer than `max-backoff`, the client returns the response without a retry. If the last attempt also fails, the client returns the last response or throws the last exception.
 
 ### Circuit breaker {#circuit-breaker}
 
-After `failure-threshold` consecutive failed requests to one host, the circuit opens. While the circuit is open, the client does not send requests and throws `CircuitBreakerOpenException` at once. Each combination of scheme, host, and port has its own circuit.
+After `failure-threshold` consecutive failed requests to one host, the circuit opens. While the circuit is open, the client does not send requests and throws `CircuitBreakerOpenException` at once. Each combination of scheme, host, and port has its own circuit. The client ignores the case of the scheme and host, and treats a missing port as the default port. `https://API.example.com:443` and `https://api.example.com` share one circuit.
 
 After `open-duration`, the client sends one trial request. If it succeeds, the circuit closes. If it fails, the circuit opens again. Other requests are rejected until the trial request finishes.
 

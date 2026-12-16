@@ -149,4 +149,42 @@ class ResilienceTest {
         breaker.intercept(client.get("/items"), Script(response(500)))
         assertFailsWith<CircuitBreakerOpenException> { breaker.intercept(client.get("/items"), Script()) }
     }
+
+    @Test
+    fun `when a request that started before the circuit opened fails after a successful trial then the circuit stays closed`() = runTest {
+        var now = 0L
+        val breaker = CircuitBreakerInterceptor(CircuitBreakerPolicy(failureThreshold = 1, openDuration = 10.seconds)) { now }
+        val earlier = CompletableDeferred<ClientResponse>()
+        val earlierCall = async { breaker.intercept(client.get("/items"), ClientExchange { earlier.await() }) }
+        runCurrent()
+        breaker.intercept(client.get("/items"), Script(response(500)))
+        now += 10.seconds.inWholeNanoseconds
+        breaker.intercept(client.get("/items"), Script(response(200)))
+
+        earlier.complete(response(503))
+        earlierCall.await()
+        assertEquals(200, breaker.intercept(client.get("/items"), Script(response(200))).status.code)
+    }
+
+    @Test
+    fun `when an origin is spelled with another case or its default port then it shares the circuit`() = runTest {
+        val breaker = CircuitBreakerInterceptor(CircuitBreakerPolicy(failureThreshold = 1)) { 0L }
+        breaker.intercept(client.get("/items"), Script(response(500)))
+
+        assertFailsWith<CircuitBreakerOpenException> { breaker.intercept(client.get("https://API.example.com:443/items"), Script()) }
+    }
+
+    @Test
+    fun `when Retry-After is an HTTP date then the delay runs until that date or the response is returned`() = runTest {
+        val clock = java.time.Clock.fixed(java.time.Instant.parse("1994-11-06T08:49:37Z"), java.time.ZoneOffset.UTC)
+        val retry = RetryInterceptor(RetryPolicy(maxBackoff = 2.seconds), noJitter, clock)
+
+        val soon = Script(response(503, "Retry-After" to "Sun, 06 Nov 1994 08:49:38 GMT"), response(200))
+        assertEquals(200, retry.intercept(client.get("/items"), soon).status.code)
+        assertEquals(1000, currentTime)
+
+        val late = Script(response(503, "Retry-After" to "Sun, 06 Nov 1994 08:50:37 GMT"))
+        assertEquals(503, retry.intercept(client.get("/items"), late).status.code)
+        assertEquals(1, late.calls)
+    }
 }

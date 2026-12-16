@@ -4,11 +4,16 @@ import io.vaxcer.web.http.HttpHeader
 import io.vaxcer.web.http.HttpMethod
 import kotlinx.coroutines.delay
 import java.net.URI
+import java.time.Clock
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toKotlinDuration
 
 /**
  * Settings for [RetryInterceptor].
@@ -37,12 +42,13 @@ public data class RetryPolicy(
  * Sends a request again after a connection error, a timeout, or a response with a status in [RetryPolicy.statuses].
  * It does not retry other methods than [RetryPolicy.methods], an open [CircuitBreakerInterceptor], or a response that exceeds the size limit.
  *
- * A `Retry-After` value in seconds replaces the computed delay. If that value exceeds [RetryPolicy.maxBackoff],
- * the interceptor returns the response without another attempt.
+ * A `Retry-After` value, in seconds or as an HTTP date, replaces the computed delay. If that delay exceeds
+ * [RetryPolicy.maxBackoff], the interceptor returns the response without another attempt.
  */
 public class RetryInterceptor internal constructor(
     private val policy: RetryPolicy,
     private val random: Random,
+    private val clock: Clock = Clock.systemUTC(),
 ) : ClientInterceptor {
     public constructor(policy: RetryPolicy = RetryPolicy()) : this(policy, Random.Default)
 
@@ -53,7 +59,7 @@ public class RetryInterceptor internal constructor(
             val wait = try {
                 val response = next.proceed(request)
                 if (attempt == policy.maxAttempts || response.status.code !in policy.statuses) return response
-                val retryAfter = response.headers[HttpHeader.RETRY_AFTER]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }?.seconds
+                val retryAfter = retryAfter(response.headers[HttpHeader.RETRY_AFTER])
                 if (retryAfter != null && retryAfter > policy.maxBackoff) return response
                 retryAfter ?: backoff(attempt)
             } catch (e: WebClientRequestException) {
@@ -63,6 +69,18 @@ public class RetryInterceptor internal constructor(
             delay(wait)
             attempt++
         }
+    }
+
+    /** Reads delay seconds or an IMF-fixdate such as `Sun, 06 Nov 1994 08:49:37 GMT`. Returns null for other values. */
+    private fun retryAfter(value: String?): Duration? {
+        val text = value?.trim() ?: return null
+        text.toLongOrNull()?.let { return if (it >= 0) it.seconds else null }
+        val date = try {
+            ZonedDateTime.parse(text, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+        } catch (_: DateTimeParseException) {
+            return null
+        }
+        return java.time.Duration.between(clock.instant(), date).toKotlinDuration().coerceAtLeast(Duration.ZERO)
     }
 
     private fun backoff(attempt: Int): Duration {
@@ -97,7 +115,7 @@ public class CircuitBreakerOpenException(
 
 /**
  * Stops sending requests to a host after [CircuitBreakerPolicy.failureThreshold] consecutive failures.
- * Each scheme, host, and port has its own circuit.
+ * Each scheme, host, and port has its own circuit. Names that differ only in case or in an explicit default port share it.
  *
  * While the circuit is open, requests fail at once with [CircuitBreakerOpenException]. After
  * [CircuitBreakerPolicy.openDuration], one trial request goes through. Its success closes the circuit, and its failure opens it again.
@@ -112,44 +130,49 @@ public class CircuitBreakerInterceptor internal constructor(
 
     override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
         val uri = request.url
-        val circuit = circuits.computeIfAbsent("${uri.scheme}://${uri.authority}") { Circuit() }
-        val trial = circuit.tryAcquire() ?: throw CircuitBreakerOpenException(request.method, uri)
+        val circuit = circuits.computeIfAbsent(origin(uri)) { Circuit() }
+        val permit = circuit.tryAcquire() ?: throw CircuitBreakerOpenException(request.method, uri)
         val response = try {
             next.proceed(request)
         } catch (e: WebClientRequestException) {
             // The host answered an oversized response, so neither count it as a failure nor let it close the circuit.
-            circuit.release(trial, failed = if (e.isResponseTooLarge()) null else true)
+            circuit.release(permit, failed = if (e.isResponseTooLarge()) null else true)
             throw e
         } catch (e: Throwable) {
             // Cancellation and interceptor errors say nothing about the host. Free the trial slot without counting them.
-            circuit.release(trial, failed = null)
+            circuit.release(permit, failed = null)
             throw e
         }
-        circuit.release(trial, failed = response.status.code in policy.failureStatuses)
+        circuit.release(permit, failed = response.status.code in policy.failureStatuses)
         return response
     }
+
+    /** [trial] marks the half-open request. [generation] counts how often the circuit had opened when the request started. */
+    private class Permit(val trial: Boolean, val generation: Long)
 
     private inner class Circuit {
         private var failures = 0
         private var openedAt: Long? = null
         private var trialInFlight = false
+        private var generation = 0L
 
-        /** Returns null if the circuit rejects the request, true for the trial request, and false otherwise. */
+        /** Returns null if the circuit rejects the request. */
         @Synchronized
-        fun tryAcquire(): Boolean? {
-            val opened = openedAt ?: return false
+        fun tryAcquire(): Permit? {
+            val opened = openedAt ?: return Permit(trial = false, generation)
             if (trialInFlight || nanoTime() - opened < policy.openDuration.inWholeNanoseconds) return null
             trialInFlight = true
-            return true
+            return Permit(trial = true, generation)
         }
 
         /**
-         * A null [failed] leaves the circuit unchanged. Only the trial frees the trial slot, and a request
-         * admitted before the circuit opened does not change an open circuit.
+         * A null [failed] leaves the circuit unchanged. Only the trial frees the trial slot. A request that started
+         * before the circuit last opened reports an old state of the host, so its result is ignored.
          */
         @Synchronized
-        fun release(trial: Boolean, failed: Boolean?) {
-            if (trial) trialInFlight = false else if (openedAt != null) return
+        fun release(permit: Permit, failed: Boolean?) {
+            val trial = permit.trial
+            if (trial) trialInFlight = false else if (permit.generation != generation) return
             when (failed) {
                 null -> Unit
                 false -> {
@@ -158,11 +181,22 @@ public class CircuitBreakerInterceptor internal constructor(
                 }
                 true -> {
                     failures++
-                    if (trial || failures >= policy.failureThreshold) openedAt = nanoTime()
+                    if (trial || failures >= policy.failureThreshold) {
+                        if (openedAt == null) generation++
+                        openedAt = nanoTime()
+                    }
                 }
             }
         }
     }
+}
+
+/** Lowercases the scheme and host and fills in the default port, as RFC 9110 §4.3.1 compares origins. */
+private fun origin(uri: URI): String {
+    val scheme = uri.scheme.lowercase()
+    val host = uri.host?.lowercase() ?: return "$scheme://${uri.rawAuthority}"
+    val port = if (uri.port != -1) uri.port else if (scheme == "https") 443 else 80
+    return "$scheme://$host:$port"
 }
 
 private fun Throwable.isResponseTooLarge(): Boolean = generateSequence(this) { it.cause }.any { it is ResponseTooLargeException }
