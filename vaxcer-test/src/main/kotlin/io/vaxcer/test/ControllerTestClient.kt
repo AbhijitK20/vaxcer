@@ -17,12 +17,17 @@ import io.vaxcer.web.mvc.ControllerRegistrar
 import io.vaxcer.web.mvc.validateParametersWith
 import io.vaxcer.web.routing.Router
 import jakarta.validation.Validator
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import tools.jackson.databind.json.JsonMapper
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.toKotlinDuration
 
 /**
@@ -74,6 +79,7 @@ public class ControllerTestClient private constructor(
     /**
      * Returns the response before collecting its stream. [TestRequest.timeout] covers handler execution.
      * Collect [HttpResponse.stream] in the test to control cancellation and the number of chunks read.
+     * Collection throws [IOException] if the stream exceeds its declared length or ends before reaching it.
      */
     public suspend fun exchange(
         method: HttpMethod,
@@ -92,19 +98,30 @@ public class ControllerTestClient private constructor(
             withContext(context) { handler.handle(request) }
         }
         check(response.webSocket == null) { "Use TestClient.webSocket() for a WebSocket upgrade" }
-        requestIds.setIfAbsent(response.headers, context.requestId)
-        val stream = response.stream
-        if (stream == null || method == HttpMethod.HEAD) return response.forMethod(method)
-        return HttpResponse(response.status, response.headers, stream = stream.flowOn(context))
+        return response.forMethod(method, context).also { requestIds.setIfAbsent(it.headers, context.requestId) }
     }
 }
 
-private fun HttpResponse.forMethod(method: HttpMethod): HttpResponse {
-    if (method != HttpMethod.HEAD) return this
-    val length = contentLength(head = true)
+internal fun HttpResponse.forMethod(method: HttpMethod, context: CoroutineContext = EmptyCoroutineContext): HttpResponse {
+    val head = method == HttpMethod.HEAD
+    val length = contentLength(head)
     val fields = headers.copy()
     if (length == null) fields.remove(HttpHeaders.CONTENT_LENGTH) else fields[HttpHeaders.CONTENT_LENGTH] = length
-    return HttpResponse(status, fields)
+    if (head) return HttpResponse(status, fields)
+    val chunks = stream ?: return HttpResponse(status, fields, body)
+    return HttpResponse(status, fields, stream = chunks.flowOn(context).checkLength(length?.toLong()))
+}
+
+private fun Flow<ByteArray>.checkLength(declared: Long?): Flow<ByteArray> = flow {
+    var written = 0L
+    collect { bytes ->
+        if (bytes.isEmpty()) return@collect
+        written += bytes.size
+        if (declared != null && written > declared) throw IOException("Response stream exceeds Content-Length $declared")
+        emit(bytes)
+    }
+    // A consumer that stops early never reaches this check.
+    if (declared != null && written != declared) throw IOException("Response stream ended after $written of $declared bytes")
 }
 
 internal fun TestRequest.toRequest(
