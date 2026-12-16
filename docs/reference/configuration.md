@@ -202,6 +202,22 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 
 연결, 리소스 선언, 발행 확인, 구독 재시도 설정은 [RabbitMQ 가이드](../guide/rabbitmq#configuration)를 참고하세요.
 
+## vaxcer.grpc (vaxcer-grpc) {#grpc}
+
+[서비스와 클라이언트 등록 방법](../guide/grpc)을 참고하세요. 클라이언트만 사용하면 서버를 켜지 않아도 됩니다.
+
+| 키 | 기본값 | 동작 |
+|---|---|---|
+| `vaxcer.grpc.enabled` | `false` | 웹 모드에서 gRPC 서버를 시작합니다. |
+| `vaxcer.grpc.host` | `127.0.0.1` | 전용 포트를 열 주소입니다. |
+| `vaxcer.grpc.port` | `9090` | 전용 포트 번호입니다. `0`이면 운영체제가 빈 포트를 선택합니다. |
+| `vaxcer.grpc.share-port` | `false` | `true`이면 HTTP 서버의 주소, 포트, TLS 설정을 사용합니다. `vaxcer.server.http2.enabled`를 켜야 합니다. |
+| `vaxcer.grpc.certificate-chain` | 없음 | 전용 포트에 사용할 PEM 인증서 체인 파일입니다. 개인 키와 함께 지정하면 TLS를 사용합니다. |
+| `vaxcer.grpc.private-key` | 없음 | 전용 포트에 사용할 PEM 개인 키 파일입니다. 포트를 공유하면 두 파일을 모두 생략하세요. |
+| `vaxcer.grpc.client.<name>.target` | 필수 | `grpcClient`로 등록한 클라이언트의 대상 주소입니다. 예를 들어 `example.org:443`을 지정합니다. |
+| `vaxcer.grpc.client.<name>.plaintext` | `false` | `true`이면 TLS 없이 연결합니다. |
+| `vaxcer.grpc.client.<name>.deadline` | `10s` | 호출별 제한 시간입니다. 유한한 양수로 지정하세요. |
+
 ## vaxcer.metrics (vaxcer-metrics) {#metrics-vaxcer-metrics}
 
 | 키 | 기본값 | 설명 |

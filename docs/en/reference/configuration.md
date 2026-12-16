@@ -202,6 +202,22 @@ For producer acknowledgments and offset handling in managed subscriptions, see [
 
 For connection, topology, publisher confirm, and subscription retry settings, see the [RabbitMQ guide](../guide/rabbitmq#configuration).
 
+## vaxcer.grpc (vaxcer-grpc) {#grpc}
+
+See [Register a service and client](../guide/grpc). Clients can run with the server disabled.
+
+| Key | Default | Behavior |
+|---|---|---|
+| `vaxcer.grpc.enabled` | `false` | Start the gRPC server in web mode. |
+| `vaxcer.grpc.host` | `127.0.0.1` | Address for the dedicated listener. |
+| `vaxcer.grpc.port` | `9090` | Dedicated port. Use `0` to let the OS select an available port. |
+| `vaxcer.grpc.share-port` | `false` | Use the HTTP listener's address, port, and TLS settings. Requires `vaxcer.server.http2.enabled`. |
+| `vaxcer.grpc.certificate-chain` | None | PEM certificate chain file. Set it with the private key to enable TLS on a dedicated port. |
+| `vaxcer.grpc.private-key` | None | PEM private key file for the dedicated listener. Omit both files when sharing the HTTP port. |
+| `vaxcer.grpc.client.<name>.target` | Required | Target address for a client registered with `grpcClient`, such as `example.org:443`. |
+| `vaxcer.grpc.client.<name>.plaintext` | `false` | Connect without TLS when true. |
+| `vaxcer.grpc.client.<name>.deadline` | `10s` | Maximum duration per call. Must be finite and positive. |
+
 ## vaxcer.metrics (vaxcer-metrics) {#metrics-vaxcer-metrics}
 
 | Key | Default | Description |
