@@ -36,6 +36,7 @@ includePublishedLibraries(
     "vaxcer-data:vaxcer-data-kafka",
     "vaxcer-data:vaxcer-data-kafka-outbox",
     "vaxcer-data:vaxcer-data-kafka-projection",
+    "vaxcer-data:vaxcer-data-rabbitmq",
     "vaxcer-data:vaxcer-data-redis",
     "vaxcer-metrics",
     "vaxcer-tracing",

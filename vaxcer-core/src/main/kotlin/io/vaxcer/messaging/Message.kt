@@ -22,6 +22,11 @@ public interface MessageSubscription {
     public suspend fun handle(message: Message)
 }
 
+/** Selects a broker for a subscription in an application that uses more than one messaging module. */
+public interface BrokerMessageSubscription : MessageSubscription {
+    public val broker: String
+}
+
 /** Records processing outcomes per subscription. Latency is measured in milliseconds from message creation to successful processing. */
 public interface MessageObserver {
     public fun processed(group: String, destination: String, recordAgeMillis: Long?)

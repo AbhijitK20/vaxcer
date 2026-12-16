@@ -194,6 +194,10 @@ When vaxcer derives the JDBC URL, it uses the database name resolved by R2DBC. F
 
 For producer acknowledgments and offset handling in managed subscriptions, see [Messaging with Kafka](../guide/messaging).
 
+## vaxcer.messaging.rabbitmq (vaxcer-data-rabbitmq) {#messaging-rabbitmq}
+
+For connection, topology, publisher confirm, and subscription retry settings, see the [RabbitMQ guide](../guide/rabbitmq#configuration).
+
 ## vaxcer.metrics (vaxcer-metrics) {#metrics-vaxcer-metrics}
 
 | Key | Default | Description |

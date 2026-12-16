@@ -389,6 +389,10 @@ public final class io/vaxcer/core/pagination/PageRequest {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class io/vaxcer/messaging/BrokerMessageSubscription : io/vaxcer/messaging/MessageSubscription {
+	public abstract fun getBroker ()Ljava/lang/String;
+}
+
 public final class io/vaxcer/messaging/Message {
 	public fun <init> ([B[BLjava/util/List;)V
 	public synthetic fun <init> ([B[BLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

@@ -3,6 +3,7 @@ package io.vaxcer.data.kafka
 import io.vaxcer.core.VaxcerModule
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
+import io.vaxcer.messaging.BrokerMessageSubscription
 import io.vaxcer.messaging.MessageObserver
 import io.vaxcer.messaging.MessagePublisher
 import io.vaxcer.messaging.MessageSubscription
@@ -22,7 +23,8 @@ public class KafkaModule : VaxcerModule {
             KafkaTopicInspector(properties)
         })
         container.register(VaxelDefinition("kafkaConsumers", KafkaConsumers::class, source = "vaxcer-data-kafka") {
-            val subscriptions = container.getAll<KafkaSubscription>() + container.getAll<MessageSubscription>().map(::MessageListener)
+            val subscriptions = container.getAll<KafkaSubscription>() + container.getAll<MessageSubscription>()
+                .filter { it !is BrokerMessageSubscription || it.broker == name }.map(::MessageListener)
             KafkaConsumers(
                 properties, subscriptions, container.getAll<MessageObserver>(),
                 container.getAll<SubscriptionLagObserver>(), container.getAll<SubscriptionStoppedObserver>(),
