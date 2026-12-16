@@ -39,7 +39,8 @@ The server joins fragmented frames into one message. It answers pings with pongs
 |---|---|
 | The handler returns normally | `1000` |
 | The server starts a [graceful shutdown](./server#graceful-shutdown), or the handler is cancelled | `1001` |
-| The handler throws | `1011` |
+| The [blocking worker queue](./execution-model#limit-the-worker-queue) rejects the handler's work because the queue is full or the wait expires | `1013` |
+| The handler fails with another exception | `1011` |
 | A message exceeds a size limit | `1009` |
 | A frame is malformed | `1002` |
 

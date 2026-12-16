@@ -73,7 +73,10 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
           ],
         },
         page('/guide/security', '인증과 인가', 'Authentication and authorization'),
-        page('/guide/testing', '테스트', 'Testing'),
+        {
+          ...page('/guide/testing', '테스트', 'Testing'),
+          items: [page('/guide/controller-testing', '서버 없이 컨트롤러 테스트', 'Test a controller without a server')],
+        },
       ],
     },
     {

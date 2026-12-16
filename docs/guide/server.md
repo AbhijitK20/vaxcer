@@ -6,6 +6,8 @@ description: Netty 전송 방식, 연결 타임아웃, HTTPS, HTTP/2, 응답 압
 
 서버 설정은 `application.toml`의 `[vaxcer.server]` 아래에 둡니다. 키와 기본값 전체는 [설정 레퍼런스](../reference/configuration#server)에 있습니다.
 
+`runVaxcer<App>()`는 앱과 Netty 서버를 함께 시작합니다. 람다 라우트만 구성할 때는 `vaxcer { … }.start()`로 서버를 시작할 수 있습니다.
+
 ## Netty 전송 방식 선택 {#transport}
 
 JVM에서 `vaxcer.server.transport`의 기본값은 `auto`입니다. Linux에서는 epoll, macOS에서는 kqueue를 사용할 수 있으면 선택하고, 그 밖에는 NIO를 사용합니다. `vaxcer`는 두 운영체제의 x86_64·aarch64용 네이티브 라이브러리를 함께 가져옵니다. 네이티브 이미지에서는 `auto`가 NIO를 선택합니다.
@@ -39,8 +41,6 @@ dependencies {
     }
 }
 ```
-
-`vaxcer` 모듈에 Netty 서버 구현이 들어 있습니다. 서버는 `runVaxcer`나 `vaxcer { }`로 만드세요. `io.vaxcer.netty.NettyHttpServer`는 내부 클래스입니다. 이 클래스를 직접 생성하던 앱은 `vaxcer-transport-netty` 의존성을 `vaxcer`로 바꾸고 `vaxcer { }` 빌더를 사용하세요.
 
 ## 서버 전체의 동시 요청 수 제한 {#concurrency}
 
@@ -197,7 +197,7 @@ shutdown-grace-period = "30s"  # Default 10s
 
 `graceful`이면 다음 순서로 멈춥니다.
 
-1. 준비 상태 엔드포인트(`/health`, `/health/ready`)가 503 `{"status":"OUT_OF_SERVICE"}`로 응답합니다. 활성 상태 엔드포인트(`/health/live`)는 계속 200으로 응답합니다.
+1. `/health`와 `/health/ready`는 503 `{"status":"OUT_OF_SERVICE"}`를 반환합니다. `/health/live` 핸들러에 도달한 요청은 계속 200을 받습니다. [헬스 체크](./health)
 2. 새 연결을 받지 않습니다.
 3. 열린 연결에 종료를 알립니다.
    - HTTP/1.1: 처리 중인 요청이 없는 연결은 바로 닫습니다. 요청을 처리 중인 연결은 응답에 `Connection: close`를 붙이고, 응답을 보낸 뒤 닫습니다.

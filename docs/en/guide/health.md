@@ -4,15 +4,15 @@ description: Health endpoints for Kubernetes probes and custom HealthIndicator c
 
 # Health checks
 
-By default, an app started with `runVaxcer` serves these paths.
+When you start an app with `runVaxcer` in the default `WEB` mode, you can check its health at these paths.
 
 | Path | Use | Response |
 |---|---|---|
-| `GET /health/live` | Liveness probe | Always 200, with no checks |
+| `GET /health/live` | Liveness probe | Returns 200 without checking dependencies |
 | `GET /health/ready` | Readiness probe | Runs the required checks. The default is all checks. |
 | `GET /health` | Overall health | Runs all registered `HealthIndicator` checks. |
 
-Both paths return 503 `OUT_OF_SERVICE` without running checks until all workers return from `start()` and during [graceful shutdown](./server#graceful-shutdown). Once startup finishes, each path returns 200 if all its checks are `UP` and 503 if any is `DOWN`. If a worker starts initialization asynchronously and returns immediately, register a `HealthIndicator` that checks whether initialization has finished.
+`/health` and `/health/ready` return 503 `OUT_OF_SERVICE` without running checks until all workers return from `start()` and during [graceful shutdown](./server#graceful-shutdown). Once startup finishes, each path returns 200 if all its checks are `UP` and 503 if any is `DOWN`. If a worker starts initialization asynchronously and returns immediately, register a `HealthIndicator` that checks whether initialization has finished.
 
 ```console
 $ curl -s localhost:8080/health
@@ -20,6 +20,8 @@ $ curl -s localhost:8080/health
 ```
 
 This response assumes both SQL and Redis are configured. The `vaxcer-data` module registers the `database` check when `vaxcer.data.datasource.url` is set. The `vaxcer-data-redis` module registers the `redis` check when `vaxcer.data.redis.url` is set. With no registered checks, readiness returns `UP` with an empty `checks` object. Responses carry `Cache-Control: no-store`.
+
+All three paths share the [server's concurrent request limit](./server#concurrency). At capacity, the server returns 503 before running a health check, so even a request to `/health/live` can fail.
 
 In Kubernetes, configure the probes as follows. A liveness probe that checks external dependencies restarts the pod when the database drops for a moment, so use `/health/live` for liveness.
 
