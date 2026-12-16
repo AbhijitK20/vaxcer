@@ -14,9 +14,10 @@ public abstract interface annotation class io/vaxcer/security/AccessPolicy : jav
 }
 
 public final class io/vaxcer/security/InMemorySessionStore : io/vaxcer/security/SessionStore {
+	public fun create-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun save-exY8QGI (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun update-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/security/JwtRouteAccess : io/vaxcer/web/routing/RouteAccess, io/vaxcer/web/routing/RouteContributor {
@@ -31,11 +32,12 @@ public final class io/vaxcer/security/JwtRouteAccessKt {
 }
 
 public final class io/vaxcer/security/RedisSessionStore : io/vaxcer/security/SessionStore {
-	public fun <init> (Lio/vaxcer/data/redis/RedisOperations;Ljava/lang/String;)V
-	public synthetic fun <init> (Lio/vaxcer/data/redis/RedisOperations;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/vaxcer/data/redis/Redis;Ljava/lang/String;)V
+	public synthetic fun <init> (Lio/vaxcer/data/redis/Redis;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun create-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun save-exY8QGI (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun update-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/security/SecurityModule : io/vaxcer/core/VaxcerModule {
@@ -154,8 +156,9 @@ public final class io/vaxcer/security/SessionProperties {
 }
 
 public abstract interface class io/vaxcer/security/SessionStore {
+	public abstract fun create-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun save-exY8QGI (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun update-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

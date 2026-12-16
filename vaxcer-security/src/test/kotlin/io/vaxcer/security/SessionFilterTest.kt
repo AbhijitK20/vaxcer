@@ -8,6 +8,7 @@ import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -21,14 +22,29 @@ import kotlin.time.toJavaDuration
 
 class SessionFilterTest {
     private class RecordingStore : SessionStore {
-        val data = HashMap<String, String>()
+        val data = HashMap<String, Map<String, String>>()
         val ttls = HashMap<String, Duration>()
         var loads = 0
+        var failNextLoad = false
 
-        override suspend fun load(id: String): String? = data[id].also { loads++ }
-        override suspend fun save(id: String, data: String, ttl: Duration) {
-            this.data[id] = data
+        override suspend fun load(id: String): Map<String, String>? {
+            loads++
+            if (failNextLoad) {
+                failNextLoad = false
+                throw IOException("store unavailable")
+            }
+            return data[id]
+        }
+        override suspend fun create(id: String, values: Map<String, String>, ttl: Duration) {
+            data[id] = values
             ttls[id] = ttl
+        }
+        override suspend fun update(id: String, changes: Map<String, String?>, ttl: Duration): Boolean {
+            val values = data[id]?.toMutableMap() ?: return false
+            for ((name, value) in changes) if (value == null) values.remove(name) else values[name] = value
+            data[id] = values
+            ttls[id] = ttl
+            return true
         }
         override suspend fun delete(id: String) {
             data.remove(id)
@@ -48,10 +64,12 @@ class SessionFilterTest {
         override val body = byteArrayOf()
     }
 
+    /** Runs [handler] in a request and returns the response. */
+    private fun respond(sessionId: String? = null, response: HttpResponse = HttpResponse.ok("done"), handler: suspend () -> Unit = {}): HttpResponse =
+        runBlocking(RequestContext("test")) { filter.filter(request(sessionId)) { handler(); response } }
+
     /** Runs [handler] in a request and returns the `Set-Cookie` header. */
-    private fun exchange(sessionId: String? = null, handler: suspend () -> Unit = {}): String? = runBlocking(RequestContext("test")) {
-        filter.filter(request(sessionId)) { handler(); HttpResponse.ok("done") }.headers["Set-Cookie"]
-    }
+    private fun exchange(sessionId: String? = null, handler: suspend () -> Unit = {}): String? = respond(sessionId, handler = handler).headers["Set-Cookie"]
 
     private fun idOf(setCookie: String?): String = checkNotNull(setCookie).substringAfter("VAXCER_SESSION=").substringBefore(';')
 
@@ -118,6 +136,62 @@ class SessionFilterTest {
         exchange("../other-key") { session = currentSessionOrNull() }
         assertNull(session)
         assertEquals(0, store.loads)
+    }
+
+    @Test
+    fun `when a request only reads the session then it extends the time to live and keeps changes of other requests`() {
+        val id = idOf(exchange { currentSession()["cart"] = "1" })
+
+        assertNull(exchange(id) {
+            currentSession()["cart"]
+            store.data[id] = store.data.getValue(id) + ("cart" to "2") // Another request saves first.
+        })
+
+        assertEquals("2", store.data.getValue(id)["cart"])
+        assertEquals(30.minutes, store.ttls[id])
+    }
+
+    @Test
+    fun `when another request deleted the session then a change does not bring it back`() {
+        val id = idOf(exchange { currentSession()["user"] = "alice" })
+
+        val setCookie = exchange(id) {
+            currentSession()["cart"] = "1"
+            store.data.remove(id) // Another request signs out first.
+        }
+
+        assertTrue(store.data.isEmpty())
+        assertTrue(setCookie!!.startsWith("VAXCER_SESSION=; Max-Age=0"))
+    }
+
+    @Test
+    fun `when the store fails to load then a later call in the same request loads again`() {
+        val id = idOf(exchange { currentSession()["user"] = "alice" })
+        store.failNextLoad = true
+
+        var user: String? = null
+        exchange(id) {
+            assertFailsWith<IOException> { currentSessionOrNull() }
+            user = currentSessionOrNull()?.get("user")
+        }
+
+        assertEquals("alice", user)
+    }
+
+    @Test
+    fun `when the response depends on the session then shared caches must not store it`() {
+        assertNull(respond().headers["Cache-Control"])
+        assertEquals("private", respond { currentSessionOrNull() }.headers["Cache-Control"])
+
+        fun cacheControl(value: String) =
+            respond(response = HttpResponse.ok("done").also { it.headers["Cache-Control"] = value }) { currentSession() }.headers["Cache-Control"]
+        assertEquals("no-store", cacheControl("no-store"))
+        assertEquals("private, max-age=60", cacheControl("private, max-age=60"))
+        assertEquals("private, max-age=60", cacheControl("public, max-age=60"))
+
+        val shared = HttpResponse.ok("done")
+        respond(response = shared) { currentSession() }
+        assertTrue(shared.headers.getAll("Set-Cookie").isEmpty() && shared.headers["Cache-Control"] == null, "The handler's response must stay unchanged")
     }
 
     @Test

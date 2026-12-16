@@ -146,6 +146,10 @@ suspend fun cart(): String = currentSessionOrNull()?.get("cart").orEmpty()
 
 vaxcer saves the session after the handler returns. Change the session before the handler returns. A change after that, for example while a streaming response is written, throws `IllegalStateException`. A request that does not call these functions does not read the store and gets no cookie.
 
+vaxcer writes only the values that a request changed. A request that only reads the session only extends its expiry. So when requests from one browser run at the same time, changes to different names are all kept. When two requests change the same name, the value of the request that finishes last is kept. If another request deleted the session, for example at sign-out in another tab, vaxcer does not save the change and expires the cookie.
+
+A response that used the session gets `Cache-Control: private`, so that a shared cache does not reuse the response of one user for another user. If the handler set `no-store` or `private`, vaxcer keeps it. It removes `public`.
+
 Call `rotateId()` when a user signs in or out. Then an ID that an attacker set before sign-in does not work after sign-in (session fixation).
 
 ### Timeouts and cookies
@@ -173,11 +177,11 @@ To share sessions, add [`vaxcer-data-redis`](./redis) and register a `RedisSessi
 @Configuration
 class SessionConfig {
     @Vaxel
-    fun sessionStore(redis: RedisOperations): SessionStore = RedisSessionStore(redis)
+    fun sessionStore(redis: Redis): SessionStore = RedisSessionStore(redis)
 }
 ```
 
-Each session is one Redis string key under `vaxcer:session:` with a time to live. To use another storage, implement `SessionStore`.
+Each session is one Redis hash key under `vaxcer:session:` with a time to live. A Lua script applies each change atomically. To use another storage, implement `SessionStore`. Its `update` must check that the session exists and apply the change in one atomic step.
 
 With the `vaxcer { }` builder, add the filter yourself: `filter(SessionFilter(SessionProperties(), InMemorySessionStore()))`.
 

@@ -146,6 +146,10 @@ suspend fun cart(): String = currentSessionOrNull()?.get("cart").orEmpty()
 
 Vaxcer는 핸들러가 반환된 후 세션을 저장합니다. 세션은 핸들러가 반환되기 전에 변경하세요. 그 후에 변경하면(예: 스트리밍 응답을 쓰는 중) `IllegalStateException`이 발생합니다. 이 함수를 호출하지 않은 요청은 저장소를 읽지 않고 쿠키도 받지 않습니다.
 
+저장소에는 요청이 변경한 값만 씁니다. 세션을 읽기만 한 요청은 만료 시간만 연장합니다. 그래서 같은 브라우저의 요청이 동시에 처리되어도 서로 다른 이름의 변경은 모두 남습니다. 같은 이름을 변경하면 나중에 끝난 요청의 값이 남습니다. 다른 요청이 세션을 삭제했다면(예: 다른 탭에서 로그아웃) 변경을 저장하지 않고 쿠키를 만료합니다.
+
+세션을 사용한 응답에는 `Cache-Control: private`가 붙습니다. 공유 캐시가 한 사용자의 응답을 다른 사용자에게 재사용하지 않게 하기 위해서입니다. 핸들러가 `no-store`나 `private`를 지정했다면 그대로 두고, `public`은 제거합니다.
+
 사용자가 로그인하거나 로그아웃할 때 `rotateId()`를 호출하세요. 그러면 공격자가 로그인 전에 심어 둔 ID를 로그인 후에 쓸 수 없습니다(세션 고정 공격).
 
 ### 만료 시간과 쿠키
@@ -173,11 +177,11 @@ Vaxcer는 핸들러가 반환된 후 세션을 저장합니다. 세션은 핸들
 @Configuration
 class SessionConfig {
     @Vaxel
-    fun sessionStore(redis: RedisOperations): SessionStore = RedisSessionStore(redis)
+    fun sessionStore(redis: Redis): SessionStore = RedisSessionStore(redis)
 }
 ```
 
-세션 하나는 `vaxcer:session:` 아래의 Redis 문자열 키 하나이고, 만료 시간이 설정됩니다. 다른 저장소를 쓰려면 `SessionStore`를 구현하세요.
+세션 하나는 `vaxcer:session:` 아래의 Redis 해시 키 하나이고, 만료 시간이 설정됩니다. 변경은 Lua 스크립트로 원자적으로 반영합니다. 다른 저장소를 쓰려면 `SessionStore`를 구현하세요. `update`는 세션이 있는지 확인하는 것과 변경하는 것을 원자적으로 처리해야 합니다.
 
 `vaxcer { }` 빌더에서는 `filter(SessionFilter(SessionProperties(), InMemorySessionStore()))`로 필터를 직접 추가하세요.
 

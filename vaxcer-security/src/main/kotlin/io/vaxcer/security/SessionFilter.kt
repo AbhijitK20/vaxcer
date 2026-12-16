@@ -72,10 +72,21 @@ public class SessionFilter internal constructor(
         val scope = SessionScope(requestedId, store, properties, now)
         scope.attach(currentRequestContext())
         val response = chain.proceed(request)
-        val cookie = scope.commit() ?: return response
-        // A handler can reuse its response across requests, so add the cookie to a copy.
-        val headers = response.headers.copy()
-        headers.add(HttpHeader.SET_COOKIE, cookie.toSetCookieHeader())
-        return HttpResponse(response.status, headers, response.body, response.stream, response.webSocket)
+        val cookie = scope.commit()
+        return if (scope.used) response.privateCopy(cookie) else response
     }
+}
+
+/**
+ * Returns a copy of the response with [cookie] and `Cache-Control: private`, so that shared caches do not store a response
+ * for one client (RFC 9111 7.3). Keeps `no-store` and `private`, and drops `public`.
+ * A handler can reuse its response across requests, so the original stays unchanged.
+ */
+internal fun HttpResponse.privateCopy(cookie: Cookie?): HttpResponse {
+    val headers = headers.copy()
+    if (cookie != null) headers.add(HttpHeader.SET_COOKIE, cookie.toSetCookieHeader())
+    val directives = headers.getAll(HttpHeader.CACHE_CONTROL).flatMap { it.split(',') }.map(String::trim).filter(String::isNotEmpty)
+    val strict = directives.any { it.equals("no-store", ignoreCase = true) || it.substringBefore('=').equals("private", ignoreCase = true) }
+    if (!strict) headers[HttpHeader.CACHE_CONTROL] = (listOf("private") + directives.filterNot { it.equals("public", ignoreCase = true) }).joinToString(", ")
+    return HttpResponse(status, headers, body, stream, webSocket)
 }
