@@ -134,6 +134,14 @@ class RouteValidatorTest {
     }
 
     @Test
+    fun `when two routes declare different API versions then their keys differ`() {
+        fun orders(version: String?) = controllerRoutes("shop", "/orders", get, emptySet(), version)
+        assertNotEquals(orders("1"), orders("2"))
+        assertNotEquals(orders(null), orders("1"))
+        assertEquals(orders("1"), orders("1"))
+    }
+
+    @Test
     fun `an invalid encoded literal is reported with its complete path`() {
         for (path in listOf("/files/%zz", "/files/%FF")) {
             val error = assertFailsWith<IllegalArgumentException> { controllerRoutes("files", path, get, emptySet()) }

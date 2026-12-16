@@ -61,6 +61,7 @@ internal data class ServerProperties(
     val requestTimeout: Duration = Duration.ZERO,
     /** Writes error responses of the default error handler in the RFC 9457 `application/problem+json` format. */
     val problemDetails: Boolean = false,
+    val apiVersion: ApiVersionProperties = ApiVersionProperties(),
     val ssl: SslProperties = SslProperties(),
     val http2: Http2Properties = Http2Properties(),
     val compression: CompressionProperties = CompressionProperties(),
@@ -91,6 +92,23 @@ internal data class SslProperties(
     )
 
     override fun toString(): String = "SslProperties(enabled=$enabled)"
+}
+
+/** Settings under `vaxcer.server.api-version`. Set [header] or [queryParameter] to route requests to `@ApiVersion` handlers. */
+internal data class ApiVersionProperties(
+    val header: String? = null,
+    val queryParameter: String? = null,
+    val defaultVersion: String? = null,
+) {
+    fun toConfig(): io.vaxcer.web.routing.ApiVersionConfig? {
+        if (header == null && queryParameter == null) {
+            check(defaultVersion == null) {
+                "vaxcer.server.api-version.default-version requires vaxcer.server.api-version.header or query-parameter"
+            }
+            return null
+        }
+        return io.vaxcer.web.routing.ApiVersionConfig(header, queryParameter, defaultVersion)
+    }
 }
 
 internal data class Http2Properties(val enabled: Boolean = false, val maxConcurrentStreams: Int = 100)

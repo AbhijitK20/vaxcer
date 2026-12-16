@@ -149,6 +149,7 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
         requestTimeout = settings.requestTimeout,
         notFound = settings.staticResources(),
         multipart = settings.multipart,
+        apiVersion = settings.apiVersion(router),
     )
     return NettyHttpServer(settings.serverConfig(builder.installShutdownHook), webHandler, hookGracePeriod = settings.shutdownGracePeriod)
 }
@@ -258,6 +259,16 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         }
         val requestTimeout: Duration? = server.requestTimeout.takeIf { it.isPositive() }
         val problemDetails: Boolean = server.problemDetails
+
+        /** Fails when a route declares a version that no request could select. */
+        fun apiVersion(router: Router): io.vaxcer.web.routing.ApiVersionConfig? {
+            val config = server.apiVersion.toConfig()
+            val versioned = router.routes.filter { it.version != null }
+            check(config != null || versioned.isEmpty()) {
+                "Routes declare an API version, but vaxcer.server.api-version sets no header or query-parameter: ${versioned.joinToString()}"
+            }
+            return config
+        }
         val multipart: MultipartConfig = server.multipart.toConfig()
 
         fun staticResources(): StaticResources? =
@@ -411,6 +422,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             requestTimeout = settings.requestTimeout,
             notFound = settings.staticResources(),
             multipart = settings.multipart,
+            apiVersion = settings.apiVersion(router),
         )
         val observer = container.getOrNull<HttpExchangeObserver>()
         return NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping).start()

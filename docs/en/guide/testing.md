@@ -22,6 +22,8 @@ Pass the controller instances to `ControllerTestClient`. Supply test doubles in 
 
 If the controller uses constraints such as `@Positive` or `@Min`, pass a Jakarta Validation `Validator` with `ControllerTestClient(controller, validator = factory.validator)`. Close the `ValidatorFactory` you created when the test finishes.
 
+To call [`@ApiVersion`](./controllers#api-versioning) handlers, create the client with the values of the application settings, such as `ControllerTestClient(controller, apiVersion = ApiVersionConfig(header = "API-Version"))`, and add `header("API-Version", "2")` to the request.
+
 Use `get`, `post`, or `request` for buffered responses. For a streaming response, use `exchange` to get the status and headers before collecting the body. This example reads one event from a continuous stream.
 
 ```kotlin

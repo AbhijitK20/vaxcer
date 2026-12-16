@@ -13,6 +13,7 @@ import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.MultipartConfig
+import io.vaxcer.web.routing.ApiVersionConfig
 import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.RouteMatch
 import io.vaxcer.web.routing.Router
@@ -34,7 +35,9 @@ import kotlin.time.Duration
  *   It returns null to keep the 404 response.
  * - [multipart] limits form bodies. Temporary upload files are deleted when this handler returns,
  *   so a response stream must not read them later.
+ * - [apiVersion] reads the API version that selects among versioned routes. Without it, requests ask for no version.
  */
+@OptIn(ExperimentalVersionOverloading::class)
 public class WebHandler(
     public val router: Router,
     private val errorHandler: ErrorHandler,
@@ -43,6 +46,7 @@ public class WebHandler(
     private val requestTimeout: Duration? = null,
     private val notFound: NotFoundHandler? = null,
     private val multipart: MultipartConfig? = null,
+    @IntroducedAt("1.5.0") private val apiVersion: ApiVersionConfig? = null,
 ) {
     public constructor(router: Router, errorHandler: ErrorHandler, filters: List<WebFilter> = emptyList()) :
         this(router, errorHandler, filters, null)
@@ -58,7 +62,7 @@ public class WebHandler(
      * Filters do not participate in this decision.
      */
     public fun acceptsStreamingBody(method: HttpMethod, path: String): Boolean = try {
-        (router.match(method, path) as? RouteMatch.Found)?.route?.handler?.streamingBody == true
+        (router.matchAnyVersion(method, path) as? RouteMatch.Found)?.route?.handler?.streamingBody == true
     } catch (_: RuntimeException) {
         false // Use the buffered request path to return 400 for a malformed path.
     }
@@ -81,7 +85,7 @@ public class WebHandler(
     }
 
     private suspend fun dispatch(request: HttpRequest): HttpResponse =
-        when (val match = router.match(request.method, request.path)) {
+        when (val match = router.match(request.method, request.path, apiVersion?.resolve(request))) {
             is RouteMatch.Found -> {
                 currentCoroutineContext()[HttpExchangeObservation]?.route = match.route.pattern.raw
                 val routed = RoutedRequest(request, match.pathVariables)
@@ -92,6 +96,12 @@ public class WebHandler(
                 fallback ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
             }
             is RouteMatch.MethodNotAllowed -> throw MethodNotAllowedException(match.allowed)
+            is RouteMatch.UnsupportedVersion -> {
+                val supported = match.supported.sorted().joinToString()
+                val reason = if (match.version == null) "An API version is required. Supported versions: $supported"
+                    else "API version '${match.version}' is not supported. Supported versions: $supported"
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, reason)
+            }
         }
 
     private suspend inline fun guarded(request: HttpRequest, block: () -> HttpResponse): HttpResponse =

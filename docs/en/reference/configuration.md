@@ -31,6 +31,9 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.idle-timeout` | `60s` | Closes a connection with no request in progress and no traffic. `0s` turns it off |
 | `vaxcer.server.request-read-timeout` | `30s` | Time limit for reading HTTP/1.1 request headers and any buffered body. `0s` turns it off. [When the read timer starts](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
+| `vaxcer.server.api-version.header` | None | Request header that carries the API version. [API versions](../guide/controllers#api-versioning) |
+| `vaxcer.server.api-version.query-parameter` | None | Query parameter that carries the API version. The header takes precedence |
+| `vaxcer.server.api-version.default-version` | None | Version for a request that names none. Requires `header` or `query-parameter` |
 | `vaxcer.server.problem-details` | `false` | Sends default error responses in the RFC 9457 `application/problem+json` format. [Problem Details format](../guide/errors#problem-details) |
 | `vaxcer.server.max-concurrent-requests` | Unlimited | Maximum active HTTP requests across the server. Positive integer. Excess requests receive 503 |
 | `vaxcer.server.response-write-timeout` | `0s` | Maximum time without progress while a streaming response write is pending. `0s` turns it off |

@@ -165,4 +165,39 @@ class RouterTest {
         }
         assertIs<RouteMatch.Found>(router.match(GET, "/api/v1/users"))
     }
+
+    @Test
+    fun `when versions of a route exist then the requested version selects its route and others fall back`() {
+        val router = Router()
+        val latest = router.add(GET, "/orders", ok)
+        val v1 = router.add(GET, "/orders", "1", ok)
+
+        assertSame(v1, assertIs<RouteMatch.Found>(router.match(GET, "/orders", "1")).route)
+        assertSame(v1, assertIs<RouteMatch.Found>(router.match(HEAD, "/orders", "1")).route)
+        assertSame(latest, assertIs<RouteMatch.Found>(router.match(GET, "/orders", "9")).route)
+        assertSame(latest, assertIs<RouteMatch.Found>(router.match(GET, "/orders")).route)
+    }
+
+    @Test
+    fun `when only versioned routes exist then a missing or unknown version is unsupported`() {
+        val router = Router()
+        router.add(GET, "/orders", "1", ok)
+        router.add(GET, "/orders", "2", ok)
+
+        val missing = assertIs<RouteMatch.UnsupportedVersion>(router.match(GET, "/orders"))
+        assertEquals(null, missing.version)
+        assertEquals(setOf("1", "2"), missing.supported)
+        assertEquals("3", assertIs<RouteMatch.UnsupportedVersion>(router.match(GET, "/orders", "3")).version)
+        assertIs<RouteMatch.MethodNotAllowed>(router.match(POST, "/orders", "1"))
+    }
+
+    @Test
+    fun `when a version is registered twice or versions disagree on streaming then registration fails`() {
+        val router = Router()
+        router.add(POST, "/uploads", "1", ok)
+
+        assertFailsWith<IllegalStateException> { router.add(POST, "/uploads", "1", ok) }
+        assertFailsWith<IllegalStateException> { router.add(POST, "/uploads", "2", RouteHandler.streaming { HttpResponse.ok("") }) }
+        assertFailsWith<IllegalArgumentException> { router.add(POST, "/uploads", " ", ok) }
+    }
 }

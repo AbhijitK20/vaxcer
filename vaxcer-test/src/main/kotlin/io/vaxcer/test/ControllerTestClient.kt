@@ -14,6 +14,7 @@ import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
 import io.vaxcer.web.mvc.ControllerRegistrar
 import io.vaxcer.web.mvc.validateParametersWith
+import io.vaxcer.web.routing.ApiVersionConfig
 import io.vaxcer.web.routing.Router
 import jakarta.validation.Validator
 import kotlinx.coroutines.flow.flowOn
@@ -25,17 +26,24 @@ import kotlin.time.toKotlinDuration
 /**
  * Calls the supplied controllers without scanning packages, starting workers or binding a socket.
  * Pass test doubles to their constructors. Only the supplied controllers participate in routing.
+ * Pass [ApiVersionConfig] with the values of `vaxcer.server.api-version` to call `@ApiVersion` handlers.
  */
 public class ControllerTestClient private constructor(
     controllers: Array<out Any>,
     private val mapper: JsonMapper,
+    apiVersion: ApiVersionConfig?,
     configure: ControllerRegistrar.() -> Unit,
 ) {
-    public constructor(vararg controllers: Any, mapper: JsonMapper = defaultJsonMapper()) : this(controllers, mapper, configure = {})
+    public constructor(vararg controllers: Any, mapper: JsonMapper = defaultJsonMapper(), apiVersion: ApiVersionConfig? = null) :
+        this(controllers, mapper, apiVersion, configure = {})
 
     /** Enables Jakarta Validation before registering the controllers. The caller owns the validator. */
-    public constructor(vararg controllers: Any, mapper: JsonMapper = defaultJsonMapper(), validator: Validator) :
-        this(controllers, mapper, configure = { validateParametersWith(validator) })
+    public constructor(
+        vararg controllers: Any,
+        mapper: JsonMapper = defaultJsonMapper(),
+        validator: Validator,
+        apiVersion: ApiVersionConfig? = null,
+    ) : this(controllers, mapper, apiVersion, configure = { validateParametersWith(validator) })
 
     private val handler: WebHandler
     private val requestIds = RequestIds()
@@ -46,7 +54,7 @@ public class ControllerTestClient private constructor(
         val codec = JacksonJsonCodec(mapper)
         val registrar = ControllerRegistrar(router, codec).apply(configure)
         controllers.forEach(registrar::register)
-        handler = WebHandler(router, DefaultErrorHandler(codec))
+        handler = WebHandler(router, DefaultErrorHandler(codec), emptyList(), null, apiVersion = apiVersion)
     }
 
     public suspend fun get(path: String, configure: TestRequest.() -> Unit = {}): TestResponse =

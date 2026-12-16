@@ -99,3 +99,4 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 - For a controller function with parameters, the document lists a 400 response alongside the normal response. Describe error body schemas with `@ApiResponse`.
 - Swagger UI loads its scripts from the jsDelivr CDN. If the CDN is unreachable, read the JSON document directly at the configured `vaxcer.openapi.path`.
 - With the security module enabled, add access rules for both paths. Decide whether to expose the document in production.
+- If one method and path have handlers for several [API versions](./controllers#api-versioning), the document contains only one. The generator selects the handler of `vaxcer.server.api-version.default-version`, then the handler without `@ApiVersion`, then the handler of the highest version. It compares versions by the numbers between dots.

@@ -11,6 +11,7 @@ import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
+import io.vaxcer.web.routing.ApiVersionConfig
 import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.Router
 import io.vaxcer.web.routing.routes
@@ -28,11 +29,11 @@ class WebHandlerTest {
         get("/ok") { HttpResponse.ok("ok") }
     }
 
-    private fun request(method: HttpMethod, path: String) = object : HttpRequest {
+    private fun request(method: HttpMethod, path: String, query: Map<String, List<String>> = emptyMap()) = object : HttpRequest {
         override val method = method
         override val path = path
         override val headers = HttpHeaders()
-        override val queryParameters = emptyMap<String, List<String>>()
+        override val queryParameters = query
         override val pathVariables = emptyMap<String, String>()
         override val body = ByteArray(0)
     }
@@ -83,5 +84,20 @@ class WebHandlerTest {
         assertEquals(403, response.status.code)
         assertEquals("/users/{id}", observation.route)
         assertEquals(0, calls)
+    }
+
+    @Test
+    fun `when routes are versioned then the header, query parameter, or default version selects the handler`() = runTest {
+        val versioned = Router().routes {}.apply {
+            add(HttpMethod.GET, "/orders", "1") { HttpResponse.ok("v1") }
+            add(HttpMethod.GET, "/orders", "2") { HttpResponse.ok("v2") }
+        }
+        val handler = WebHandler(versioned, errors, emptyList(), null, apiVersion = ApiVersionConfig("API-Version", "version", defaultVersion = "1"))
+        val byHeader = request(HttpMethod.GET, "/orders", mapOf("version" to listOf("1"))).apply { headers["API-Version"] = "2" }
+
+        assertEquals("v2", handler.handle(byHeader).body.decodeToString())
+        assertEquals("v2", handler.handle(request(HttpMethod.GET, "/orders", mapOf("version" to listOf("2")))).body.decodeToString())
+        assertEquals("v1", handler.handle(request(HttpMethod.GET, "/orders")).body.decodeToString())
+        assertEquals(400, handler.handle(request(HttpMethod.GET, "/orders", mapOf("version" to listOf("3")))).status.code)
     }
 }

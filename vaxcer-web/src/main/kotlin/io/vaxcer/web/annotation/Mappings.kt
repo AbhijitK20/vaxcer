@@ -68,6 +68,17 @@ public annotation class PatchMapping(val path: String = "")
 @MustBeDocumented
 public annotation class DeleteMapping(val path: String = "")
 
+/**
+ * Maps a controller handler to one API version. An annotation on the function replaces the one on its class.
+ *
+ * A request selects the version through the header or query parameter in `vaxcer.server.api-version`.
+ * A handler without this annotation serves requests that ask for no version or for a version that no handler declares.
+ */
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+@MustBeDocumented
+public annotation class ApiVersion(val value: String)
+
 internal class ResolvedMapping(val methods: List<HttpMethod>, val path: String)
 
 internal fun KFunction<*>.resolveMapping(invalid: (String) -> Nothing): ResolvedMapping? {
