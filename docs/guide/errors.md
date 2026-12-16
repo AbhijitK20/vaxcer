@@ -51,7 +51,7 @@ problem-details = true
 | `path` | `instance` |
 | 없음 | `type`. 항상 `about:blank` |
 
-검증 실패 응답에는 같은 `errors` 배열이 추가됩니다. 500 응답에는 `detail`이 없습니다.
+검증 실패 응답에는 같은 `errors` 배열이 추가됩니다. 예상하지 못한 예외로 생긴 500 응답에는 `detail`이 없습니다. `ResponseStatusException`에 사유를 지정해 던지면 상태가 500이어도 그 사유를 `detail`에 넣습니다.
 
 이 설정은 `DefaultErrorHandler`가 만드는 응답에만 적용됩니다. `@ExceptionHandler`의 반환값, 직접 등록한 `ErrorHandler`, [보안 모듈](./security#오류-응답)의 401·403 응답, [요청 수 제한](./rate-limiting)의 429 응답은 바뀌지 않습니다. `ControllerTestClient`는 항상 기본 형식으로 응답합니다.
 

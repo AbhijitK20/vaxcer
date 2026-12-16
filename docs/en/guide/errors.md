@@ -51,7 +51,7 @@ The default error handler responds with `Content-Type: application/problem+json`
 | `path` | `instance` |
 | None | `type`. Always `about:blank` |
 
-A validation failure adds the same `errors` array. A 500 response has no `detail`.
+A validation failure adds the same `errors` array. An unexpected exception produces a 500 response without `detail`. If you throw a `ResponseStatusException` with a reason, the response includes that reason in `detail`, even for status 500.
 
 This setting applies only to responses from `DefaultErrorHandler`. It does not change the return value of an `@ExceptionHandler`, a custom `ErrorHandler`, the 401 and 403 responses of the [security module](./security#error-responses), or the 429 responses of [rate limiting](./rate-limiting). `ControllerTestClient` always uses the default format.
 
