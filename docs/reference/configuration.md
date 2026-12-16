@@ -190,6 +190,10 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 |---|---|---|
 | `vaxcer.tracing.enabled` | `false` | 서버 요청과 HTTP 클라이언트 호출의 [OpenTelemetry span](../guide/tracing) 기록 |
 
+## vaxcer.graphql (vaxcer-graphql) {#graphql-vaxcer-graphql}
+
+GraphQL 모듈은 기본으로 꺼져 있습니다. 모듈 활성화, 엔드포인트 경로, 실행 제한은 [GraphQL 설정](../guide/graphql#settings)을 참고하세요.
+
 ## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
 
 `source`를 지정하면 JSON 파일이 문서 내용을 결정합니다. 이때 `title`은 Swagger UI를 연 브라우저 탭의 제목에만 적용됩니다.

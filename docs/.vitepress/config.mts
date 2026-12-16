@@ -48,6 +48,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/rate-limiting', '요청 횟수 제한', 'Rate limiting'),
         page('/guide/streaming', '스트리밍', 'Streaming'),
         page('/guide/websocket', 'WebSocket', 'WebSocket'),
+        page('/guide/graphql', 'GraphQL API', 'GraphQL APIs'),
         page('/guide/static-files', '정적 파일', 'Static files'),
         page('/guide/http-client', 'HTTP 클라이언트', 'HTTP clients'),
         page('/guide/server', '서버 운영', 'Running the server'),

@@ -16,6 +16,7 @@ flyway = "13.14.0"
 komapper = "7.0.0"
 lettuce = "7.9.0.RELEASE"
 jackson = "3.3.0"
+graphql-java = "26.2"
 jakarta-el = "6.0.1"
 jakarta-validation = "3.1.1"
 hibernate-validator = "9.2.0.Final"
@@ -72,6 +73,7 @@ jackson-dataformat-smile = { module = "tools.jackson.dataformat:jackson-dataform
 jackson-dataformat-xml = { module = "tools.jackson.dataformat:jackson-dataformat-xml" }
 jackson-dataformat-yaml = { module = "tools.jackson.dataformat:jackson-dataformat-yaml" }
 jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
+graphql-java = { module = "com.graphql-java:graphql-java", version.ref = "graphql-java" }
 hibernate-validator = { module = "org.hibernate.validator:hibernate-validator", version.ref = "hibernate-validator" }
 jakarta-el-api = { module = "jakarta.el:jakarta.el-api", version.ref = "jakarta-el" }
 jakarta-validation-api = { module = "jakarta.validation:jakarta.validation-api", version.ref = "jakarta-validation" }

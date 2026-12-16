@@ -30,6 +30,7 @@ internal class VaxcerProcessor(
     private val errors = Errors(logger)
     private val repositories = RepositoryGenerator(codeGenerator, errors)
     private val handlers = HandlerGenerator(codeGenerator, logger, options)
+    private val graphQl = GraphQlGenerator(codeGenerator, errors, options)
     private val nativeMetadata = NativeMetadataGenerator(codeGenerator, logger, options)
     private val configuration = ConfigurationMetadataGenerator(codeGenerator, options)
     private val definitions = ComponentGenerator(codeGenerator, logger, options, errors)
@@ -63,8 +64,10 @@ internal class VaxcerProcessor(
         }
         clientInterfaces.forEach(routes::client)
         dependencies.check(resolver, components, clientInterfaces)
+        val graphQlResolvers = graphQl.validate(resolver)
         if (errors.count > 0) return emptyList()
         handlers.generate(classes, files)
+        graphQl.generate(graphQlResolvers, files)
         nativeMetadata.generate(classes, components, clientInterfaces, files, resolver)
         if (components.isNotEmpty() || clientInterfaces.isNotEmpty()) definitions.generate(components, clientInterfaces, files)
         return emptyList()
