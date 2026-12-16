@@ -399,7 +399,11 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         contributors.forEach { router.routes(it::register) }
         if (settings.health.enabled) {
             val health = HealthEndpoint(container.getAll<HealthIndicator>(), settings.health, codec, readiness)
-            val taken = health.paths.filter { (router.match(HttpMethod.GET, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
+            // A route that only some versions serve also takes the path, for example with a default version.
+            val versions = listOf<String?>(null) + router.routes.mapNotNullTo(LinkedHashSet()) { it.version }
+            val taken = health.paths.filter { path ->
+                versions.any { (router.match(HttpMethod.GET, path, it) as? RouteMatch.Found)?.pathVariables?.isEmpty() == true }
+            }
             check(taken.isEmpty()) {
                 "The built-in health endpoint conflicts with application routes: GET ${taken.joinToString()}. " +
                     "Remove those routes, change vaxcer.health.path, or set vaxcer.health.enabled = false."

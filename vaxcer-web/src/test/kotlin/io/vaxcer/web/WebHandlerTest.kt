@@ -100,4 +100,17 @@ class WebHandlerTest {
         assertEquals("v1", handler.handle(request(HttpMethod.GET, "/orders")).body.decodeToString())
         assertEquals(400, handler.handle(request(HttpMethod.GET, "/orders", mapOf("version" to listOf("3")))).status.code)
     }
+
+    @Test
+    fun `when the version header selects among routes then the response varies by that header`() = runTest {
+        val router = Router().routes {}.apply {
+            add(HttpMethod.GET, "/orders", "1") { HttpResponse.ok("v1") }
+            add(HttpMethod.GET, "/orders") { HttpResponse.ok("latest") }
+            add(HttpMethod.GET, "/items") { HttpResponse.ok("items") }
+        }
+        val handler = WebHandler(router, errors, emptyList(), null, apiVersion = ApiVersionConfig(header = "API-Version"))
+
+        assertEquals("API-Version", handler.handle(request(HttpMethod.GET, "/orders")).headers["Vary"])
+        assertEquals(null, handler.handle(request(HttpMethod.GET, "/items")).headers["Vary"])
+    }
 }

@@ -200,4 +200,22 @@ class RouterTest {
         assertFailsWith<IllegalStateException> { router.add(POST, "/uploads", "2", RouteHandler.streaming { HttpResponse.ok("") }) }
         assertFailsWith<IllegalArgumentException> { router.add(POST, "/uploads", " ", ok) }
     }
+
+    @Test
+    fun `when a literal path has no route for the version then the search does not fall back to a variable route`() {
+        val router = Router()
+        router.add(POST, "/files/import", "1", RouteHandler.streaming { HttpResponse.ok("") })
+        router.add(POST, "/files/{id}", ok)
+
+        assertEquals("2", assertIs<RouteMatch.UnsupportedVersion>(router.match(POST, "/files/import", "2")).version)
+        assertEquals(mapOf("id" to "a"), assertIs<RouteMatch.Found>(router.match(POST, "/files/a", "2")).pathVariables)
+    }
+
+    @Test
+    fun `when versions of a route spell the path differently then registration fails`() {
+        val router = Router()
+        router.add(GET, "/caf%C3%A9", "1", ok)
+
+        assertFailsWith<IllegalStateException> { router.add(GET, "/café", "2", ok) }
+    }
 }

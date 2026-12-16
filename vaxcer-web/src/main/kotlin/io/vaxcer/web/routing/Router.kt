@@ -12,6 +12,7 @@ import java.util.EnumMap
  * - HEAD falls back to the GET handler. The transport omits the body.
  * - One method and path can have a route for each API version, and one route without a version.
  *   A request with a version selects that version's route, or else the route without a version.
+ *   If the complete path and method match but no route serves the version, the search stops with [RouteMatch.UnsupportedVersion].
  */
 @OptIn(ExperimentalVersionOverloading::class)
 public class Router {
@@ -41,6 +42,10 @@ public class Router {
         val existing = node.routes.values.firstOrNull()?.all()?.firstOrNull()
         check(existing == null || existing.pattern.segments == parsed.segments) {
             "Use the same path variable names for $method $pattern and $existing"
+        }
+        // Access rules and the OpenAPI document key routes by the template, so all versions must share it.
+        check(versions == null || versions.all().all { it.pattern.raw == parsed.raw }) {
+            "All API versions of $method $pattern must use the same path template: ${versions!!.all().first().pattern.raw}"
         }
         // The transport chooses streaming from the method and path before it reads the version.
         check(versions == null || versions.all().all { it.handler.streamingBody == handler.streamingBody }) {
@@ -82,6 +87,7 @@ public class Router {
         fun put(route: Route) {
             val version = route.version
             if (version == null) unversioned = route else versioned[version] = route
+            if (versioned.isNotEmpty()) all().forEach { it.selectedByVersion = true }
         }
 
         fun select(version: String?, anyVersion: Boolean): Route? =
@@ -118,8 +124,9 @@ public class Router {
                 }
                 val route = versions.select(version, anyVersion)
                 if (route == null) {
-                    if (unsupported == null) unsupported = RouteMatch.UnsupportedVersion(version, versions.versioned.keys.toSet())
-                    return false
+                    // Stop here. A variable route elsewhere could stream differently from what the transport chose.
+                    unsupported = RouteMatch.UnsupportedVersion(version, versions.versioned.keys.toSet())
+                    return true
                 }
                 found = RouteMatch.Found(route, route.pattern.variableNames.zip(values).toMap())
                 return true
@@ -147,6 +154,9 @@ public class Route internal constructor(
     /** The API version that this route serves, or null if it serves requests of any version. */
     public val version: String? = null,
 ) {
+    /** True if another route has the same method and path with a version, so the requested version selected this route. */
+    internal var selectedByVersion: Boolean = false
+
     override fun toString(): String = if (version == null) "$method $pattern" else "$method $pattern (API version $version)"
 }
 

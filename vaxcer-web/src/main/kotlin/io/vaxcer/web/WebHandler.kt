@@ -13,6 +13,7 @@ import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
 import io.vaxcer.web.http.MultipartConfig
+import io.vaxcer.web.http.varyBy
 import io.vaxcer.web.routing.ApiVersionConfig
 import io.vaxcer.web.routing.RouteAccess
 import io.vaxcer.web.routing.RouteMatch
@@ -89,7 +90,11 @@ public class WebHandler(
             is RouteMatch.Found -> {
                 currentCoroutineContext()[HttpExchangeObservation]?.route = match.route.pattern.raw
                 val routed = RoutedRequest(request, match.pathVariables)
-                access?.authorize(routed, match.route) ?: match.route.handler.handle(routed)
+                val response = access?.authorize(routed, match.route) ?: match.route.handler.handle(routed)
+                // A shared cache must not serve one version's response for a request that asks for another.
+                val header = apiVersion?.header
+                if (header != null && match.route.selectedByVersion) response.headers.varyBy(header)
+                response
             }
             is RouteMatch.NotFound -> {
                 val fallback = if (notFound != null && (request.method == HttpMethod.GET || request.method == HttpMethod.HEAD)) notFound.handle(request) else null
