@@ -96,6 +96,27 @@ class MongoTransactionsTest {
     }
 
     @Test
+    fun `cancellation during commit preserves the committed result inside the caller`() = runTest {
+        val committing = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        coEvery { session.commitTransaction() } coAnswers {
+            committing.complete(Unit)
+            finish.await()
+        }
+        var result: String? = null
+        val job = launch { result = client.transactional { "committed" } }
+        committing.await()
+        job.cancel()
+        finish.complete(Unit)
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertEquals("committed", result)
+        coVerify(exactly = 0) { session.abortTransaction() }
+        verify(exactly = 1) { session.close() }
+    }
+
+    @Test
     fun `a commit failure propagates without rerunning the block`() = runTest {
         val commitFailure = IllegalStateException("Commit failed")
         coEvery { session.commitTransaction() } throws commitFailure

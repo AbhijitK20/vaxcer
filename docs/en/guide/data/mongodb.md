@@ -61,7 +61,7 @@ class OrderStore(private val client: MongoClient, private val database: MongoDat
 }
 ```
 
-When the block succeeds, `transactional` commits the transaction and returns the result. If the block fails or is cancelled, it aborts the active transaction and propagates the original failure. Once commit starts, the helper waits for it to finish before closing the session. Each call creates a new session and runs the block once. Commit errors propagate to the caller. Pass the driver's `TransactionOptions` as `options` to configure the transaction.
+When the block succeeds, `transactional` commits the transaction and returns the result. If the block fails or is cancelled, it aborts the active transaction and propagates the original failure. If cancellation arrives during commit, a successful commit still returns the block result. The calling coroutine remains cancelled. The helper closes the session after commit finishes. Each call creates a new session and runs the block once. Commit errors propagate to the caller. Pass the driver's `TransactionOptions` as `options` to configure the transaction.
 
 ## Check readiness and pool metrics
 

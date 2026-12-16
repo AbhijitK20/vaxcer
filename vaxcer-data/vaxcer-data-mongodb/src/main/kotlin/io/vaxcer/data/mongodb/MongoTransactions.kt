@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
  * Runs [block] once in a new transaction and returns its result after commit.
  * Pass the supplied session to every MongoDB operation in the block and run those operations sequentially.
  * The session belongs to this call. The helper aborts an active transaction when the block fails or is cancelled.
- * Once commit starts, it runs to completion before the session closes. Commit errors propagate to the caller.
+ * Once commit starts, cancellation does not interrupt the commit or replace its result. Commit errors propagate to the caller.
  */
 public suspend fun <T> MongoClient.transactional(
     options: TransactionOptions? = null,
@@ -35,7 +35,6 @@ public suspend fun <T> MongoClient.transactional(
             throw failure
         }
         withContext(NonCancellable) { session.commitTransaction() }
-        currentCoroutineContext().ensureActive()
         result
     }
 }
