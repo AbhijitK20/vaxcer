@@ -2,6 +2,8 @@ package io.vaxcer.data.rabbitmq
 
 import com.rabbitmq.client.AMQP
 import com.rabbitmq.client.impl.LongStringHelper
+import io.opentelemetry.api.baggage.Baggage
+import io.opentelemetry.api.baggage.propagation.W3CBaggagePropagator
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanContext
 import io.opentelemetry.api.trace.TraceFlags
@@ -49,6 +51,19 @@ class RabbitMqMessageTest {
         assertNull(decoded.headers[1].value)
         val emptyBody = codec.properties(Message(byteArrayOf()), Context.root())
         assertContentEquals(byteArrayOf(), codec.decode(emptyBody, byteArrayOf()).payload)
+    }
+
+    @Test
+    fun `baggage extraction reads every value of an AMQP header array in order`() {
+        val baggageCodec = RabbitMqMessageCodec(W3CBaggagePropagator.getInstance())
+        val message = Message(byteArrayOf(), headers = listOf(
+            MessageHeader("baggage", "region=apac".encodeToByteArray()),
+            MessageHeader("baggage", "locale=ko".encodeToByteArray()),
+        ))
+        val properties = baggageCodec.properties(message, Context.root())
+        val baggage = Baggage.fromContext(baggageCodec.context(properties))
+        assertEquals("apac", baggage.getEntryValue("region"))
+        assertEquals("ko", baggage.getEntryValue("locale"))
     }
 
     @Test

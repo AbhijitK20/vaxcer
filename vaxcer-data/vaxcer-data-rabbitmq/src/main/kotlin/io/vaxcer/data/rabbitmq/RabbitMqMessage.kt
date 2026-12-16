@@ -43,7 +43,14 @@ internal class RabbitMqMessageCodec(
     fun context(properties: AMQP.BasicProperties): Context = propagator.extract(Context.root(), properties.headers, HeaderGetter)
 
     private object HeaderGetter : TextMapGetter<Map<String, Any?>> {
-        override fun get(carrier: Map<String, Any?>?, key: String): String? = bytes(carrier?.get(key))?.decodeToString()
+        override fun get(carrier: Map<String, Any?>?, key: String): String? =
+            getAll(carrier, key).let { if (it.hasNext()) it.next() else null }
+
+        override fun getAll(carrier: Map<String, Any?>?, key: String): Iterator<String> {
+            val value = carrier?.get(key) ?: return emptyList<String>().iterator()
+            val entries = if (value is List<*>) value else listOf(value)
+            return entries.asSequence().mapNotNull { bytes(it)?.decodeToString() }.iterator()
+        }
     }
 
     private companion object {
