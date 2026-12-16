@@ -1,0 +1,113 @@
+package io.vaxcer.data.mongodb
+
+import com.mongodb.TransactionOptions
+import com.mongodb.kotlin.client.coroutine.ClientSession
+import com.mongodb.kotlin.client.coroutine.MongoClient
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.coVerifyOrder
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class MongoTransactionsTest {
+    private val session = mockk<ClientSession>(relaxUnitFun = true)
+    private val client = mockk<MongoClient> {
+        coEvery { startSession(any()) } returns session
+    }
+
+    @Test
+    fun `a successful block returns its result after commit and closes the session`() = runTest {
+        val options = TransactionOptions.builder().build()
+
+        val result = client.transactional(options) {
+            assertSame(session, it)
+            "result"
+        }
+
+        assertEquals("result", result)
+        coVerifyOrder {
+            client.startSession(any())
+            session.startTransaction(options)
+            session.commitTransaction()
+            session.close()
+        }
+        coVerify(exactly = 0) { session.abortTransaction() }
+    }
+
+    @Test
+    fun `an abort failure is suppressed on the block failure`() = runTest {
+        val blockFailure = IllegalStateException("Block failed")
+        val abortFailure = IllegalStateException("Abort failed")
+        every { session.hasActiveTransaction() } returns true
+        coEvery { session.abortTransaction() } throws abortFailure
+
+        val failure = assertFailsWith<IllegalStateException> {
+            client.transactional { throw blockFailure }
+        }
+
+        assertEquals(blockFailure.message, failure.message)
+        assertEquals(abortFailure.message, assertIs<IllegalStateException>(failure.suppressed.single()).message)
+        coVerifyOrder {
+            session.startTransaction()
+            session.abortTransaction()
+            session.close()
+        }
+        coVerify(exactly = 0) { session.commitTransaction() }
+    }
+
+    @Test
+    fun `cancellation allows the active transaction to abort before closing`() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        var aborted = false
+        every { session.hasActiveTransaction() } returns true
+        coEvery { session.abortTransaction() } coAnswers {
+            yield()
+            aborted = true
+        }
+
+        val job = launch {
+            client.transactional {
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        entered.await()
+        job.cancelAndJoin()
+
+        assertTrue(aborted)
+        coVerifyOrder {
+            session.abortTransaction()
+            session.close()
+        }
+        coVerify(exactly = 0) { session.commitTransaction() }
+    }
+
+    @Test
+    fun `a commit failure propagates without rerunning the block`() = runTest {
+        val commitFailure = IllegalStateException("Commit failed")
+        coEvery { session.commitTransaction() } throws commitFailure
+        var attempts = 0
+
+        val failure = assertFailsWith<IllegalStateException> {
+            client.transactional { attempts++ }
+        }
+
+        assertEquals(commitFailure.message, failure.message)
+        assertEquals(1, attempts)
+        verify(exactly = 1) { session.close() }
+        coVerify(exactly = 0) { session.abortTransaction() }
+    }
+}

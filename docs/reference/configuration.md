@@ -153,6 +153,10 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 
 [Flyway 설치와 마이그레이션 추가](../guide/data/flyway)
 
+### vaxcer.data.mongodb (vaxcer-data-mongodb) {#data-mongodb}
+
+`connection-string`을 설정하면 MongoDB 모듈이 켜집니다. `database`에 사용할 데이터베이스 이름을 지정하세요. 풀 옵션과 설정 예제는 [MongoDB 연결 설정](../guide/data/mongodb#연결-설정하기)을 참고하세요.
+
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 
 | 키 | 기본값 | 설명 |

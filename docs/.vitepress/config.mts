@@ -94,6 +94,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
             page('/reference/data-access', 'vaxcer-data API', 'vaxcer-data API'),
           ],
         },
+        page('/guide/data/mongodb', 'MongoDB', 'MongoDB'),
         page('/guide/redis', 'Redis', 'Redis'),
         {
           ...page('/guide/data/kafka/', 'Kafka', 'Kafka'),

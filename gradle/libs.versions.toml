@@ -15,6 +15,7 @@ exposed = "1.6.1"
 flyway = "13.14.0"
 komapper = "7.0.0"
 lettuce = "7.9.0.RELEASE"
+mongodb = "5.17.0"
 jackson = "3.3.0"
 jakarta-el = "6.0.1"
 jakarta-validation = "3.1.1"
@@ -60,6 +61,7 @@ kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref =
 r2dbc-spi = { module = "io.r2dbc:r2dbc-spi", version.ref = "r2dbc-spi" }
 r2dbc-pool = { module = "io.r2dbc:r2dbc-pool", version.ref = "r2dbc-pool" }
 lettuce-core = { module = "io.lettuce:lettuce-core", version.ref = "lettuce" }
+mongodb-kotlin-coroutine = { module = "org.mongodb:mongodb-driver-kotlin-coroutine", version.ref = "mongodb" }
 coroutines-reactive = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-reactive", version.ref = "coroutines" }
 tomlj = { module = "org.tomlj:tomlj", version.ref = "tomlj" }
 classgraph = { module = "io.github.classgraph:classgraph", version.ref = "classgraph" }

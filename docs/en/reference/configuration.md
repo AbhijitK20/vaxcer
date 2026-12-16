@@ -153,6 +153,10 @@ When vaxcer derives the JDBC URL, it uses the database name resolved by R2DBC. F
 
 [Install Flyway and add a migration](../guide/data/flyway)
 
+### vaxcer.data.mongodb (vaxcer-data-mongodb) {#data-mongodb}
+
+Set `connection-string` to enable the MongoDB module. Set `database` to the database name. For pool options and an example, see [MongoDB connection settings](../guide/data/mongodb#configure-the-connection).
+
 ### vaxcer.data.redis (vaxcer-data-redis) {#data-redis-vaxcer-data-redis}
 
 | Key | Default | Description |
