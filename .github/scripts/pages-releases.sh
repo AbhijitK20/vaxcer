@@ -23,13 +23,13 @@ for tag in $tags; do
   esac
 
   [[ -z "$docs_tag" ]] || continue
-  if [[ "$tag" == "${UPLOADED_TAG:-}" ]]; then
+  sha=$(git rev-list -1 "$tag")
+  if [[ "$tag" == "${UPLOADED_TAG:-}" && "$sha" == "$GITHUB_SHA" ]]; then
     docs_tag=$tag
     continue
   fi
 
   # A subsequent main build must keep the guides CD promoted for this exact tag and commit.
-  sha=$(git rev-list -1 "$tag")
   runs=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/cd.yml/runs" \
     -f event=push -f branch="$tag" -f head_sha="$sha" --jq '.workflow_runs[].id')
   for run in $runs; do
