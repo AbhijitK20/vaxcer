@@ -3,7 +3,6 @@ package io.vaxcer.data.rabbitmq
 import com.rabbitmq.client.AMQP
 import com.rabbitmq.client.Channel
 import com.rabbitmq.client.ReturnCallback
-import io.opentelemetry.context.Context
 import io.vaxcer.messaging.Message
 import io.vaxcer.messaging.MessagePublisher
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +31,7 @@ public class RabbitMqPublisher internal constructor(
 
     /** Publishes to an explicit [exchange] and [routingKey]. Use an empty exchange name for the default exchange. */
     public suspend fun publish(exchange: String, routingKey: String, message: Message) {
-        val headers = codec.properties(message, Context.current())
+        val headers = codec.properties(message)
         val body = message.payload ?: ByteArray(0)
         mutex.withLock {
             runInterruptible(Dispatchers.IO) {

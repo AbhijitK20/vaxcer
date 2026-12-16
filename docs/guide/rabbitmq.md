@@ -90,7 +90,15 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 
 재시도 횟수는 현재 전달 건의 추가 처리 시도를 셉니다. 앱을 종료하거나 연결이 끊기면 RabbitMQ가 확인하지 않은 메시지를 다시 전달할 수 있습니다. 이때 재시도 횟수를 새로 셉니다. 핸들러를 다시 실행해도 안전하도록 작성하세요. 모듈은 연결이 끊긴 컨슈머를 다시 연결합니다. 브로커가 권한 또는 사전 조건 오류로 구독을 거절하면 모듈은 실행 중인 구독을 중단하고 등록된 `SubscriptionStoppedObserver`에 알립니다.
 
-준비 상태 엔드포인트의 `rabbitmq` 검사는 구독이 있으면 기존 소비 세션이 모두 활성 상태인지 확인합니다. 구독이 없으면 앱이 시작할 때 만든 연결을 재사용하고, 연결이 끊긴 경우에만 재연결합니다. `vaxcer-metrics`는 핸들러 시도마다 `vaxcer_message_attempts_total`을 기록합니다. 메시지에 타임스탬프가 있으면 성공 시 `vaxcer_message_age_seconds`도 기록합니다. 레이블에는 구독 그룹과 큐 이름을 사용합니다. 모듈은 현재 OpenTelemetry 컨텍스트를 메시지 헤더로 전달합니다. 구독 핸들러는 코루틴이 일시 중단됐다가 재개된 뒤에도 수신한 컨텍스트를 사용할 수 있습니다. 앱 또는 전역 OpenTelemetry에 설정된 전파기를 사용하며, 기본값은 W3C Trace Context입니다.
+준비 상태 엔드포인트의 `rabbitmq` 검사는 구독이 있으면 기존 소비 세션이 모두 활성 상태인지 확인합니다. 구독이 없으면 앱이 시작할 때 만든 연결을 재사용하고, 연결이 끊긴 경우에만 재연결합니다. `vaxcer-metrics`는 핸들러 시도마다 `vaxcer_message_attempts_total`을 기록합니다. 메시지에 타임스탬프가 있으면 성공 시 `vaxcer_message_age_seconds`도 기록합니다. 레이블에는 구독 그룹과 큐 이름을 사용합니다.
+
+메시지 헤더로 추적 컨텍스트를 전달하려면 [`vaxcer-tracing`](./tracing) 또는 OpenTelemetry Kotlin 확장 라이브러리를 추가하세요. RabbitMQ에서만 컨텍스트를 전달하려면 `build.gradle.kts`에 다음 의존성을 추가하세요.
+
+```kotlin
+runtimeOnly("io.opentelemetry:opentelemetry-extension-kotlin:1.68.0")
+```
+
+발행기는 현재 컨텍스트를 헤더에 넣습니다. 구독 핸들러는 코루틴이 일시 중단되거나 처리를 재시도해도 수신한 컨텍스트를 유지합니다. 앱 또는 전역 OpenTelemetry에 설정된 전파기를 사용하며, 기본값은 W3C Trace Context입니다. 확장 라이브러리가 없으면 추적 컨텍스트를 넣거나 꺼내지 않고 메시지 헤더를 그대로 전달합니다.
 
 ## 설정 {#configuration}
 

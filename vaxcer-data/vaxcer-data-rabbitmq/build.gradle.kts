@@ -15,8 +15,12 @@ dependencies {
     implementation(libs.rabbitmq.client)
     implementation(libs.coroutines.core)
     implementation(libs.slf4j.api)
-    implementation(platform(libs.opentelemetry.bom))
-    implementation(libs.opentelemetry.api)
-    implementation(libs.opentelemetry.extension.kotlin)
+    compileOnly(platform(libs.opentelemetry.bom))
+    compileOnly(libs.opentelemetry.api)
+    compileOnly(libs.opentelemetry.extension.kotlin)
+
+    testImplementation(platform(libs.opentelemetry.bom))
+    testImplementation(libs.opentelemetry.api)
+    testImplementation(libs.opentelemetry.extension.kotlin)
     testImplementation(libs.coroutines.test)
 }

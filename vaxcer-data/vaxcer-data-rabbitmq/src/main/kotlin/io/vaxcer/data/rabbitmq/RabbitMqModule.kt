@@ -1,11 +1,6 @@
 package io.vaxcer.data.rabbitmq
 
-import io.opentelemetry.api.GlobalOpenTelemetry
-import io.opentelemetry.api.OpenTelemetry
-import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
-import io.opentelemetry.context.propagation.TextMapPropagator
 import io.vaxcer.core.VaxcerModule
-import io.vaxcer.core.container.InjectionPoint
 import io.vaxcer.core.container.VaxelContainer
 import io.vaxcer.core.container.VaxelDefinition
 import io.vaxcer.messaging.BrokerMessageSubscription
@@ -25,10 +20,7 @@ public class RabbitMqModule : VaxcerModule {
             RabbitMqBroker(properties)
         })
         container.register(VaxelDefinition("rabbitMqMessageCodec", RabbitMqMessageCodec::class, source = SOURCE) { resolver ->
-            val telemetry = resolver.resolve(InjectionPoint(OpenTelemetry::class, optional = true)) ?: GlobalOpenTelemetry.getOrNoop()
-            val configured = telemetry.propagators.textMapPropagator
-            val propagator = if (configured == TextMapPropagator.noop()) W3CTraceContextPropagator.getInstance() else configured
-            RabbitMqMessageCodec(propagator)
+            RabbitMqMessageCodec(if (tracingAvailable()) OpenTelemetryPropagation.create(resolver) else null)
         })
         container.register(VaxelDefinition("rabbitMqPublisher", RabbitMqPublisher::class, fallbackFor = MessagePublisher::class, source = SOURCE) {
             RabbitMqPublisher(container.get<RabbitMqBroker>(), properties, container.get<RabbitMqMessageCodec>())
@@ -46,6 +38,14 @@ public class RabbitMqModule : VaxcerModule {
         container.register(VaxelDefinition("rabbitMqHealthIndicator", RabbitMqHealthIndicator::class, source = SOURCE) {
             RabbitMqHealthIndicator(container.get<RabbitMqConsumers>())
         })
+    }
+
+    private fun tracingAvailable(): Boolean = try {
+        Class.forName("io.opentelemetry.api.OpenTelemetry", false, javaClass.classLoader)
+        Class.forName("io.opentelemetry.extension.kotlin.ContextExtensionsKt", false, javaClass.classLoader)
+        true
+    } catch (_: ClassNotFoundException) {
+        false
     }
 
     private companion object {

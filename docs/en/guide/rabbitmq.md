@@ -90,7 +90,15 @@ Each subscription runs one handler at a time in a coroutine. RabbitMQ limits out
 
 Retries count additional attempts for the current delivery. An app shutdown or a connection failure can cause RabbitMQ to redeliver an unacknowledged message and start a new set of attempts. Make handlers safe to run again. The module reconnects interrupted consumers. If the broker rejects a running subscription with an access or precondition error, the module stops the subscription and calls registered `SubscriptionStoppedObserver` instances.
 
-The `rabbitmq` readiness check verifies that all existing subscription sessions are active. For a publisher-only app, it reuses the connection opened at startup and reconnects only if that connection has closed. `vaxcer-metrics` records each handler attempt in `vaxcer_message_attempts_total` and reports `vaxcer_message_age_seconds` for successful deliveries that have a message timestamp. Labels use the subscription group and queue. The module propagates the current OpenTelemetry context in message headers and makes the received context available to the handler across coroutine suspension. It uses the application or global OpenTelemetry propagator when configured and defaults to W3C Trace Context.
+The `rabbitmq` readiness check verifies that all existing subscription sessions are active. For a publisher-only app, it reuses the connection opened at startup and reconnects only if that connection has closed. `vaxcer-metrics` records each handler attempt in `vaxcer_message_attempts_total` and reports `vaxcer_message_age_seconds` for successful deliveries that have a message timestamp. Labels use the subscription group and queue.
+
+To propagate trace context in message headers, add [`vaxcer-tracing`](./tracing) or the OpenTelemetry Kotlin extension. If you only need RabbitMQ propagation, add the extension to `build.gradle.kts`.
+
+```kotlin
+runtimeOnly("io.opentelemetry:opentelemetry-extension-kotlin:1.68.0")
+```
+
+The publisher injects the current context. The subscription handler keeps the received context across coroutine suspensions and retries. The codec uses the application or global OpenTelemetry propagator and defaults to W3C Trace Context. Without the extension, the codec passes message headers through without injecting or extracting trace context.
 
 ## Configuration {#configuration}
 
