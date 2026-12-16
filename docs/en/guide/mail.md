@@ -35,7 +35,7 @@ tls-mode = "STARTTLS"
 | `connect-timeout` | `"5s"` | Time limit for opening the SMTP socket. |
 | `read-timeout` | `"30s"` | Time limit for each socket read. |
 
-The app opens an SMTP connection when it sends a message. Template rendering and SMTP I/O run on the [blocking worker pool](./execution-model). A successful call means the SMTP server accepted the message for delivery. The sender reports mail provider failures as `MailSendException`.
+The app opens an SMTP connection when it sends a message. Template rendering and SMTP I/O run on the [blocking worker pool](./execution-model). A successful call means the SMTP server accepted the message for delivery. The sender reports provider failures during preparation or submission as `MailSendException`. If closing the connection fails after acceptance, the sender logs a warning and returns successfully.
 
 ## Compose a message {#message}
 

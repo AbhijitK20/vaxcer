@@ -4,6 +4,9 @@ import io.vaxcer.runtime.blocking
 import io.vaxcer.web.template.TemplateEngine
 import jakarta.mail.MessagingException
 import jakarta.mail.Session
+import jakarta.mail.Transport
+import jakarta.mail.internet.MimeMessage
+import org.slf4j.LoggerFactory
 import java.util.Properties
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -66,12 +69,27 @@ internal class SmtpMailSender(
     override suspend fun send(message: MailMessage): Unit = blocking {
         try {
             val mimeMessage = message.toMimeMessage(session, templateEngine)
-            session.getTransport("smtp").use { transport ->
-                transport.connect(properties.host, properties.smtpPort, properties.username, properties.password)
-                transport.sendMessage(mimeMessage, mimeMessage.allRecipients)
-            }
+            submit(session.getTransport("smtp"), mimeMessage)
         } catch (failure: MessagingException) {
             throw MailSendException(failure)
         }
+    }
+
+    internal fun submit(transport: Transport, message: MimeMessage) {
+        var accepted = false
+        try {
+            transport.use {
+                it.connect(properties.host, properties.smtpPort, properties.username, properties.password)
+                it.sendMessage(message, message.allRecipients)
+                accepted = true
+            }
+        } catch (failure: Exception) {
+            if (!accepted) throw failure
+            log.warn("Could not close the SMTP connection after the server accepted the message", failure)
+        }
+    }
+
+    private companion object {
+        val log = LoggerFactory.getLogger(SmtpMailSender::class.java)
     }
 }
