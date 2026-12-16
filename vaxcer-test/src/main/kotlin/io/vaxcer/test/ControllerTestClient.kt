@@ -9,6 +9,7 @@ import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.RequestBodyStream
 import io.vaxcer.web.http.RequestIds
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
@@ -16,10 +17,12 @@ import io.vaxcer.web.mvc.ControllerRegistrar
 import io.vaxcer.web.mvc.validateParametersWith
 import io.vaxcer.web.routing.Router
 import jakarta.validation.Validator
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import tools.jackson.databind.json.JsonMapper
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.toKotlinDuration
 
 /**
@@ -80,7 +83,7 @@ public class ControllerTestClient private constructor(
     ): HttpResponse {
         val input = testRequest(mapper, body, configure)
         val request = try {
-            input.toRequest(method, path)
+            input.toRequest(method, path, handler::acceptsStreamingBody)
         } catch (_: IllegalArgumentException) {
             return HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST).forMethod(method)
         }
@@ -104,18 +107,43 @@ private fun HttpResponse.forMethod(method: HttpMethod): HttpResponse {
     return HttpResponse(status, fields)
 }
 
-internal fun TestRequest.toRequest(method: HttpMethod, path: String): HttpRequest {
+internal fun TestRequest.toRequest(
+    method: HttpMethod,
+    path: String,
+    acceptsStreamingBody: (HttpMethod, String) -> Boolean = { _, _ -> false },
+): HttpRequest {
     val query = queryString()
     val uri = if ('?' in path && query.isNotEmpty()) path + "&" + query.drop(1) else path + query
     val decoder = QueryStringDecoder(uri)
+    val rawPath = decoder.rawPath()
+    val streaming = acceptsStreamingBody(method, rawPath)
+    val bytes = bodyBytes()
     return object : HttpRequest {
         override val method = method
-        override val path = decoder.rawPath()
+        override val path = rawPath
         override val queryParameters = decoder.parameters()
         override val headers = HttpHeaders().also { target ->
             this@toRequest.headers.forEach { (name, value) -> target.add(name, value) }
+            if (bytes != null && HttpHeaders.CONTENT_LENGTH !in target && "Transfer-Encoding" !in target) {
+                target[HttpHeaders.CONTENT_LENGTH] = bytes.size.toString()
+            }
         }
         override val pathVariables = emptyMap<String, String>()
-        override val body = bodyBytes() ?: byteArrayOf()
+        override val body = if (streaming || bytes == null) byteArrayOf() else bytes
+        override val bodyStream = if (streaming) {
+            TestBodyStream(bytes, headers[HttpHeaders.CONTENT_LENGTH]?.toLongOrNull()?.takeIf { it >= 0 })
+        } else null
+    }
+}
+
+private class TestBodyStream(
+    private val bytes: ByteArray?,
+    override val contentLength: Long?,
+) : RequestBodyStream {
+    private val collected = AtomicBoolean()
+
+    override suspend fun collect(collector: FlowCollector<ByteArray>) {
+        check(collected.compareAndSet(false, true)) { "The request body stream can be collected only once" }
+        if (bytes != null && bytes.isNotEmpty()) collector.emit(bytes)
     }
 }

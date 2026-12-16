@@ -1,6 +1,9 @@
 package io.vaxcer.test
 
 import io.vaxcer.web.http.HttpMethod
+import kotlinx.coroutines.flow.count
+import kotlinx.coroutines.flow.single
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import java.net.http.WebSocket
@@ -10,6 +13,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class TestHelpersTest {
     @Test
@@ -24,6 +29,7 @@ class TestHelpersTest {
         assertEquals(listOf("one", "a+b c"), request.queryParameters["tag"])
         assertEquals("name=x&y", request.queryParameter("filter"))
         assertEquals("value", request.headers["x-example"])
+        assertNull(request.headers["Content-Length"])
     }
 
     @Test
@@ -33,6 +39,50 @@ class TestHelpersTest {
         }.toRequest(HttpMethod.POST, "/messages")
         assertEquals("hello", request.bodyAsText())
         assertEquals("text/plain", request.headers["Content-Type"])
+        assertEquals("5", request.headers["Content-Length"])
+        assertNull(request.bodyStream)
+    }
+
+    @Test
+    fun `a streaming route receives the encoded bytes once and no buffered body`() = runBlocking<Unit> {
+        val input = TestRequest().apply { rawBody = "£1" }
+        val request = input.toRequest(HttpMethod.POST, "/files/a%2Fb?part=1") { method, path ->
+            method == HttpMethod.POST && path == "/files/a%2Fb"
+        }
+        assertContentEquals(byteArrayOf(), request.body)
+        assertEquals("3", request.headers["Content-Length"])
+        val stream = assertNotNull(request.bodyStream)
+        assertEquals(3L, stream.contentLength)
+        assertContentEquals("£1".encodeToByteArray(), stream.single())
+        assertFailsWith<IllegalStateException> { stream.count() }
+    }
+
+    @Test
+    fun `explicit request framing takes precedence over the byte count`() {
+        val input = TestRequest().apply {
+            rawBody = "test"
+            header("content-length", "8")
+        }
+        val fixed = input.toRequest(HttpMethod.POST, "/") { _, _ -> true }
+        assertEquals(listOf("8"), fixed.headers.getAll("Content-Length"))
+        assertEquals(8L, assertNotNull(fixed.bodyStream).contentLength)
+
+        val chunked = TestRequest().apply {
+            rawBody = "test"
+            header("transfer-encoding", "chunked")
+        }.toRequest(HttpMethod.POST, "/") { _, _ -> true }
+        assertNull(chunked.headers["Content-Length"])
+        assertNull(assertNotNull(chunked.bodyStream).contentLength)
+    }
+
+    @Test
+    fun `an explicit empty body has zero length and emits no chunks`() = runBlocking {
+        val input = TestRequest().apply { body(byteArrayOf(), "application/octet-stream") }
+        val request = input.toRequest(HttpMethod.POST, "/") { _, _ -> true }
+        assertEquals("0", request.headers["Content-Length"])
+        val stream = assertNotNull(request.bodyStream)
+        assertEquals(0L, stream.contentLength)
+        assertEquals(0, stream.count())
     }
 
     @Test
