@@ -8,7 +8,7 @@ description: Kafka 이벤트로 SQL 조회 모델을 갱신하고 파티션별 �
 
 ## 의존성과 테이블
 
-`vaxcer-data-kafka-projection`과 사용할 DB의 R2DBC 드라이버를 추가하세요. `vaxcer.data.kafka.bootstrap-servers`에 Kafka 브로커 주소를, `vaxcer.data.datasource.url`에 조회 모델을 저장할 DB 주소를 지정하세요. [Kafka 가이드](./messaging) · [데이터베이스 가이드](./data/rdb/)
+`vaxcer-data-kafka`, `vaxcer-data`과 사용할 DB의 R2DBC 드라이버를 추가하세요. `vaxcer.data.kafka.bootstrap-servers`에 Kafka 브로커 주소를, `vaxcer.data.datasource.url`에 조회 모델을 저장할 DB 주소를 지정하세요. [Kafka 가이드](./messaging) · [데이터베이스 가이드](./data/rdb/)
 
 애플리케이션을 시작하기 전에 DB 마이그레이션으로 다음 체크포인트 테이블을 만드세요.
 

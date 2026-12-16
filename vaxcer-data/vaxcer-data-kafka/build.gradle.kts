@@ -15,4 +15,9 @@ dependencies {
     api(libs.kafka.clients)
     implementation(libs.coroutines.core)
     implementation(libs.slf4j.api)
+    // Only outboxes and SQL projections need a database.
+    compileOnly(project(":vaxcer-data"))
+
+    testImplementation(project(":vaxcer-data"))
+    testImplementation(libs.mockk)
 }

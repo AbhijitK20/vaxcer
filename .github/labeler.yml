@@ -36,14 +36,6 @@ data-kafka:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-kafka/**'
 
-data-kafka-outbox:
-  - changed-files:
-      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-kafka-outbox/**'
-
-data-kafka-projection:
-  - changed-files:
-      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-kafka-projection/**'
-
 data-redis:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-redis/**'
