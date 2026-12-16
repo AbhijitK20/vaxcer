@@ -11,6 +11,7 @@ import io.vaxcer.core.health.HealthIndicator
 import io.vaxcer.messaging.MessageObserver
 import io.vaxcer.messaging.MessageSubscription
 import io.vaxcer.messaging.SubscriptionStoppedObserver
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +120,7 @@ internal class RabbitMqConsumers(
     }
 }
 
-private class ConsumerSession(private val channel: AmqpChannel, queue: String, prefetch: Int) : AutoCloseable {
+internal class ConsumerSession(private val channel: AmqpChannel, queue: String, prefetch: Int) : AutoCloseable {
     private val deliveries = Inbox<Delivery>(prefetch)
     private val stopped = CompletableDeferred<Throwable>()
     private val closed = AtomicBoolean()
@@ -146,10 +147,16 @@ private class ConsumerSession(private val channel: AmqpChannel, queue: String, p
                 if (!isOpen) break
                 val tag = delivery.envelope.deliveryTag
                 handler.process(delivery.properties, delivery.body,
-                    acknowledge = { channel.basicAck(tag, false) }, reject = { channel.basicReject(tag, false) })
+                    acknowledge = { settle(tag, accepted = true) }, reject = { settle(tag, accepted = false) })
             }
         }
         throw stopped.await()
+    }
+
+    private fun settle(tag: Long, accepted: Boolean) {
+        // A broker cancellation can stop the session while its channel is still open.
+        if (!isOpen) throw CancellationException("RabbitMQ consumer session stopped")
+        if (accepted) channel.basicAck(tag, false) else channel.basicReject(tag, false)
     }
 
     override fun close() {
