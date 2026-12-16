@@ -7,9 +7,11 @@ plugins {
 ksp {
     arg("vaxcer.bind.io.vaxcer.security.SecurityProperties", "vaxcer.security")
     arg("vaxcer.key.vaxcer.security.enabled", "kotlin.Boolean")
+    arg("vaxcer.bind.io.vaxcer.security.SessionProperties", "vaxcer.session")
+    arg("vaxcer.key.vaxcer.session.enabled", "kotlin.Boolean")
 }
 
-description = "Bearer JWT authentication and route authorization for Vaxcer"
+description = "Bearer JWT authentication, route authorization, and HTTP sessions for Vaxcer"
 
 dependencies {
     api(project(":vaxcer-web"))

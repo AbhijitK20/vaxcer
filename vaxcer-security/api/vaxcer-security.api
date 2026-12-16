@@ -13,6 +13,12 @@ public abstract interface annotation class io/vaxcer/security/AccessPolicy : jav
 	public abstract fun scopes ()[Ljava/lang/String;
 }
 
+public final class io/vaxcer/security/InMemorySessionStore : io/vaxcer/security/SessionStore {
+	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun save-exY8QGI (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/vaxcer/security/JwtRouteAccess : io/vaxcer/web/routing/RouteAccess, io/vaxcer/web/routing/RouteContributor {
 	public fun <init> (Lio/vaxcer/security/SecurityProperties;)V
 	public fun afterRoutesRegistered ()V
@@ -89,5 +95,59 @@ public final class io/vaxcer/security/SecurityRule {
 	public final fun getScopes ()Ljava/util/Set;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/security/Session {
+	public final fun get (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getNames ()Ljava/util/Set;
+	public final fun invalidate ()V
+	public final fun remove (Ljava/lang/String;)Ljava/lang/String;
+	public final fun rotateId ()V
+	public final fun set (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public final class io/vaxcer/security/SessionFilter : io/vaxcer/core/Ordered, io/vaxcer/web/filter/WebFilter {
+	public fun <init> (Lio/vaxcer/security/SessionProperties;Lio/vaxcer/security/SessionStore;)V
+	public fun filter (Lio/vaxcer/web/http/HttpRequest;Lio/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getOrder ()I
+}
+
+public final class io/vaxcer/security/SessionKt {
+	public static final fun currentSession (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun currentSessionOrNull (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/security/SessionProperties {
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/lang/String;JJZZLio/vaxcer/web/http/SameSite;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JJZZLio/vaxcer/web/http/SameSite;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-UwyO8pc ()J
+	public final fun component3-UwyO8pc ()J
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Lio/vaxcer/web/http/SameSite;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy-QkTvx9o (Ljava/lang/String;JJZZLio/vaxcer/web/http/SameSite;Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/security/SessionProperties;
+	public static synthetic fun copy-QkTvx9o$default (Lio/vaxcer/security/SessionProperties;Ljava/lang/String;JJZZLio/vaxcer/web/http/SameSite;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/vaxcer/security/SessionProperties;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAbsoluteTimeout-UwyO8pc ()J
+	public final fun getCookieName ()Ljava/lang/String;
+	public final fun getDomain ()Ljava/lang/String;
+	public final fun getHttpOnly ()Z
+	public final fun getIdleTimeout-UwyO8pc ()J
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getSameSite ()Lio/vaxcer/web/http/SameSite;
+	public final fun getSecure ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/vaxcer/security/SessionStore {
+	public abstract fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun save-exY8QGI (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
