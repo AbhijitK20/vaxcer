@@ -54,4 +54,25 @@ fun main() = runBlocking {
 
 ## 컨트롤러 파라미터 검증
 
-컨트롤러에 `@Positive`나 `@Min`과 같은 제약이 있으면 [Hibernate Validator](./validation) 같은 Jakarta Validation 구현체를 테스트 클래스패스에 추가하세요. `ControllerTestClient(controller, validator = factory.validator)`로 검증기를 전달하고 테스트가 끝나면 테스트에서 만든 `ValidatorFactory`를 닫으세요.
+테스트 클래스패스에 [Hibernate Validator](./validation)를 추가하세요. 서버 없이 컨트롤러를 테스트할 때는 검증기를 직접 만들어 클라이언트에 전달하세요. 아래 테스트는 [`OrderController`](./validation#경로-변수와-쿼리-파라미터-검증)에 계정 ID `0`을 보내 HTTP 400과 오류 필드 `id`를 확인합니다. `use` 블록이 끝나면 검증기가 팩터리를 닫습니다.
+
+```kotlin
+import com.example.OrderController
+import io.vaxcer.test.ControllerTestClient
+import io.vaxcer.web.validation.JakartaBodyValidator
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Test
+
+class OrderControllerTest {
+    @Test
+    fun rejectsZeroAccountId() {
+        val validator = JakartaBodyValidator.createDefaultValidator()
+        (validator as AutoCloseable).use {
+            val client = ControllerTestClient(OrderController(), validator = validator)
+            val response = runBlocking { client.get("/accounts/0/orders") }
+
+            response.expectStatus(400).expectJson("/errors/0/field", "id")
+        }
+    }
+}
+```

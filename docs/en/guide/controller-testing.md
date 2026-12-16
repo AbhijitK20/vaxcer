@@ -54,4 +54,25 @@ fun main() = runBlocking {
 
 ## Validate controller parameters
 
-If the controller uses constraints such as `@Positive` or `@Min`, include a Jakarta Validation provider such as [Hibernate Validator](./validation) on the test classpath. Pass its validator with `ControllerTestClient(controller, validator = factory.validator)`. Close the `ValidatorFactory` you created when the test finishes.
+Add [Hibernate Validator](./validation) to the test classpath. When testing a controller without a server, create the validator and pass it to the client. This test sends account ID `0` to [`OrderController`](./validation#validate-path-and-query-parameters) and checks for HTTP 400 and the error field `id`. The validator closes its factory at the end of the `use` block.
+
+```kotlin
+import com.example.OrderController
+import io.vaxcer.test.ControllerTestClient
+import io.vaxcer.web.validation.JakartaBodyValidator
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Test
+
+class OrderControllerTest {
+    @Test
+    fun rejectsZeroAccountId() {
+        val validator = JakartaBodyValidator.createDefaultValidator()
+        (validator as AutoCloseable).use {
+            val client = ControllerTestClient(OrderController(), validator = validator)
+            val response = runBlocking { client.get("/accounts/0/orders") }
+
+            response.expectStatus(400).expectJson("/errors/0/field", "id")
+        }
+    }
+}
+```
