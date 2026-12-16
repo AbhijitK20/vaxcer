@@ -86,11 +86,15 @@ internal class GraphQlHttp(private val engine: GraphQlEngine, private val codec:
     private fun error(media: String, status: HttpStatus, message: String): HttpResponse =
         respond(media, status, mapOf("errors" to listOf(mapOf("message" to message))))
 
-    private fun respond(media: String, status: HttpStatus, body: Any): HttpResponse = HttpResponse(
-        status,
-        HttpHeaders.of(HttpHeaders.CONTENT_TYPE to "$media; charset=utf-8", "Vary" to "Accept", "Cache-Control" to "no-store"),
-        codec.write(body),
-    )
+    private fun respond(media: String, status: HttpStatus, body: Any): HttpResponse {
+        // Only successful responses can use the legacy media type without ambiguity with intermediary errors.
+        val contentType = if (status.code in 200..299) media else GRAPHQL_JSON
+        return HttpResponse(
+            status,
+            HttpHeaders.of(HttpHeaders.CONTENT_TYPE to "$contentType; charset=utf-8", "Vary" to "Accept", "Cache-Control" to "no-store"),
+            codec.write(body),
+        )
+    }
 
     private fun statusOf(result: ExecutionResult): HttpStatus {
         val type = result.errors.firstOrNull()?.errorType

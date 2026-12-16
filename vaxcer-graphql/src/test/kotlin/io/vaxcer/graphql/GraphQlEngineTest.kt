@@ -29,6 +29,22 @@ import kotlin.test.assertTrue
 
 class GraphQlEngineTest {
     @Test
+    fun `legacy JSON is used only for successful GraphQL responses`() = runTest {
+        val http = GraphQlHttp(engine { "hello" }, JacksonJsonCodec(defaultJsonMapper()))
+        suspend fun query(field: String): HttpResponse = http.handle(object : HttpRequest by request {
+            override val method = HttpMethod.GET
+            override val headers = HttpHeaders.of("Accept" to LEGACY_JSON)
+            override val queryParameters = mapOf("query" to listOf("{ $field }"))
+        })
+        val valid = query("hello")
+        assertEquals(HttpStatus.OK, valid.status)
+        assertEquals("$LEGACY_JSON; charset=utf-8", valid.headers[HttpHeaders.CONTENT_TYPE])
+        val invalid = query("unknownField")
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, invalid.status)
+        assertEquals("$GRAPHQL_JSON; charset=utf-8", invalid.headers[HttpHeaders.CONTENT_TYPE])
+    }
+
+    @Test
     fun `a resolver receives coerced arguments and keeps the request context across suspension`() = runTest {
         val engine = engine {
             delay(10)

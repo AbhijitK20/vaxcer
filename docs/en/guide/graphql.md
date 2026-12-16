@@ -79,7 +79,7 @@ curl http://localhost:8080/graphql \
 {"data":{"greeting":"Hello, Ada!"}}
 ```
 
-`GET` accepts a URL-encoded `query` and optional `operationName`, `variables`, and `extensions` parameters. Encode `variables` and `extensions` as JSON objects. Send mutations with `POST`. A mutation selected by `GET` returns 405 with `Allow: POST`. The server supports `application/graphql-response+json` and legacy `application/json` responses. The [GraphQL over HTTP specification](https://http-spec.graphql.org/draft/) defines how these media types use status codes.
+`GET` accepts a URL-encoded `query` and optional `operationName`, `variables`, and `extensions` parameters. Encode `variables` and `extensions` as JSON objects. Send mutations with `POST`. A mutation selected by `GET` returns 405 with `Allow: POST`. The default response type is `application/graphql-response+json`. When a legacy client requests `application/json`, the server uses it only for 2xx responses. GraphQL errors with a non-2xx status such as 422 use `application/graphql-response+json`. The [GraphQL over HTTP specification](https://http-spec.graphql.org/draft/) defines how these media types use status codes.
 
 ## Subscribe over WebSocket
 

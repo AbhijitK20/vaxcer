@@ -79,7 +79,7 @@ curl http://localhost:8080/graphql \
 {"data":{"greeting":"Hello, Ada!"}}
 ```
 
-`GET` 요청에서는 URL에 인코딩한 `query`와 선택 매개변수인 `operationName`, `variables`, `extensions`를 보낼 수 있습니다. `variables`와 `extensions`는 JSON 객체로 인코딩하세요. 뮤테이션은 `POST`로 보내세요. `GET`에서 뮤테이션을 선택하면 서버는 `Allow: POST` 헤더와 함께 405를 반환합니다. 서버는 응답 형식으로 `application/graphql-response+json`과 기존 클라이언트용 `application/json`을 지원합니다. 형식별 상태 코드 규칙은 [GraphQL over HTTP 명세](https://http-spec.graphql.org/draft/)를 참고하세요.
+`GET` 요청에서는 URL에 인코딩한 `query`와 선택 매개변수인 `operationName`, `variables`, `extensions`를 보낼 수 있습니다. `variables`와 `extensions`는 JSON 객체로 인코딩하세요. 뮤테이션은 `POST`로 보내세요. `GET`에서 뮤테이션을 선택하면 서버는 `Allow: POST` 헤더와 함께 405를 반환합니다. 서버의 기본 응답 형식은 `application/graphql-response+json`입니다. 기존 클라이언트가 `application/json`을 요청하면 2xx 응답에만 이 형식을 사용합니다. 422 등 오류 응답에 담은 GraphQL 결과는 `application/graphql-response+json`으로 보냅니다. 형식별 상태 코드 규칙은 [GraphQL over HTTP 명세](https://http-spec.graphql.org/draft/)를 참고하세요.
 
 ## WebSocket으로 구독하기
 
