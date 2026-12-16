@@ -1,3 +1,57 @@
+public final class io/vaxcer/security/CsrfFilter : io/vaxcer/core/Ordered, io/vaxcer/web/filter/WebFilter {
+	public fun <init> (Lio/vaxcer/security/CsrfProperties;)V
+	public fun filter (Lio/vaxcer/web/http/HttpRequest;Lio/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getOrder ()I
+}
+
+public final class io/vaxcer/security/CsrfFilterKt {
+	public static final fun currentCsrfToken (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/security/CsrfProperties {
+	public fun <init> ()V
+	public fun <init> (Lio/vaxcer/security/CsrfTokenStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLio/vaxcer/web/http/SameSite;ZLjava/util/Set;Ljava/util/List;)V
+	public synthetic fun <init> (Lio/vaxcer/security/CsrfTokenStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLio/vaxcer/web/http/SameSite;ZLjava/util/Set;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lio/vaxcer/security/CsrfTokenStore;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Z
+	public final fun component6 ()Lio/vaxcer/web/http/SameSite;
+	public final fun component7 ()Z
+	public final fun component8 ()Ljava/util/Set;
+	public final fun component9 ()Ljava/util/List;
+	public final fun copy (Lio/vaxcer/security/CsrfTokenStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLio/vaxcer/web/http/SameSite;ZLjava/util/Set;Ljava/util/List;)Lio/vaxcer/security/CsrfProperties;
+	public static synthetic fun copy$default (Lio/vaxcer/security/CsrfProperties;Lio/vaxcer/security/CsrfTokenStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLio/vaxcer/web/http/SameSite;ZLjava/util/Set;Ljava/util/List;ILjava/lang/Object;)Lio/vaxcer/security/CsrfProperties;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCheckOrigin ()Z
+	public final fun getCookieName ()Ljava/lang/String;
+	public final fun getFormField ()Ljava/lang/String;
+	public final fun getHeaderName ()Ljava/lang/String;
+	public final fun getIgnoredPaths ()Ljava/util/List;
+	public final fun getSameSite ()Lio/vaxcer/web/http/SameSite;
+	public final fun getSecure ()Z
+	public final fun getTokenStore ()Lio/vaxcer/security/CsrfTokenStore;
+	public final fun getTrustedOrigins ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/security/CsrfTokenStore : java/lang/Enum {
+	public static final field COOKIE Lio/vaxcer/security/CsrfTokenStore;
+	public static final field SESSION Lio/vaxcer/security/CsrfTokenStore;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/security/CsrfTokenStore;
+	public static fun values ()[Lio/vaxcer/security/CsrfTokenStore;
+}
+
+public final class io/vaxcer/security/InMemorySessionStore : io/vaxcer/security/SessionStore {
+	public fun create-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun update-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/vaxcer/security/JwtRouteAccess : io/vaxcer/web/routing/RouteAccess, io/vaxcer/web/routing/RouteContributor {
 	public fun <init> (Lio/vaxcer/security/SecurityProperties;)V
 	public fun afterRoutesRegistered ()V
@@ -7,6 +61,15 @@ public final class io/vaxcer/security/JwtRouteAccess : io/vaxcer/web/routing/Rou
 
 public final class io/vaxcer/security/JwtRouteAccessKt {
 	public static final fun currentPrincipalOrNull (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/security/RedisSessionStore : io/vaxcer/security/SessionStore {
+	public fun <init> (Lio/vaxcer/data/redis/Redis;Ljava/lang/String;)V
+	public synthetic fun <init> (Lio/vaxcer/data/redis/Redis;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun create-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun update-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/vaxcer/security/SecurityModule : io/vaxcer/core/VaxcerModule {
@@ -74,5 +137,60 @@ public final class io/vaxcer/security/SecurityRule {
 	public final fun getScopes ()Ljava/util/Set;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/security/Session {
+	public final fun get (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getNames ()Ljava/util/Set;
+	public final fun invalidate ()V
+	public final fun remove (Ljava/lang/String;)Ljava/lang/String;
+	public final fun rotateId ()V
+	public final fun set (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public final class io/vaxcer/security/SessionFilter : io/vaxcer/core/Ordered, io/vaxcer/web/filter/WebFilter {
+	public fun <init> (Lio/vaxcer/security/SessionProperties;Lio/vaxcer/security/SessionStore;)V
+	public fun filter (Lio/vaxcer/web/http/HttpRequest;Lio/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getOrder ()I
+}
+
+public final class io/vaxcer/security/SessionKt {
+	public static final fun currentSession (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun currentSessionOrNull (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/vaxcer/security/SessionProperties {
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/lang/String;JJZZLio/vaxcer/web/http/SameSite;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JJZZLio/vaxcer/web/http/SameSite;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-UwyO8pc ()J
+	public final fun component3-UwyO8pc ()J
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Lio/vaxcer/web/http/SameSite;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy-QkTvx9o (Ljava/lang/String;JJZZLio/vaxcer/web/http/SameSite;Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/security/SessionProperties;
+	public static synthetic fun copy-QkTvx9o$default (Lio/vaxcer/security/SessionProperties;Ljava/lang/String;JJZZLio/vaxcer/web/http/SameSite;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/vaxcer/security/SessionProperties;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAbsoluteTimeout-UwyO8pc ()J
+	public final fun getCookieName ()Ljava/lang/String;
+	public final fun getDomain ()Ljava/lang/String;
+	public final fun getHttpOnly ()Z
+	public final fun getIdleTimeout-UwyO8pc ()J
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getSameSite ()Lio/vaxcer/web/http/SameSite;
+	public final fun getSecure ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/vaxcer/security/SessionStore {
+	public abstract fun create-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun update-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

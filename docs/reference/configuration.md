@@ -253,3 +253,36 @@ GraphQL은 기본으로 꺼져 있습니다. GraphQL Java와 `kotlinx-coroutines
 | `vaxcer.security.routes` | 빈 목록 | 등록 메서드·경로 패턴별 접근 정책. 같은 라우트의 `@AccessPolicy`보다 우선합니다. 규칙과 어노테이션이 모두 없는 핸들러는 접근을 거부합니다. |
 
 정책 설정 예시는 [인증과 인가](../guide/security)를 참고하세요.
+
+## vaxcer.session (vaxcer-security) {#session-vaxcer-security}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.session.enabled` | `false` | 서버 측 HTTP 세션을 사용할지 지정 |
+| `vaxcer.session.idle-timeout` | `30m` | 요청이 세션을 사용하지 않으면 세션이 만료되는 시간 |
+| `vaxcer.session.absolute-timeout` | `8h` | 요청이 계속 세션을 사용해도 생성 후 세션이 만료되는 시간 |
+| `vaxcer.session.cookie-name` | `VAXCER_SESSION` | 세션 쿠키 이름 |
+| `vaxcer.session.secure` | `true` | 세션 쿠키를 HTTPS로만 보낼지 지정 |
+| `vaxcer.session.http-only` | `true` | 페이지의 스크립트가 세션 쿠키를 읽지 못하게 할지 지정 |
+| `vaxcer.session.same-site` | `LAX` | `STRICT`, `LAX`, `NONE` 중 하나. `NONE`은 `secure = true`가 필요 |
+| `vaxcer.session.path` | `/` | 세션 쿠키 경로 |
+| `vaxcer.session.domain` | 없음 | 세션 쿠키 도메인. 없으면 쿠키를 설정한 호스트만 받음 |
+
+사용 예시는 [HTTP 세션](../guide/security#sessions)을 참고하세요.
+
+## vaxcer.csrf (vaxcer-security) {#csrf-vaxcer-security}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.csrf.enabled` | `false` | 상태를 바꾸는 요청에 CSRF 토큰을 요구할지 지정 |
+| `vaxcer.csrf.token-store` | `SESSION` | `SESSION`은 토큰을 세션에 저장하고 `vaxcer.session.enabled = true`가 필요. `COOKIE`는 토큰을 쿠키로 보냄 |
+| `vaxcer.csrf.header-name` | `X-CSRF-Token` | 토큰을 담는 요청 헤더 |
+| `vaxcer.csrf.form-field` | `_csrf` | 헤더가 없을 때 토큰을 담는 폼 필드 |
+| `vaxcer.csrf.cookie-name` | `XSRF-TOKEN` | `COOKIE` 방식의 쿠키 이름 |
+| `vaxcer.csrf.secure` | `true` | `COOKIE` 방식의 쿠키를 HTTPS로만 보낼지 지정 |
+| `vaxcer.csrf.same-site` | `LAX` | `COOKIE` 방식의 쿠키에 붙일 `SameSite` 값 |
+| `vaxcer.csrf.check-origin` | `true` | `Sec-Fetch-Site`나 `Origin` 헤더가 다른 출처를 가리키는 요청을 거절할지 지정 |
+| `vaxcer.csrf.trusted-origins` | 빈 목록 | 출처 확인을 통과할 출처. 예: `https://admin.example.com` |
+| `vaxcer.csrf.ignored-paths` | 빈 목록 | 검사하지 않을 경로. `*`는 세그먼트 하나, 마지막의 `**`는 나머지 경로 전체와 일치 |
+
+사용 예시는 [CSRF 보호](../guide/security#csrf)를 참고하세요.
