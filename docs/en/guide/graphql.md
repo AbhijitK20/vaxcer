@@ -4,23 +4,27 @@ description: Serve GraphQL queries, mutations, and subscriptions with suspend Va
 
 # GraphQL APIs
 
-Add `vaxcer-graphql` to a web application to serve GraphQL over HTTP and WebSocket at one path. Write the schema in GraphQL Schema Definition Language (SDL). Use the [KSP plugin](./ksp) to check resolver signatures and generate calls to Vaxels.
+`vaxcer-web` serves GraphQL over HTTP and WebSocket at the same path. The `vaxcer` dependency includes `vaxcer-web`.
+
+Add GraphQL Java and `kotlinx-coroutines-reactive` to the app’s `build.gradle.kts`. Apply the [KSP plugin](./ksp) to check resolver signatures and generate calls to Vaxels at build time.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-graphql:1.5.0")
+    implementation("io.github.vaxcer:vaxcer:1.5.0")
+    implementation("com.graphql-java:graphql-java:26.2")
+    runtimeOnly("org.jetbrains.kotlinx:kotlinx-coroutines-reactive:1.11.0")
     ksp("io.github.vaxcer:vaxcer-ksp:1.5.0")
 }
 ```
 
-Enable the module in `application.toml`. The default path is `/graphql`.
+Enable GraphQL in `application.toml`. The default path is `/graphql`.
 
 ```toml
 [vaxcer.graphql]
 enabled = true
 ```
 
-Save this schema to `src/main/resources/graphql/schema.graphqls`.
+Save this GraphQL Schema Definition Language (SDL) file as `src/main/resources/graphql/schema.graphqls`.
 
 ```graphql
 type Query {

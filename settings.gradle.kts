@@ -40,7 +40,6 @@ includePublishedLibraries(
     "vaxcer-data:vaxcer-data-redis",
     "vaxcer-metrics",
     "vaxcer-tracing",
-    "vaxcer-graphql",
     "vaxcer-openapi",
     "vaxcer-security",
     "vaxcer-test",

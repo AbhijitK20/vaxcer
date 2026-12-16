@@ -4,23 +4,27 @@ description: Vaxel의 suspend 함수로 GraphQL 쿼리, 뮤테이션, 구독을 
 
 # GraphQL API
 
-웹 앱에 `vaxcer-graphql`을 추가하면 같은 경로에서 HTTP와 WebSocket으로 GraphQL API를 제공할 수 있습니다. 스키마는 GraphQL 스키마 정의 언어(SDL)로 작성하세요. [KSP 플러그인](./ksp)은 리졸버 함수의 선언을 검사하고 Vaxel을 호출하는 코드를 생성합니다.
+`vaxcer-web`은 같은 경로에서 HTTP와 WebSocket으로 GraphQL 요청을 처리합니다. 앱에 `vaxcer`를 추가하면 `vaxcer-web`도 함께 설치됩니다.
+
+앱의 `build.gradle.kts`에 GraphQL Java와 `kotlinx-coroutines-reactive`를 추가하세요. [KSP 플러그인](./ksp)을 적용하면 빌드할 때 리졸버 함수의 선언을 검사하고 Vaxel을 호출하는 코드를 생성합니다.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-graphql:1.5.0")
+    implementation("io.github.vaxcer:vaxcer:1.5.0")
+    implementation("com.graphql-java:graphql-java:26.2")
+    runtimeOnly("org.jetbrains.kotlinx:kotlinx-coroutines-reactive:1.11.0")
     ksp("io.github.vaxcer:vaxcer-ksp:1.5.0")
 }
 ```
 
-`application.toml`에서 모듈을 켜세요. 기본 경로는 `/graphql`입니다.
+`application.toml`에서 GraphQL을 켜세요. 기본 경로는 `/graphql`입니다.
 
 ```toml
 [vaxcer.graphql]
 enabled = true
 ```
 
-다음 스키마를 `src/main/resources/graphql/schema.graphqls`에 저장하세요.
+다음 스키마를 GraphQL 스키마 정의 언어(SDL)로 작성해 `src/main/resources/graphql/schema.graphqls`에 저장하세요.
 
 ```graphql
 type Query {

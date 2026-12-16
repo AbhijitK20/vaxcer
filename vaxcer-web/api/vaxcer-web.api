@@ -1,3 +1,79 @@
+public final class io/vaxcer/graphql/GraphQlContext {
+	public final fun argument (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun getArguments ()Ljava/util/Map;
+	public final fun getRequest ()Lio/vaxcer/web/http/HttpRequest;
+}
+
+public final class io/vaxcer/graphql/GraphQlModule : io/vaxcer/core/VaxcerModule {
+	public fun <init> ()V
+	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun getName ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/graphql/GraphQlMutation : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/graphql/GraphQlOperation : java/lang/Enum {
+	public static final field MUTATION Lio/vaxcer/graphql/GraphQlOperation;
+	public static final field QUERY Lio/vaxcer/graphql/GraphQlOperation;
+	public static final field SUBSCRIPTION Lio/vaxcer/graphql/GraphQlOperation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/graphql/GraphQlOperation;
+	public static fun values ()[Lio/vaxcer/graphql/GraphQlOperation;
+}
+
+public final class io/vaxcer/graphql/GraphQlProperties {
+	public fun <init> ()V
+	public fun <init> (ZLjava/lang/String;Ljava/lang/String;IIZJI)V
+	public synthetic fun <init> (ZLjava/lang/String;Ljava/lang/String;IIZJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()Z
+	public final fun component7 ()J
+	public final fun component8 ()I
+	public final fun copy (ZLjava/lang/String;Ljava/lang/String;IIZJI)Lio/vaxcer/graphql/GraphQlProperties;
+	public static synthetic fun copy$default (Lio/vaxcer/graphql/GraphQlProperties;ZLjava/lang/String;Ljava/lang/String;IIZJIILjava/lang/Object;)Lio/vaxcer/graphql/GraphQlProperties;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConnectionInitTimeoutMillis ()J
+	public final fun getEnabled ()Z
+	public final fun getIntrospection ()Z
+	public final fun getMaxComplexity ()I
+	public final fun getMaxConcurrentOperations ()I
+	public final fun getMaxDepth ()I
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getSchema ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface annotation class io/vaxcer/graphql/GraphQlQuery : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public final class io/vaxcer/graphql/GraphQlResolverBinding {
+	public fun <init> (Lkotlin/reflect/KClass;Lio/vaxcer/graphql/GraphQlOperation;Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
+	public final fun getField ()Ljava/lang/String;
+	public final fun getInvoke ()Lkotlin/jvm/functions/Function3;
+	public final fun getOperation ()Lio/vaxcer/graphql/GraphQlOperation;
+	public final fun getType ()Lkotlin/reflect/KClass;
+}
+
+public abstract interface class io/vaxcer/graphql/GraphQlResolverRegistry {
+	public abstract fun getResolvers ()Ljava/util/List;
+}
+
+public abstract interface annotation class io/vaxcer/graphql/GraphQlSubscription : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public abstract interface class io/vaxcer/graphql/GraphQlWiringCustomizer {
+	public abstract fun customize (Lgraphql/schema/idl/RuntimeWiring$Builder;)V
+}
+
 public final class io/vaxcer/web/HttpExchangeObservation : kotlin/coroutines/AbstractCoroutineContextElement {
 	public static final field Key Lio/vaxcer/web/HttpExchangeObservation$Key;
 	public fun <init> (Lio/vaxcer/web/http/HttpMethod;)V

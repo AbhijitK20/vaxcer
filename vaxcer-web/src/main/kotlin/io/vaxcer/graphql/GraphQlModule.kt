@@ -42,9 +42,18 @@ public class GraphQlModule : VaxcerModule {
     override fun configure(container: VaxelContainer) {
         val environment = container.environment
         if (environment.property<Boolean>("vaxcer.graphql.enabled") != true) return
+        try {
+            Class.forName("graphql.GraphQL", false, javaClass.classLoader)
+            Class.forName("kotlinx.coroutines.reactive.ReactiveFlowKt", false, javaClass.classLoader)
+        } catch (e: ClassNotFoundException) {
+            throw IllegalStateException(
+                "vaxcer.graphql.enabled=true requires com.graphql-java:graphql-java and org.jetbrains.kotlinx:kotlinx-coroutines-reactive",
+                e,
+            )
+        }
         val properties = environment.bind<GraphQlProperties>("vaxcer.graphql")
         val loader = Thread.currentThread().contextClassLoader ?: javaClass.classLoader
-        container.register(VaxelDefinition("graphQlEndpoint", GraphQlEndpoint::class, source = "vaxcer-graphql") {
+        container.register(VaxelDefinition("graphQlEndpoint", GraphQlEndpoint::class, source = "vaxcer-web") {
             GraphQlEndpoint(properties, loader, container, container.get<JsonCodec>(), container.get<ErrorHandler>())
         })
     }

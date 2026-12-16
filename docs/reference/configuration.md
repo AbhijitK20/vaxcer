@@ -217,9 +217,9 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 |---|---|---|
 | `vaxcer.tracing.enabled` | `false` | 서버 요청과 HTTP 클라이언트 호출의 [OpenTelemetry span](../guide/tracing) 기록 |
 
-## vaxcer.graphql (vaxcer-graphql) {#graphql-vaxcer-graphql}
+## vaxcer.graphql {#graphql}
 
-GraphQL 모듈은 기본으로 꺼져 있습니다. 모듈 활성화, 엔드포인트 경로, 실행 제한은 [GraphQL 설정](../guide/graphql#settings)을 참고하세요.
+GraphQL은 기본으로 꺼져 있습니다. GraphQL Java와 `kotlinx-coroutines-reactive`를 추가하고 `vaxcer.graphql.enabled`를 `true`로 설정하세요. 의존성, 엔드포인트 경로, 실행 제한은 [GraphQL API](../guide/graphql)를 참고하세요.
 
 ## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
 

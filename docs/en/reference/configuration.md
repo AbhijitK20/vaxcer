@@ -217,9 +217,9 @@ For connection, topology, publisher confirm, and subscription retry settings, se
 |---|---|---|
 | `vaxcer.tracing.enabled` | `false` | Record [OpenTelemetry spans](../guide/tracing) for server requests and HTTP client calls |
 
-## vaxcer.graphql (vaxcer-graphql) {#graphql-vaxcer-graphql}
+## vaxcer.graphql {#graphql}
 
-The GraphQL module is disabled by default. See [GraphQL settings](../guide/graphql#settings) to enable the module, set its endpoint path, and configure execution limits.
+GraphQL is disabled by default. Add GraphQL Java and `kotlinx-coroutines-reactive` and set `vaxcer.graphql.enabled` to `true`. For dependencies, the endpoint path, and execution limits, see [GraphQL APIs](../guide/graphql).
 
 ## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
 
