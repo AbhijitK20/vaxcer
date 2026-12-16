@@ -1,4 +1,6 @@
 [versions]
+grpc = "1.86.0"
+grpc-kotlin = "1.5.0"
 jline = "4.7.1"
 kotlin = "2.5.0"
 coroutines = "1.11.0"
@@ -37,6 +39,11 @@ nimbus-jose-jwt = "10.11"
 opentelemetry = "1.68.0"
 
 [libraries]
+grpc-bom = { module = "io.grpc:grpc-bom", version.ref = "grpc" }
+grpc-kotlin-stub = { module = "io.grpc:grpc-kotlin-stub", version.ref = "grpc-kotlin" }
+grpc-netty = { module = "io.grpc:grpc-netty" }
+grpc-protobuf = { module = "io.grpc:grpc-protobuf" }
+grpc-services = { module = "io.grpc:grpc-services" }
 jakarta-mail-api = { module = "jakarta.mail:jakarta.mail-api", version.ref = "jakarta-mail" }
 angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angus-mail" }
 jline-reader = { module = "org.jline:jline-reader", version.ref = "jline" }
