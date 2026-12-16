@@ -12,6 +12,7 @@ import com.mongodb.event.ConnectionPoolListener
 import com.mongodb.event.ConnectionReadyEvent
 import io.prometheus.metrics.core.metrics.GaugeWithCallback
 import io.prometheus.metrics.core.metrics.Histogram
+import io.prometheus.metrics.model.registry.Collector
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import java.util.concurrent.TimeUnit.NANOSECONDS
 
@@ -24,6 +25,7 @@ internal class MongoPoolMetrics(private val registry: PrometheusRegistry) : Conn
     }
 
     private val pools = mutableMapOf<ServerId, Pool>()
+    private val registered = mutableListOf<Collector>()
     private val acquisitionTime = Histogram.builder()
         .name("vaxcer_mongodb_pool_acquire_seconds")
         .help("Time from requesting a MongoDB connection until checkout succeeds or fails.")
@@ -31,14 +33,25 @@ internal class MongoPoolMetrics(private val registry: PrometheusRegistry) : Conn
 
     fun register() {
         fun gauge(suffix: String, help: String, read: () -> Long) {
-            GaugeWithCallback.builder().name("vaxcer_mongodb_pool_$suffix").help(help)
+            registered += GaugeWithCallback.builder().name("vaxcer_mongodb_pool_$suffix").help(help)
                 .callback { it.call(read().toDouble()) }.register(registry)
         }
-        gauge("acquired", "MongoDB connections currently checked out.") { total { it.acquired.size } }
-        gauge("idle", "Established MongoDB connections not checked out.") { total { it.ready.size - it.acquired.size } }
-        gauge("max", "Combined MongoDB pool capacity. Zero indicates an unlimited pool or no pools.", ::capacity)
-        gauge("pending", "MongoDB connection checkout attempts in progress.") { total { it.pending } }
-        registry.register(acquisitionTime)
+        try {
+            gauge("acquired", "MongoDB connections currently checked out.") { total { it.acquired.size } }
+            gauge("idle", "Established MongoDB connections not checked out.") { total { it.ready.size - it.acquired.size } }
+            gauge("max", "Combined MongoDB pool capacity. Zero indicates an unlimited pool or no pools.", ::capacity)
+            gauge("pending", "MongoDB connection checkout attempts in progress.") { total { it.pending } }
+            registry.register(acquisitionTime)
+            registered += acquisitionTime
+        } catch (failure: Throwable) {
+            unregister()
+            throw failure
+        }
+    }
+
+    fun unregister() {
+        registered.forEach(registry::unregister)
+        registered.clear()
     }
 
     override fun connectionPoolCreated(event: ConnectionPoolCreatedEvent) {

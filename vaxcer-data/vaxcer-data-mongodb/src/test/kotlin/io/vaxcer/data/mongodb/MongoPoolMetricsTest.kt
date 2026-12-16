@@ -13,11 +13,13 @@ import com.mongodb.event.ConnectionClosedEvent
 import com.mongodb.event.ConnectionPoolClosedEvent
 import com.mongodb.event.ConnectionPoolCreatedEvent
 import com.mongodb.event.ConnectionReadyEvent
+import io.prometheus.metrics.core.metrics.Gauge
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import io.prometheus.metrics.model.snapshots.GaugeSnapshot
 import io.prometheus.metrics.model.snapshots.HistogramSnapshot
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class MongoPoolMetricsTest {
     private val registry = PrometheusRegistry()
@@ -25,6 +27,28 @@ class MongoPoolMetricsTest {
     private val cluster = ClusterId()
     private val primary = ServerId(cluster, ServerAddress("primary"))
     private val secondary = ServerId(cluster, ServerAddress("secondary"))
+
+    @Test
+    fun `closing a metrics owner releases all names for the next client`() {
+        val shared = PrometheusRegistry()
+        repeat(2) {
+            MongoMetrics(shared).use { owner -> requireNotNull(owner.listener).register() }
+            assertEquals(0, shared.scrape().count())
+        }
+    }
+
+    @Test
+    fun `a registration conflict rolls back only the current client's collectors`() {
+        val shared = PrometheusRegistry()
+        val existing = Gauge.builder().name("vaxcer_mongodb_pool_idle").help("Owned by the application.").register(shared)
+        val listener = MongoPoolMetrics(shared)
+        assertFailsWith<IllegalArgumentException> { listener.register() }
+        assertEquals("vaxcer_mongodb_pool_idle", shared.scrape().single().metadata.name)
+        shared.unregister(existing)
+        listener.register()
+        listener.unregister()
+        assertEquals(0, shared.scrape().count())
+    }
 
     @Test
     fun `gauges aggregate live pools across driver events`() {
