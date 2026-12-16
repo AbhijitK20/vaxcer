@@ -51,6 +51,8 @@ public class SqlJobLock internal constructor(
                 return null
             }
         }
+        // Waiting for a pooled connection can outlast the lease. Another instance can then take the expired row.
+        if (clock.millis() >= until) return null
         return JobLease { keepFor ->
             // Keep the row so that the next acquisition only needs an update.
             client.sql("UPDATE $table SET locked_until = :until WHERE name = :name AND locked_by = :owner")

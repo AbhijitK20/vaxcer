@@ -60,4 +60,18 @@ class SqlJobLockTest {
     fun `when the table name is not an identifier then the lock is rejected`() {
         assertFailsWith<IllegalArgumentException> { SqlJobLock(client, "locks; DROP TABLE users") }
     }
+
+    @Test
+    fun `when the lease expires while the statement waits for a connection then no lease is returned`() = runBlocking {
+        var now = 1_000_000L
+        val ticking = object : Clock() {
+            override fun getZone() = ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId) = this
+            override fun instant(): Instant = Instant.ofEpochMilli(now)
+        }
+        val update = query("UPDATE", rows = 1)
+        coEvery { update.execute() } answers { now += 3_000; 1L }
+
+        assertNull(SqlJobLock(client, "vaxcer_job_lock", ticking).tryLock("cleanup", 2.seconds))
+    }
 }

@@ -5,6 +5,9 @@ import io.lettuce.core.ScriptOutputType
 import io.lettuce.core.SetArgs
 import io.vaxcer.core.JobLease
 import io.vaxcer.core.JobLock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.time.Duration
 
@@ -18,7 +21,20 @@ public class RedisJobLock(private val redis: Redis) : JobLock {
         require(name.isNotBlank()) { "Lock name must not be blank" }
         val key = PREFIX + name
         val token = UUID.randomUUID().toString()
-        val reply = redis.awaitCommands().set(key, token, SetArgs().nx().px(lockAtMostFor.toRedisTtlMillis()))
+        val commands = redis.awaitCommands()
+        val reply = try {
+            commands.set(key, token, SetArgs().nx().px(lockAtMostFor.toRedisTtlMillis()))
+        } catch (failure: Throwable) {
+            // Redis might have set the key even if the caller did not receive its reply.
+            try {
+                withContext(NonCancellable + Dispatchers.Unconfined) {
+                    commands.eval<Long>(RELEASE, ScriptOutputType.INTEGER, arrayOf(key), token, "0")
+                }
+            } catch (cleanup: Throwable) {
+                if (failure !== cleanup) failure.addSuppressed(cleanup)
+            }
+            throw failure
+        }
         if (reply != "OK") return null
         return JobLease { keepFor ->
             val millis = if (keepFor.isPositive()) keepFor.toRedisTtlMillis() else 0L

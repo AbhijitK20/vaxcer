@@ -19,22 +19,29 @@ import kotlin.time.toKotlinDuration
  * The fields are minute, hour, day of month, month, and day of week. Register the worker as a Vaxel.
  * Each application instance runs its own worker. Runs are serial. Missed minutes are skipped.
  * A failed run is logged. Shutdown cancels the active run and waits for its cleanup.
- *
- * With a [lock], a run starts only on the instance that acquires the lock named [name]. The other instances skip that run.
- * The lock expires after [lockAtMostFor]. It stays held for at least [lockAtLeastFor] after it was acquired, so that an
- * instance whose clock is behind does not run the same occurrence again after a short run.
  */
-@OptIn(ExperimentalVersionOverloading::class)
 public fun cronWorker(
     name: String,
     expression: String,
     zone: ZoneId = ZoneOffset.UTC,
-    @IntroducedAt("1.5.0") lock: JobLock? = null,
-    @IntroducedAt("1.5.0") lockAtMostFor: kotlin.time.Duration = 10.minutes,
-    @IntroducedAt("1.5.0") lockAtLeastFor: kotlin.time.Duration = 30.seconds,
+    task: suspend () -> Unit,
+): ApplicationWorker = CronWorker(name, expression, zone, Dispatchers.Default, Instant::now, null, task)
+
+/**
+ * Runs [task] like the overload without a lock, but a run starts only on the instance that acquires the [lock] named [name].
+ * The other instances skip that run. The lock expires after [lockAtMostFor]. It stays held for at least [lockAtLeastFor]
+ * after it was acquired, so that an instance whose clock is behind does not run the same occurrence again after a short run.
+ */
+public fun cronWorker(
+    name: String,
+    expression: String,
+    zone: ZoneId = ZoneOffset.UTC,
+    lock: JobLock,
+    lockAtMostFor: kotlin.time.Duration = 10.minutes,
+    lockAtLeastFor: kotlin.time.Duration = 30.seconds,
     task: suspend () -> Unit,
 ): ApplicationWorker = CronWorker(
-    name, expression, zone, Dispatchers.Default, Instant::now, lock?.let { WorkerLock(it, lockAtMostFor, lockAtLeastFor) }, task,
+    name, expression, zone, Dispatchers.Default, Instant::now, WorkerLock(lock, lockAtMostFor, lockAtLeastFor), task,
 )
 
 internal class CronWorker(
