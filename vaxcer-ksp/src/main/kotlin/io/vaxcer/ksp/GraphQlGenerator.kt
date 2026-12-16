@@ -27,7 +27,7 @@ internal class GraphQlGenerator(
         val fields = HashSet<Pair<String, String>>()
         for (function in functions) {
             try {
-                val binding = binding(function)
+                val binding = resolver.binding(function)
                 if (!fields.add(binding.operation to binding.field)) {
                     throw Fallback("duplicate GraphQL ${binding.operation.lowercase()} field '${binding.field}'")
                 }
@@ -39,7 +39,7 @@ internal class GraphQlGenerator(
         return bindings.sortedWith(compareBy(Binding::operation, Binding::field))
     }
 
-    private fun binding(function: KSFunctionDeclaration): Binding {
+    private fun Resolver.binding(function: KSFunctionDeclaration): Binding {
         val annotations = OPERATIONS.mapNotNull { (name, operation) -> function.annotation(name)?.let { it to operation } }
         if (annotations.size != 1) throw Fallback("use exactly one GraphQL operation annotation")
         val (annotation, operation) = annotations.single()
@@ -70,8 +70,10 @@ internal class GraphQlGenerator(
         val declaration = actual(returns) as? KSClassDeclaration ?: throw Fallback("cannot determine the return type")
         val name = declaration.qualifiedName?.asString()
         if (operation == "SUBSCRIPTION") {
-            val element = returns.arguments.singleOrNull()?.takeIf { it.variance != Variance.CONTRAVARIANT }?.type?.resolve()
-            if (name != FLOW || returns.nullability != Nullability.NOT_NULL || element?.nullability != Nullability.NOT_NULL) {
+            // Flow is covariant. Checking Flow<Any> also resolves inherited and substituted event types.
+            val event = getTypeArgument(createKSTypeReferenceFromKSType(builtIns.anyType), Variance.INVARIANT)
+            val flow = getClassDeclarationByName(getKSNameFromString(FLOW))?.asType(listOf(event))
+            if (returns.nullability != Nullability.NOT_NULL || name == "kotlin.Nothing" || flow?.isAssignableFrom(returns) != true) {
                 throw Fallback("return a non-null Flow with a non-null event type")
             }
         } else if (name in setOf(FLOW, "kotlin.Unit", "kotlin.Nothing") ||
