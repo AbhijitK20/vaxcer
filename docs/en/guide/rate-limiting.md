@@ -55,4 +55,4 @@ The first request counted by a policy starts a fixed window for all its keys. Co
 
 Each policy tracks up to 4,096 keys per window by default. When the count reaches `maxKeys`, even the first request for a new key receives 429 until the next window. Existing keys can use their remaining quota. Each application instance keeps its own counters in memory and resets them on restart.
 
-The OpenAPI module documents the 429 response and `Retry-After` header on methods with `@RateLimit`. If a custom filter limits a specific route, you can [document that response](./openapi-customization) on the method.
+The generated OpenAPI document includes the 429 response and `Retry-After` header on methods with `@RateLimit`. If a custom filter limits a specific route, you can [document that response](./openapi-customization) on the method.

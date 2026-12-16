@@ -68,14 +68,19 @@ public class OpenApiModule : VaxcerModule {
         if (environment.property<Boolean>("vaxcer.openapi.enabled") != true) return
         val properties = environment.bind<OpenApiProperties>("vaxcer.openapi")
         val source = environment.property<String>("vaxcer.openapi.source")
-        container.register(VaxelDefinition("openApiEndpoint", OpenApiEndpoint::class, source = "vaxcer-openapi") { resolver ->
+        container.register(VaxelDefinition("openApiEndpoint", OpenApiEndpoint::class, source = "vaxcer-web") { resolver ->
             if (source != null) {
                 val bytes = readOpenApiResource(source)
                 OpenApiEndpoint(properties) { bytes }
             } else {
                 val specVersion = environment.property<String>("vaxcer.openapi.spec-version") ?: DEFAULT_SPEC_VERSION
-                val info = generatedInfo(properties, environment)
-                val configuredRoutes = configuredSecurityRoutes(info, environment)
+                val securityEnabled = environment.property<Boolean>("vaxcer.security.enabled") == true
+                val bearerAuth = properties.bearerAuth ?: securityEnabled
+                val policies = if (bearerAuth && securityEnabled) environment.bind<SecurityRoutes>("vaxcer.security").routes else null
+                val configuredRoutes = policies?.mapTo(HashSet()) { "${it.method.name} ${it.path}" }
+                val publicRoutes = policies.orEmpty().filter { it.access.equals("public", ignoreCase = true) }
+                    .mapTo(HashSet()) { "${it.method.name} ${it.path}" }
+                val info = OpenApiInfo(properties.title, properties.version, properties.description, properties.servers, bearerAuth, publicRoutes)
                 val defaultVersion = environment.property<String>("vaxcer.server.api-version.default-version")
                 val versionHeader = environment.property<String>("vaxcer.server.api-version.header")
                 val versionQuery = environment.property<String>("vaxcer.server.api-version.query-parameter")
@@ -101,35 +106,6 @@ public class OpenApiModule : VaxcerModule {
             }
         })
     }
-
-    private fun generatedInfo(properties: OpenApiProperties, environment: Environment): OpenApiInfo {
-        val securityEnabled = environment.property<Boolean>("vaxcer.security.enabled") == true
-        val bearerAuth = properties.bearerAuth ?: securityEnabled
-        // Read the route policies without a dependency on vaxcer-security.
-        val publicRoutes = if (bearerAuth && securityEnabled) {
-            environment.bind<SecurityRoutes>("vaxcer.security").routes
-                .filter { it.access.equals("public", ignoreCase = true) }
-                .mapTo(HashSet()) { "${it.method.name} ${it.path}" }
-        } else {
-            emptySet()
-        }
-        return OpenApiInfo(properties.title, properties.version, properties.description, properties.servers, bearerAuth, publicRoutes)
-    }
-
-    /** Routes with a rule under `vaxcer.security.routes`, or null when the document does not mark public routes. */
-    private fun configuredSecurityRoutes(info: OpenApiInfo, environment: Environment): Set<String>? {
-        if (!info.bearerAuth || environment.property<Boolean>("vaxcer.security.enabled") != true) return null
-        // A custom RouteAccess can enable security without vaxcer-security. Then no route has @AccessPolicy.
-        if (!securityAnnotationsPresent) return null
-        return environment.bind<SecurityRoutes>("vaxcer.security").routes.mapTo(HashSet()) { "${it.method.name} ${it.path}" }
-    }
-}
-
-private val securityAnnotationsPresent: Boolean = try {
-    Class.forName("io.vaxcer.security.AccessPolicy", false, OpenApiModule::class.java.classLoader)
-    true
-} catch (_: ClassNotFoundException) {
-    false
 }
 
 /**

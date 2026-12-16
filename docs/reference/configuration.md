@@ -221,7 +221,7 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 
 GraphQL은 기본으로 꺼져 있습니다. GraphQL Java와 `kotlinx-coroutines-reactive`를 추가하고 `vaxcer.graphql.enabled`를 `true`로 설정하세요. 의존성, 엔드포인트 경로, 실행 제한은 [GraphQL API](../guide/graphql)를 참고하세요.
 
-## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
+## vaxcer.openapi {#openapi}
 
 `source`를 지정하면 JSON 파일이 문서 내용을 결정합니다. 이때 `title`은 Swagger UI를 연 브라우저 탭의 제목에만 적용됩니다.
 

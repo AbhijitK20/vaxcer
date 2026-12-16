@@ -48,10 +48,6 @@ tracing:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-tracing/**'
 
-openapi:
-  - changed-files:
-      - any-glob-to-any-file: 'vaxcer-openapi/**'
-
 security:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-security/**'

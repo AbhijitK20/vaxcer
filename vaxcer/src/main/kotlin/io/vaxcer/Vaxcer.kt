@@ -12,6 +12,7 @@ import io.vaxcer.core.sortedByOrder
 import io.vaxcer.graphql.GraphQlModule
 import io.vaxcer.mail.MailModule
 import io.vaxcer.netty.NettyHttpServer
+import io.vaxcer.openapi.OpenApiModule
 import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.runtime.BlockingWorkerObserver
 import io.vaxcer.web.HttpExchangeObserver
@@ -458,6 +459,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
 
         MailModule().configure(container)
         GraphQlModule().configure(container)
+        OpenApiModule().configure(container)
 
         // Discover extension modules on the classpath, such as vaxcer-data and vaxcer-data-redis.
         val modules = VaxcerModule.discover()

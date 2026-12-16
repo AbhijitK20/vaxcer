@@ -221,7 +221,7 @@ For connection, topology, publisher confirm, and subscription retry settings, se
 
 GraphQL is disabled by default. Add GraphQL Java and `kotlinx-coroutines-reactive` and set `vaxcer.graphql.enabled` to `true`. For dependencies, the endpoint path, and execution limits, see [GraphQL APIs](../guide/graphql).
 
-## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
+## vaxcer.openapi {#openapi}
 
 When you set `source`, the JSON file supplies the document content. In this mode, `title` sets only the browser tab title for Swagger UI.
 

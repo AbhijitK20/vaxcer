@@ -4,11 +4,7 @@ description: Serve a classpath JSON contract or generate an OpenAPI 3.1 or 3.2 d
 
 # OpenAPI documents
 
-Add the `vaxcer-openapi` dependency and set `enabled = true`. At startup, the module generates the document from the registered routes and caches it for subsequent requests.
-
-```kotlin
-implementation("io.github.vaxcer:vaxcer-openapi:1.5.0")
-```
+The `vaxcer` dependency includes OpenAPI support through `vaxcer-web`. Set `vaxcer.openapi.enabled` to `true` in `application.toml`. At startup, vaxcer generates the document from the registered routes and caches it for subsequent requests.
 
 Set `spec-version` in `application.toml` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.
 
@@ -95,7 +91,7 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 ## Limitations
 
 - For a contract that targets both 3.1 and 3.2, use absolute URIs for external references that depend on the 3.2 `$self` base URI, or set them per version in the customizer. When preparing 3.1 output, Vaxcer can inline a reusable media type from the same document. An external media type reference leaves the media type without a schema.
-- The route-based generator uses reflection. In a native image, the module provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
+- The route-based generator uses reflection. In a native image, `vaxcer-web` provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
 - For a controller function with parameters, the document lists a 400 response alongside the normal response. Describe error body schemas with `@ApiResponse`.
 - Swagger UI loads its scripts from the jsDelivr CDN. If the CDN is unreachable, read the JSON document directly at the configured `vaxcer.openapi.path`.
 - With the security module enabled, add access rules for both paths. Decide whether to expose the document in production.

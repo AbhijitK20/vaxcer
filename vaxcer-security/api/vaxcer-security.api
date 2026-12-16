@@ -1,18 +1,3 @@
-public final class io/vaxcer/security/AccessMode : java/lang/Enum {
-	public static final field AUTHENTICATED Lio/vaxcer/security/AccessMode;
-	public static final field PUBLIC Lio/vaxcer/security/AccessMode;
-	public static final field REQUIRE Lio/vaxcer/security/AccessMode;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/security/AccessMode;
-	public static fun values ()[Lio/vaxcer/security/AccessMode;
-}
-
-public abstract interface annotation class io/vaxcer/security/AccessPolicy : java/lang/annotation/Annotation {
-	public abstract fun access ()Lio/vaxcer/security/AccessMode;
-	public abstract fun roles ()[Ljava/lang/String;
-	public abstract fun scopes ()[Ljava/lang/String;
-}
-
 public final class io/vaxcer/security/JwtRouteAccess : io/vaxcer/web/routing/RouteAccess, io/vaxcer/web/routing/RouteContributor {
 	public fun <init> (Lio/vaxcer/security/SecurityProperties;)V
 	public fun afterRoutesRegistered ()V

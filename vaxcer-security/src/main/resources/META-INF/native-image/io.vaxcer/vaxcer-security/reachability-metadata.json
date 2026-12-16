@@ -19,15 +19,6 @@
       "allPublicFields": true
     },
     {
-      "type": "io.vaxcer.security.AccessMode",
-      "allDeclaredConstructors": true,
-      "allPublicConstructors": true,
-      "allDeclaredMethods": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true,
-      "allPublicFields": true
-    },
-    {
       "type": "io.vaxcer.web.http.HttpMethod",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,

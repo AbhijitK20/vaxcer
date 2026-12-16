@@ -37,7 +37,6 @@ includePublishedLibraries(
     "vaxcer-data:vaxcer-data-redis",
     "vaxcer-metrics",
     "vaxcer-tracing",
-    "vaxcer-openapi",
     "vaxcer-security",
     "vaxcer-test",
     "vaxcer-ksp",

@@ -6,9 +6,13 @@ plugins {
 
 ksp {
     arg("vaxcer.bind.io.vaxcer.graphql.GraphQlProperties", "vaxcer.graphql")
+    arg("vaxcer.bind.io.vaxcer.openapi.OpenApiProperties", "vaxcer.openapi")
+    arg("vaxcer.key.vaxcer.openapi.source", "kotlin.String?")
+    arg("vaxcer.key.vaxcer.openapi.exclude-paths", "kotlin.collections.Set<kotlin.String>")
+    arg("vaxcer.key.vaxcer.openapi.spec-version", "kotlin.String")
 }
 
-description = "Request routing, annotated controllers, GraphQL, JSON binding, and an HTTP client"
+description = "Request routing, annotated controllers, GraphQL, OpenAPI, JSON binding, and an HTTP client"
 
 kotlin.sourceSets.main { kotlin.srcDir("src/shared/kotlin") }
 

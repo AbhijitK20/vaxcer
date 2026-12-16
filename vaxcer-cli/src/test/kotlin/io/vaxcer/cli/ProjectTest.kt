@@ -45,7 +45,7 @@ class ProjectTest {
         assertTrue("src/main/kotlin/com/example/orders/App.kt" in files)
         assertTrue("com.google.devtools.ksp" in script)
         assertTrue("vaxcer-ksp:" in script)
-        assertTrue("vaxcer-openapi:" in script)
+        assertEquals("io.github.vaxcer:vaxcer:1.4.0" in script, "vaxcer-openapi:" in script)
         assertTrue("org.postgresql:r2dbc-postgresql:" in script)
         assertEquals(1, script.lines().count { "vaxcer-data:" in it })
         assertFalse("redis" in script)
