@@ -429,7 +429,10 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             apiVersion = settings.apiVersion(router),
         )
         val observer = container.getOrNull<HttpExchangeObserver>()
-        return NettyHttpServer(settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping).start()
+        return NettyHttpServer(
+            settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping,
+            extensions = container.getAll<NettyServerExtension>(),
+        ).start()
     }
 
     /** Fallback Vaxels used unless the application registers a matching type. */

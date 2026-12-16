@@ -3,6 +3,7 @@ package io.vaxcer.netty
 import io.netty.bootstrap.ServerBootstrap
 import io.netty.channel.Channel
 import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelInboundHandlerAdapter
 import io.netty.channel.ChannelInitializer
 import io.netty.channel.ChannelOption
 import io.netty.channel.ChannelPipeline
@@ -18,6 +19,7 @@ import io.netty.handler.codec.http2.CleartextHttp2ServerUpgradeHandler
 import io.netty.handler.codec.http2.Http2CodecUtil
 import io.netty.handler.codec.http2.Http2FrameCodec
 import io.netty.handler.codec.http2.Http2FrameCodecBuilder
+import io.netty.handler.codec.http2.Http2HeadersFrame
 import io.netty.handler.codec.http2.Http2MultiplexHandler
 import io.netty.handler.codec.http2.Http2ServerUpgradeCodec
 import io.netty.handler.codec.http2.Http2Settings
@@ -28,7 +30,9 @@ import io.netty.handler.ssl.ApplicationProtocolNegotiationHandler
 import io.netty.handler.ssl.SslContext
 import io.netty.handler.timeout.IdleStateHandler
 import io.netty.util.AsciiString
+import io.netty.util.ReferenceCountUtil
 import io.netty.util.concurrent.GlobalEventExecutor
+import io.vaxcer.NettyServerExtension
 import io.vaxcer.ServerShutdown
 import io.vaxcer.runtime.BlockedThreadEvent
 import io.vaxcer.runtime.BlockingMonitor
@@ -45,6 +49,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The Netty implementation of [HttpServer]. Applications create it through `vaxcer { }` or `runVaxcer`. */
@@ -56,6 +61,7 @@ internal class NettyHttpServer(
     /** Grace period for the JVM shutdown hook that [ServerConfig.installShutdownHook] installs. */
     private val hookGracePeriod: Duration = 10.seconds,
     stopping: AtomicBoolean = AtomicBoolean(),
+    private val extensions: List<NettyServerExtension> = emptyList(),
 ) : HttpServer {
 
     private val runtime = ServerRuntime(
@@ -67,6 +73,7 @@ internal class NettyHttpServer(
     /** Built at construction so that a bad certificate or key fails before the server binds. */
     private val sslContext: SslContext? = config.ssl?.let { SslContexts.create(it, config.http2) }
     private val started = AtomicBoolean(false)
+    private val startedExtensions = mutableListOf<NettyServerExtension>()
     private val startupComplete = CountDownLatch(1)
     /** Open client connections. A closed channel leaves the group automatically. */
     private val connections = DefaultChannelGroup(GlobalEventExecutor.INSTANCE)
@@ -103,6 +110,10 @@ internal class NettyHttpServer(
     }
 
     private fun startServer() {
+        for (extension in extensions) {
+            startedExtensions += extension
+            extension.start(config)
+        }
         val selected = Transports.select(config.transport)
         transport = selected.transport
         val boss = MultiThreadIoEventLoopGroup(1, selected.ioHandlerFactory())
@@ -193,19 +204,41 @@ internal class NettyHttpServer(
         // Enforce the limit before the client acknowledges the settings. Otherwise a client that never sends the ACK has no limit.
         .also { it.connection().remote().maxActiveStreams(config.http2MaxConcurrentStreams) }
 
-    /** Runs HTTP/1.1 handlers on each HTTP/2 stream, so handlers see the same request and response objects. */
+    /** Select the protocol on each stream, before converting or buffering the HTTP body. */
     private fun http2Streams() = Http2MultiplexHandler(object : ChannelInitializer<Http2StreamChannel>() {
         override fun initChannel(ch: Http2StreamChannel) {
-            val pipeline = ch.pipeline()
-            pipeline.addLast(Http2StreamFrameToHttpObjectCodec(true))
-            config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
-            if (hasStreamingRoutes) {
-                pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
-            }
-            pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
-            pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
+            if (extensions.isEmpty()) return addHttpStream(ch.pipeline())
+            ch.pipeline().addLast(object : ChannelInboundHandlerAdapter() {
+                override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
+                    val type = (msg as? Http2HeadersFrame)?.headers()?.get("content-type")?.toString()
+                    val handler = type?.let { extensions.firstNotNullOfOrNull { it.handlerFor(type) } }
+                    if (handler == null) {
+                        addHttpStream(ctx.pipeline())
+                    } else {
+                        if (shutdown.isStopping || !runtime.tryAcquire()) {
+                            ReferenceCountUtil.release(msg)
+                            ctx.close()
+                            return
+                        }
+                        ch.closeFuture().addListener { runtime.release() }
+                        ctx.pipeline().addLast(handler)
+                    }
+                    ctx.pipeline().remove(this)
+                    ctx.fireChannelRead(msg)
+                }
+            })
         }
     })
+
+    private fun addHttpStream(pipeline: ChannelPipeline) {
+        pipeline.addLast(Http2StreamFrameToHttpObjectCodec(true))
+        config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
+        if (hasStreamingRoutes) {
+            pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
+        }
+        pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
+        pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
+    }
 
     private fun addHttp2(pipeline: ChannelPipeline) {
         val codec = http2FrameCodec()
@@ -253,12 +286,13 @@ internal class NettyHttpServer(
         shutdown.awaitUninterruptibly { startupComplete.await() }
         log.info("Vaxcer stopping (grace period {})", gracePeriod)
 
+        val deadline = System.nanoTime() + gracePeriod.inWholeNanoseconds
+        stopExtensions { beginShutdown() }
         // Stop accepting new connections, then ask open connections to finish their current work and close.
         serverChannel?.close()?.syncUninterruptibly()
         if (gracePeriod.isPositive()) connections.forEach { it.pipeline().fireUserEventTriggered(DrainEvent) }
 
         // Wait for active requests to finish.
-        val deadline = System.nanoTime() + gracePeriod.inWholeNanoseconds
         shutdown.awaitUninterruptibly {
             while (runtime.active > 0 && System.nanoTime() < deadline) {
                 Thread.sleep(10)
@@ -266,6 +300,7 @@ internal class NettyHttpServer(
         }
         if (runtime.active > 0) log.warn("Cancelling {} requests that exceeded the shutdown grace period", runtime.active)
 
+        stopExtensions { stop((deadline - System.nanoTime()).coerceAtLeast(0).nanoseconds) }
         // Cancel remaining coroutines and shut down the event loops.
         runtime.scope.cancel()
         runtime.stopLagSamplers()
@@ -274,6 +309,12 @@ internal class NettyHttpServer(
         bossGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()
 
         log.info("Vaxcer stopped")
+    }
+
+    private fun stopExtensions(action: NettyServerExtension.() -> Unit) {
+        for (extension in startedExtensions.asReversed()) {
+            runCatching { extension.action() }.onFailure { log.warn("Failed to stop {}", extension.javaClass.name, it) }
+        }
     }
 
     override fun awaitTermination() = shutdown.awaitTermination()

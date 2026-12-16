@@ -22,11 +22,11 @@ dependencies {
     implementation(libs.slf4j.api)
     runtimeOnly(libs.logback.classic)
 
-    implementation(platform(libs.netty.bom))
+    api(platform(libs.netty.bom))
     implementation(libs.netty.codec.http)
     implementation(libs.netty.codec.http2)
     implementation(libs.netty.handler)
-    implementation(libs.netty.transport)
+    api(libs.netty.transport)
     compileOnly(libs.netty.classes.epoll)
     compileOnly(libs.netty.classes.kqueue)
     compileOnly(libs.netty.classes.io.uring)
