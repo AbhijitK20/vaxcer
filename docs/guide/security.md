@@ -1,10 +1,10 @@
 ---
-description: JWT 액세스 토큰, 라우트별 접근 정책, 컨트롤러 어노테이션 정책
+description: JWT 액세스 토큰, 라우트별 접근 정책, 컨트롤러 어노테이션 정책, HTTP 세션
 ---
 
 # 인증과 인가
 
-외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요.
+외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요. 이 모듈은 서버에서 화면을 만드는 앱을 위한 [HTTP 세션](#sessions)도 제공합니다.
 
 인증·인가는 기본으로 꺼져 있습니다. 활성화 설정과 라우트 규칙을 함께 `vaxcer.security` 아래에 두세요.
 
@@ -109,6 +109,77 @@ JWKS에는 지정한 알고리즘에 맞는 유형의 공개 키가 있어야 �
 @GetMapping("/me")
 suspend fun me(): String = checkNotNull(currentPrincipalOrNull()).subject
 ```
+
+## HTTP 세션 {#sessions}
+
+서버에서 화면을 만드는 앱은 로그인한 사용자나 한 번만 보여 줄 메시지처럼 요청 사이에 브라우저별 값을 유지해야 할 때가 많습니다. HTTP 세션은 이 값을 서버에 저장합니다. 브라우저는 무작위 세션 ID만 쿠키로 받습니다.
+
+세션은 기본으로 꺼져 있습니다. `vaxcer.security.enabled`는 필요하지 않습니다.
+
+```toml
+[vaxcer.session]
+enabled = true
+idle-timeout = "30m"
+absolute-timeout = "8h"
+```
+
+핸들러에서 `currentSession()`을 호출해 세션을 읽고 쓰세요. 값은 문자열입니다. 객체는 문자열로 변환해서 저장하세요.
+
+```kotlin
+@PostMapping("/cart")
+suspend fun add(@RequestParam item: String): String {
+    val session = currentSession()
+    session["cart"] = listOfNotNull(session["cart"], item).joinToString(",")
+    return "added"
+}
+
+@GetMapping("/cart")
+suspend fun cart(): String = currentSessionOrNull()?.get("cart").orEmpty()
+```
+
+| 함수 | 결과 |
+|---|---|
+| `currentSession()` | 요청의 세션을 반환합니다. 세션이 없으면 새로 만듭니다. |
+| `currentSessionOrNull()` | 요청의 세션을 반환합니다. 세션이 없으면 `null`을 반환하고 새로 만들지 않습니다. |
+| `Session.rotateId()` | 값은 유지하고 세션 ID만 새로 발급합니다. |
+| `Session.invalidate()` | 세션과 쿠키를 삭제합니다. |
+
+Vaxcer는 핸들러가 반환된 후 세션을 저장합니다. 세션은 핸들러가 반환되기 전에 변경하세요. 그 후에 변경하면(예: 스트리밍 응답을 쓰는 중) `IllegalStateException`이 발생합니다. 이 함수를 호출하지 않은 요청은 저장소를 읽지 않고 쿠키도 받지 않습니다.
+
+사용자가 로그인하거나 로그아웃할 때 `rotateId()`를 호출하세요. 그러면 공격자가 로그인 전에 심어 둔 ID를 로그인 후에 쓸 수 없습니다(세션 고정 공격).
+
+### 만료 시간과 쿠키
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `idle-timeout` | `30m` | 이 시간 동안 세션을 사용하는 요청이 없으면 세션이 만료됩니다. |
+| `absolute-timeout` | `8h` | 요청이 계속 세션을 사용해도 생성 후 이 시간이 지나면 세션이 만료됩니다. |
+| `cookie-name` | `VAXCER_SESSION` | 세션 쿠키 이름 |
+| `secure` | `true` | HTTPS로만 쿠키를 보냅니다. 일부 브라우저는 `http://localhost`에서 받은 secure 쿠키를 저장하지 않습니다. HTTPS 없이 로컬에서 개발할 때는 `false`로 설정하세요. |
+| `http-only` | `true` | 페이지의 스크립트가 쿠키를 읽지 못하게 합니다. |
+| `same-site` | `LAX` | `STRICT`, `LAX`, `NONE` 중 하나입니다. `NONE`은 `secure = true`가 필요합니다. |
+| `path` | `/` | 쿠키 경로 |
+| `domain` | 없음 | 쿠키 도메인. 지정하지 않으면 쿠키를 설정한 호스트만 쿠키를 받습니다. |
+
+세션 ID는 `SecureRandom`으로 만든 256비트 난수입니다. 세션 ID 형식이 아닌 쿠키 값은 무시합니다.
+
+### 여러 인스턴스에서 세션 공유하기
+
+기본 저장소인 `InMemorySessionStore`는 프로세스 메모리에 세션을 저장합니다. 앱을 재시작하면 세션이 사라지고, 로드 밸런서 뒤의 다른 인스턴스는 세션을 읽을 수 없습니다.
+
+세션을 공유하려면 [`vaxcer-data-redis`](./redis)를 추가하고 `RedisSessionStore`를 Vaxel로 등록하세요.
+
+```kotlin
+@Configuration
+class SessionConfig {
+    @Vaxel
+    fun sessionStore(redis: RedisOperations): SessionStore = RedisSessionStore(redis)
+}
+```
+
+세션 하나는 `vaxcer:session:` 아래의 Redis 문자열 키 하나이고, 만료 시간이 설정됩니다. 다른 저장소를 쓰려면 `SessionStore`를 구현하세요.
+
+`vaxcer { }` 빌더에서는 `filter(SessionFilter(SessionProperties(), InMemorySessionStore()))`로 필터를 직접 추가하세요.
 
 ## 오류 응답
 

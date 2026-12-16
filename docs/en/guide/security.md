@@ -1,10 +1,10 @@
 ---
-description: Protect routes with JWT access tokens, route-specific access policies, and controller annotations
+description: Protect routes with JWT access tokens, route-specific access policies, and controller annotations, and keep values in HTTP sessions
 ---
 
 # Authentication and authorization
 
-Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server.
+Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server. The module also provides [HTTP sessions](#sessions) for server-rendered applications.
 
 Authentication and authorization are disabled by default. Put both the enable flag and the route rules under `vaxcer.security`.
 
@@ -109,6 +109,77 @@ Handlers can read the authenticated principal with `io.vaxcer.security.currentPr
 @GetMapping("/me")
 suspend fun me(): String = checkNotNull(currentPrincipalOrNull()).subject
 ```
+
+## HTTP sessions {#sessions}
+
+A server-rendered application often keeps values for a browser between requests, for example the signed-in user or a message to show once. An HTTP session keeps these values on the server. The browser gets only a random session ID in a cookie.
+
+Sessions are disabled by default. They do not need `vaxcer.security.enabled`.
+
+```toml
+[vaxcer.session]
+enabled = true
+idle-timeout = "30m"
+absolute-timeout = "8h"
+```
+
+Call `currentSession()` in a handler to read and write the session. Values are strings. Encode objects before you store them.
+
+```kotlin
+@PostMapping("/cart")
+suspend fun add(@RequestParam item: String): String {
+    val session = currentSession()
+    session["cart"] = listOfNotNull(session["cart"], item).joinToString(",")
+    return "added"
+}
+
+@GetMapping("/cart")
+suspend fun cart(): String = currentSessionOrNull()?.get("cart").orEmpty()
+```
+
+| Function | Result |
+|---|---|
+| `currentSession()` | Returns the session of the request. Creates a session if the request has none. |
+| `currentSessionOrNull()` | Returns the session of the request, or `null`. Does not create a session. |
+| `Session.rotateId()` | Gives the session a new ID and keeps its values. |
+| `Session.invalidate()` | Deletes the session and its cookie. |
+
+vaxcer saves the session after the handler returns. Change the session before the handler returns. A change after that, for example while a streaming response is written, throws `IllegalStateException`. A request that does not call these functions does not read the store and gets no cookie.
+
+Call `rotateId()` when a user signs in or out. Then an ID that an attacker set before sign-in does not work after sign-in (session fixation).
+
+### Timeouts and cookies
+
+| Key | Default | Description |
+|---|---|---|
+| `idle-timeout` | `30m` | The session expires when no request uses it for this time. |
+| `absolute-timeout` | `8h` | The session expires this long after it was created, even when requests keep using it. |
+| `cookie-name` | `VAXCER_SESSION` | The name of the session cookie |
+| `secure` | `true` | Sends the cookie only over HTTPS. Some browsers ignore a secure cookie from `http://localhost`. For local development without HTTPS, set `false`. |
+| `http-only` | `true` | Prevents scripts in the page from reading the cookie |
+| `same-site` | `LAX` | `STRICT`, `LAX`, or `NONE`. `NONE` requires `secure = true`. |
+| `path` | `/` | The cookie path |
+| `domain` | None | The cookie domain. Without a value, only the host that set the cookie gets it. |
+
+The session ID is 256 random bits from `SecureRandom`. vaxcer ignores a cookie value that does not have the format of a session ID.
+
+### Share sessions across instances
+
+By default, `InMemorySessionStore` keeps sessions in the memory of the process. Sessions are lost when the application restarts, and other instances behind a load balancer cannot read them.
+
+To share sessions, add [`vaxcer-data-redis`](./redis) and register a `RedisSessionStore` Vaxel.
+
+```kotlin
+@Configuration
+class SessionConfig {
+    @Vaxel
+    fun sessionStore(redis: RedisOperations): SessionStore = RedisSessionStore(redis)
+}
+```
+
+Each session is one Redis string key under `vaxcer:session:` with a time to live. To use another storage, implement `SessionStore`.
+
+With the `vaxcer { }` builder, add the filter yourself: `filter(SessionFilter(SessionProperties(), InMemorySessionStore()))`.
 
 ## Error responses
 
