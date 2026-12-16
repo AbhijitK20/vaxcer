@@ -47,7 +47,7 @@ class OrderController(private val orders: OrderService) {
 | Annotation | Target | Document content |
 |---|---|---|
 | `@ApiOperation` | Controller function | `summary` and `description` describe the operation. `tags` replace the default tag, the controller name. `requestBodyRef` sets the schema reference for a JSON request body. |
-| `@ApiResponse` | Controller function | One response per status. Use `type` or `ref` for a JSON body schema, `content` for media types and named examples, and `headers` for response headers. For the same status, the annotation replaces the entire inferred response. Omit `type`, `ref`, and `content` for a response without a body. |
+| `@ApiResponse` | Controller function | Replaces the generated response for the same status. Use `type` or `ref` for a JSON body schema, `content` for media types and named examples, and `headers` for response headers. Omit all body options to document a response without a body. [Infer the body from the return type](#infer-return-type) |
 | `@Schema` | Class, property, field, constructor parameter, handler parameter | A class contributes its `description`. Property examples appear in `examples`. Path, query, header, and cookie parameter examples appear in `example`. |
 | `@Deprecated` | Controller function | `deprecated: true` |
 
@@ -56,6 +56,22 @@ Write `example` as a string. If the schema type is integer, number, or boolean, 
 Use `@Schema(description = "...")` on a `@RequestBody` parameter to describe the whole request body. Each `ApiExample.value` contains one JSON value. For example, write a JSON string in Kotlin as `value = "\"missing\""`. If the example cannot be parsed as JSON, startup fails. An explicit `ApiContent` for `application/json` takes precedence over both `type` and `ref` on `@ApiResponse`.
 
 The example's `@ApiResponse` documents the 404 response. Configure the application's error handler to return `application/problem+json` and the documented body when it cannot find an order. [Exception handling](./errors)
+
+## Add a response description and keep the inferred body {#infer-return-type}
+
+Set `inferReturnType = true` to describe a successful response and keep the `content` inferred from the return type. The default is `false`. Add this function to the preceding `OrderController`.
+
+```kotlin
+@GetMapping
+@ApiResponse(status = 200, description = "Order list", inferReturnType = true)
+fun list(): List<Order> = listOf(Order("A-1001", 3))
+```
+
+The 200 response for `GET /orders` has the description `Order list`. In the `application/json` schema, `type` is `array` and `items.$ref` is `#/components/schemas/Order`.
+
+- The generator infers the body only if `status` matches the handler's response code and that code is in the 2xx range. The default is 200. If the handler uses `@ResponseStatus`, specify that code.
+- The generator uses the media types in `@Produces` if present. If the handler returns `Unit`, the generator omits `content`.
+- If you specify a `type` other than `Unit::class`, a nonempty `ref`, or any `content` entry, the generator uses only the explicit body settings. It does not add inferred media types.
 
 ## Reuse a schema for a request and response {#schema-references}
 

@@ -47,7 +47,7 @@ class OrderController(private val orders: OrderService) {
 | 어노테이션 | 대상 | 문서 내용 |
 |---|---|---|
 | `@ApiOperation` | 컨트롤러 함수 | `summary`와 `description`으로 작업을 설명합니다. `tags`는 기본 태그인 컨트롤러 이름을 대체합니다. `requestBodyRef`로 JSON 요청 본문의 스키마 참조를 지정합니다. |
-| `@ApiResponse` | 컨트롤러 함수 | 상태 코드별 응답을 지정합니다. `type` 또는 `ref`로 JSON 본문 스키마를 지정합니다. `content`로 미디어 타입과 이름 붙인 예시를, `headers`로 응답 헤더를 지정합니다. 같은 상태 코드의 자동 응답은 통째로 교체합니다. `type`, `ref`, `content`를 모두 생략하면 본문 없는 응답이 됩니다. |
+| `@ApiResponse` | 컨트롤러 함수 | 같은 상태 코드의 자동 응답을 대체합니다. `type` 또는 `ref`로 JSON 본문 스키마를, `content`로 미디어 타입과 이름 붙인 예시를, `headers`로 응답 헤더를 지정합니다. 본문 설정을 모두 생략하면 본문 없는 응답으로 기록합니다. [반환 타입에서 본문 추론](#infer-return-type) |
 | `@Schema` | 클래스, 프로퍼티, 필드, 생성자 파라미터, 핸들러 파라미터 | 클래스에는 `description`이 들어갑니다. 프로퍼티 예시는 `examples`, 경로·쿼리·헤더·쿠키 파라미터 예시는 `example`에 들어갑니다. |
 | `@Deprecated` | 컨트롤러 함수 | `deprecated: true` |
 
@@ -56,6 +56,22 @@ class OrderController(private val orders: OrderService) {
 요청 본문 전체에 설명을 붙이려면 `@RequestBody` 파라미터에 `@Schema(description = "...")`를 쓰세요. 응답 예시의 `ApiExample.value`에는 JSON 값 하나를 적습니다. 예를 들어 JSON 문자열은 Kotlin에서 `value = "\"missing\""`으로 적습니다. 예시를 JSON으로 읽을 수 없으면 앱이 시작되지 않습니다. `application/json`에 `ApiContent`를 지정하면 그 항목이 `@ApiResponse`의 `type`이나 `ref`보다 우선합니다.
 
 예제의 `@ApiResponse`는 404 응답의 형식을 문서에 기록합니다. 주문을 찾지 못했을 때 실제로 `application/problem+json`과 예제의 본문을 반환하도록 앱의 오류 핸들러를 설정하세요. [예외 처리](./errors)
+
+## 응답 설명을 추가할 때 본문 스키마 유지 {#infer-return-type}
+
+성공 응답에 설명을 추가하면서 반환 타입에서 추론한 `content`를 유지하려면 `inferReturnType = true`로 설정하세요. 기본값은 `false`입니다. 위의 `OrderController`에 다음 함수를 추가하세요.
+
+```kotlin
+@GetMapping
+@ApiResponse(status = 200, description = "Order list", inferReturnType = true)
+fun list(): List<Order> = listOf(Order("A-1001", 3))
+```
+
+`GET /orders`의 200 응답 설명은 `Order list`입니다. `application/json` 스키마의 `type`은 `array`이고 `items.$ref`는 `#/components/schemas/Order`입니다.
+
+- `status`가 핸들러의 응답 코드와 같고 2xx일 때만 본문을 추론합니다. 기본 응답 코드는 200입니다. `@ResponseStatus`를 사용했다면 해당 코드를 지정하세요.
+- `@Produces`를 지정하면 해당 미디어 타입을 사용합니다. 반환 타입이 `Unit`이면 `content`를 생성하지 않습니다.
+- `Unit::class` 외의 `type`, 비어 있지 않은 `ref` 또는 `content` 항목을 하나라도 지정하면 직접 지정한 본문만 사용합니다. 추론한 미디어 타입은 추가하지 않습니다.
 
 ## 요청과 응답에서 스키마 재사용 {#schema-references}
 
