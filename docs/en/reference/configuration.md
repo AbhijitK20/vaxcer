@@ -213,6 +213,10 @@ For connection, topology, publisher confirm, and subscription retry settings, se
 |---|---|---|
 | `vaxcer.tracing.enabled` | `false` | Record [OpenTelemetry spans](../guide/tracing) for server requests and HTTP client calls |
 
+## vaxcer.graphql (vaxcer-graphql) {#graphql-vaxcer-graphql}
+
+The GraphQL module is disabled by default. See [GraphQL settings](../guide/graphql#settings) to enable the module, set its endpoint path, and configure execution limits.
+
 ## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
 
 When you set `source`, the JSON file supplies the document content. In this mode, `title` sets only the browser tab title for Swagger UI.
