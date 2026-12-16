@@ -30,7 +30,6 @@ includePublishedLibraries(
     "vaxcer-data",
     "vaxcer-data:vaxcer-data-exposed",
     "vaxcer-data:vaxcer-data-flyway",
-    "vaxcer-data:vaxcer-data-json",
     "vaxcer-data:vaxcer-data-komapper",
     "vaxcer-data:vaxcer-data-mongodb",
     "vaxcer-data:vaxcer-data-kafka",

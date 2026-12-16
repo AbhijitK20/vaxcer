@@ -28,10 +28,6 @@ data-flyway:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-flyway/**'
 
-data-json:
-  - changed-files:
-      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-json/**'
-
 data-komapper:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-komapper/**'
