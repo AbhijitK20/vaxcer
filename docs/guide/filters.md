@@ -8,11 +8,13 @@ description: WebFilter, HandlerInterceptor, 실행 순서, CORS
 
 | 구분 | `WebFilter` | `HandlerInterceptor` |
 |---|---|---|
-| 적용 대상 | 모든 요청 (404, 람다 라우트 포함) | 컨트롤러 핸들러 |
+| 적용 대상 | 필터 체인에 도달한 요청 (404, 람다 라우트 포함) | 컨트롤러 핸들러 |
 | 시점 | 라우팅 전 | 라우팅 후, 인자 바인딩 전 |
 | 핸들러 정보 | 없음 | `HandlerInfo` (컨트롤러, 함수, 경로, 어노테이션) |
 
 필터와 인터셉터는 Vaxel로 등록할 수 있습니다. 같은 종류가 여러 개면 `@Order`나 `Ordered`로 순서를 지정하세요. 기본값은 0이며 값이 작을수록 먼저 실행됩니다.
+
+[서버의 동시 요청 한도](./server#concurrency)로 거절된 요청은 앱 필터의 로그에 남지 않습니다.
 
 ## WebFilter
 

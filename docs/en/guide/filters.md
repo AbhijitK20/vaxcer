@@ -8,11 +8,13 @@ Use a filter for work that applies to every request. Use an interceptor when the
 
 | Property | `WebFilter` | `HandlerInterceptor` |
 |---|---|---|
-| Applies to | All requests, including 404s and lambda routes | Controller handlers |
+| Applies to | Requests that reach the filter chain, including 404s and lambda routes | Controller handlers |
 | Runs | Before routing | After routing, before argument binding |
 | Handler metadata | None | `HandlerInfo` (controller, function, path, annotations) |
 
 Register filters and interceptors as Vaxels. When there are several of the same kind, use `@Order` or `Ordered` to set their order. The default is 0. Lower values run first.
+
+Application filters cannot log requests rejected at the [server's concurrent request limit](./server#concurrency).
 
 ## WebFilter
 

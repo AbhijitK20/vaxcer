@@ -10,8 +10,6 @@ HTTP 요청, DB 연결 풀, 메시지 처리 지표를 Prometheus로 수집하�
 implementation("io.github.vaxcer:vaxcer-metrics:1.5.0")
 ```
 
-기존에 `vaxcer-matric`을 썼다면 의존성을 `vaxcer-metrics`로, import 경로를 `io.vaxcer.matric`에서 `io.vaxcer.metrics`로 바꾸세요. `[metrics]`에 둔 설정은 `[vaxcer.metrics]`로 옮기세요.
-
 메트릭은 기본으로 꺼져 있습니다. `application.toml`에서 수집을 켜고 `runVaxcer`로 앱을 시작하세요.
 
 ```toml
@@ -42,14 +40,12 @@ Prometheus 수집 대상에 앱의 주소와 `/metrics` 경로를 지정하세�
 | `vaxcer_db_pool_acquire_seconds` | 연결 획득에 걸린 시간(초)을 결과(`outcome`)별로 기록합니다. 시도 횟수는 히스토그램의 `_count`로 조회합니다. |
 | `vaxcer_message_attempts_total` | 구독 그룹·목적지별 성공 및 실패 횟수를 집계합니다. 재시도도 한 번의 시도로 셉니다. |
 | `vaxcer_message_age_seconds` | Kafka 레코드 시각부터 처리에 성공한 시각까지 걸린 시간입니다. 일반 구독과 SQL 조회 모델 갱신에서 기록합니다. |
-| `vaxcer_message_offset_lag` | 구독·파티션별로 마지막 처리 위치와 Kafka 끝 오프셋의 차이를 주기적으로 측정합니다. 메시지 압축 등으로 오프셋에 빈 구간이 있을 수 있습니다. |
+| `vaxcer_message_offset_lag` | 구독·파티션별로 마지막 처리 위치와 Kafka 끝 오프셋의 차이를 주기적으로 측정합니다. 로그 압축 등으로 오프셋에 빈 구간이 생기면 대기 중인 메시지 수와 다를 수 있습니다. |
 | `jvm_*` | JVM의 메모리, 스레드, 가비지 컬렉션 정보를 제공합니다. |
 
 HTTP 응답 시간 지표의 경로 라벨에는 라우터에 등록한 경로 패턴이 들어갑니다. 경로를 찾기 전에 요청 처리가 끝나면 `UNMATCHED`, 응답 전송이 중단되면 `outcome="incomplete"`를 기록합니다. 서버가 디스패치 전에 거절한 요청은 응답 시간에서 제외합니다.
 
 이벤트 루프 지연은 기본 1초 간격으로 측정합니다. `event-loop-lag-interval = "0s"`로 설정하면 지연 측정만 끕니다. 루프 지연이 작아도 워커 대기 시간이 길면 [블로킹 작업](./execution-model)의 실행 시간과 대기열을 확인하세요.
-
-메시지 지연을 볼 때는 단위를 구분하세요. `vaxcer_message_age_seconds`의 단위는 초입니다. `vaxcer_message_offset_lag`는 오프셋 차이이므로 대기 중인 메시지 수와 다를 수 있습니다.
 
 자체 지표는 생성자로 주입한 `io.prometheus.metrics.model.registry.PrometheusRegistry`에 등록합니다. 프레임워크 지표와 같은 응답에서 조회할 수 있습니다.
 

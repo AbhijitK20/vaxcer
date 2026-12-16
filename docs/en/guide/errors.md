@@ -19,6 +19,8 @@ Without a custom exception handler, the server returns a JSON response like this
 | Validation failure | 400 with an additional `errors: [{"field":..., "message":...}]` array |
 | No registered route | 404 |
 | Path exists but does not support the request method | 405 with the supported methods in the `Allow` header |
+| The [blocking worker queue](./execution-model#limit-the-worker-queue) is full or the wait expires | 503 before the server sends headers. If streaming has started, the server stops the transfer. |
+| The [local cache](./local-cache#limit-concurrent-loads) rejects a new load at its concurrency limit | 503 without a `message` field |
 | Other exception | 500 without a `message` field. The server logs the stack trace. |
 
 ```kotlin

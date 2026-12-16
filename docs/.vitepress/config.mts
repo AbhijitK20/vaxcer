@@ -73,7 +73,10 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
           ],
         },
         page('/guide/security', '인증과 인가', 'Authentication and authorization'),
-        page('/guide/testing', '테스트', 'Testing'),
+        {
+          ...page('/guide/testing', '테스트', 'Testing'),
+          items: [page('/guide/controller-testing', '서버 없이 컨트롤러 테스트', 'Test a controller without a server')],
+        },
       ],
     },
     {
@@ -133,7 +136,23 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
 }
 
 const docsOrigin = 'https://vaxcer.github.io'
-const llmsLink = { text: 'llms.txt', link: docsOrigin + '/vaxcer/llms.txt' }
+const development = process.env.VAXCER_DOCS_CHANNEL === 'dev'
+const releaseBase = '/vaxcer/'
+const developmentBase = releaseBase + 'dev/'
+const base = development ? developmentBase : releaseBase
+const llmsLink = { text: 'llms.txt', link: docsOrigin + base + 'llms.txt' }
+
+function versionMenu(locale: 'ko' | 'en') {
+  const english = locale === 'en'
+  const release = english ? 'Stable release' : '정식 릴리스'
+  const main = english ? 'Development (main)' : '개발 문서 (main)'
+  const otherBase = development ? releaseBase : developmentBase
+  return {
+    text: development ? main : release,
+    items: [{ text: development ? release : main, link: docsOrigin + otherBase + (english ? 'en/' : '') }],
+  }
+}
+
 const editPattern = 'https://github.com/vaxcer/vaxcer/edit/main/docs/:path'
 const koreanSidebar = sidebar('ko')
 const englishSidebar = sidebar('en')
@@ -147,10 +166,10 @@ function pageLinks(items: DefaultTheme.SidebarItem[]): DefaultTheme.SidebarItem[
 
 export default defineConfig({
   lang: 'ko-KR',
-  title: 'vaxcer',
+  title: development ? 'vaxcer (main)' : 'vaxcer',
   description: 'Kotlin 코루틴과 Netty로 HTTP 요청을 처리하는 vaxcer 웹 프레임워크의 기술 문서',
-  base: '/vaxcer/',
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/vaxcer/brand/vaxcer-icon.svg' }]],
+  base,
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'brand/vaxcer-icon.svg' }]],
   cleanUrls: true,
   lastUpdated: true,
   buildEnd: config => resolveExportedMarkdownLinks(config, docsOrigin),
@@ -172,6 +191,7 @@ export default defineConfig({
         nav: [
           { text: '가이드', link: '/guide/getting-started' },
           { text: '설정 레퍼런스', link: '/reference/configuration' },
+          versionMenu('ko'),
           llmsLink,
         ],
         outline: { label: '이 페이지', level: [2, 3] },
@@ -188,6 +208,7 @@ export default defineConfig({
         nav: [
           { text: 'Guide', link: '/en/guide/getting-started' },
           { text: 'Configuration reference', link: '/en/reference/configuration' },
+          versionMenu('en'),
           llmsLink,
         ],
         outline: { level: [2, 3] },

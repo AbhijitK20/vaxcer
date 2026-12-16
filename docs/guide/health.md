@@ -4,15 +4,15 @@ description: 쿠버네티스 프로브용 헬스 엔드포인트와 사용자 �
 
 # 헬스 체크
 
-`runVaxcer`로 시작한 앱은 기본으로 다음 경로를 제공합니다.
+기본 실행 모드(`WEB`)에서 `runVaxcer`로 앱을 시작하면 다음 경로로 상태를 확인할 수 있습니다.
 
 | 경로 | 용도 | 응답 |
 |---|---|---|
-| `GET /health/live` | 활성 프로브(liveness) | 검사 없이 항상 200 |
+| `GET /health/live` | 활성 프로브(liveness) | 의존성을 검사하지 않고 200 반환 |
 | `GET /health/ready` | 준비 프로브(readiness) | 요청 처리에 필요한 검사만 실행. 기본값은 모든 검사 |
 | `GET /health` | 전체 상태 | 등록된 모든 `HealthIndicator` 실행 |
 
-두 경로 모두 모든 워커의 `start()`가 완료되기 전과 [정상 종료](./server#정상-종료) 중에는 검사 없이 503 `OUT_OF_SERVICE`를 반환합니다. 시작이 끝나면 해당 경로의 검사가 모두 `UP`일 때 200을, 하나라도 `DOWN`이면 503을 반환합니다. 워커가 비동기 초기화를 시작하고 바로 반환한다면 초기화 완료 상태를 확인하는 `HealthIndicator`를 등록하세요.
+`/health`와 `/health/ready`는 모든 워커의 `start()`가 완료되기 전과 [정상 종료](./server#정상-종료) 중에는 검사 없이 503 `OUT_OF_SERVICE`를 반환합니다. 시작이 끝나면 해당 경로의 검사가 모두 `UP`일 때 200을, 하나라도 `DOWN`이면 503을 반환합니다. 워커가 비동기 초기화를 시작하고 바로 반환한다면 초기화 완료 상태를 확인하는 `HealthIndicator`를 등록하세요.
 
 ```console
 $ curl -s localhost:8080/health
@@ -20,6 +20,8 @@ $ curl -s localhost:8080/health
 ```
 
 위 응답은 SQL과 Redis를 모두 설정한 예입니다. `vaxcer-data`는 `vaxcer.data.datasource.url`이 있으면 `database` 검사를, `vaxcer-data-redis`는 `vaxcer.data.redis.url`이 있으면 `redis` 검사를 등록합니다. 등록된 검사가 없으면 준비 상태는 `UP`이고 `checks`는 빈 객체입니다. 응답에는 `Cache-Control: no-store`가 붙습니다.
+
+세 경로 모두 [서버의 동시 요청 한도](./server#concurrency)를 적용받습니다. 한도에 도달하면 서버가 헬스 체크를 실행하기 전에 503을 반환하므로 `/health/live` 요청도 실패할 수 있습니다.
 
 쿠버네티스에서는 다음처럼 지정하세요. 활성 프로브에 외부 의존성 검사를 넣으면 데이터베이스가 잠깐 끊겼을 때 파드가 재시작되므로, 활성 프로브는 `/health/live`를 쓰세요.
 

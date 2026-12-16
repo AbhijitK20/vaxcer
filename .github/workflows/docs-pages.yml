@@ -1,0 +1,84 @@
+name: Documentation Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Each run checks out the latest main after it acquires the deployment slot.
+concurrency:
+  group: vaxcer-documentation-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: Select release sources
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPLOADED_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: bash .github/scripts/pages-releases.sh
+      - uses: actions/setup-java@v6
+        if: steps.release.outputs.cli_tag != ''
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      - name: Build release documentation and CLI
+        env:
+          DOCS_TAG: ${{ steps.release.outputs.docs_tag }}
+          CLI_TAG: ${{ steps.release.outputs.cli_tag }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/release" "$DOCS_TAG"
+          if [[ -n "$CLI_TAG" ]]; then
+            git worktree add --detach "$RUNNER_TEMP/cli" "$CLI_TAG"
+            (
+              cd "$RUNNER_TEMP/cli"
+              ./gradlew :vaxcer-cli:distZip :vaxcer-cli:distTar -PreleaseVersion="${CLI_TAG#v}"
+            )
+            mkdir -p "$RUNNER_TEMP/release/docs/public/cli"
+            cp "$RUNNER_TEMP/cli/vaxcer-cli/build/distributions/"vaxcer.{tar,zip} "$RUNNER_TEMP/release/docs/public/cli/"
+          fi
+          cd "$RUNNER_TEMP/release/docs"
+          npm ci
+          npm run build -- --outDir "$RUNNER_TEMP/pages"
+      - name: Build development documentation
+        working-directory: docs
+        env:
+          VAXCER_DOCS_CHANNEL: dev
+        run: |
+          npm ci
+          npm run build -- --outDir "$RUNNER_TEMP/pages/dev"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment

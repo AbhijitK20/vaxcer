@@ -4,7 +4,13 @@ description: Check HTTP responses with vaxcer-test, test forms, files, cookies, 
 
 # Testing
 
-Add `vaxcer-test` to use `TestClient` and the `@VaxcerTest` extension. To run the tests with Gradle, enable JUnit Platform and add the Jupiter engine and platform launcher to the test runtime. `vaxcer-test` supplies the JUnit API and its version constraints.
+<span id="controller"></span>
+
+[Test a controller without starting a server](./controller-testing) to check route matching, parameter binding, or a streaming response. To test the application with its filters and injected services, use `@VaxcerTest` and `TestClient`.
+
+## Test dependencies {#test-dependencies}
+
+Add `vaxcer-test` to the test classpath. To run JUnit tests with Gradle, enable JUnit Platform and add the Jupiter engine and platform launcher at runtime. `vaxcer-test` supplies the JUnit API and version constraints.
 
 ```kotlin
 dependencies {
@@ -15,58 +21,6 @@ dependencies {
 
 tasks.test { useJUnitPlatform() }
 ```
-
-## Test a controller without starting the server {#controller}
-
-Pass the controller instances to `ControllerTestClient`. Supply test doubles in their constructors. The client uses the framework router and argument binding. It does not scan packages, run workers, install application filters or open a port.
-
-If the controller uses constraints such as `@Positive` or `@Min`, pass a Jakarta Validation `Validator` with `ControllerTestClient(controller, validator = factory.validator)`. Close the `ValidatorFactory` you created when the test finishes.
-
-To call [`@ApiVersion`](./controllers#api-versioning) handlers, create the client with the values of the application settings, such as `ControllerTestClient(controller, apiVersion = ApiVersionConfig(header = "API-Version"))`, and add `header("API-Version", "2")` to the request.
-
-Use `get`, `post`, or `request` for buffered responses. For a streaming response, use `exchange` to get the status and headers before collecting the body. This example reads one event from a continuous stream.
-
-```kotlin
-import io.vaxcer.test.ControllerTestClient
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.client.sseEvents
-import io.vaxcer.web.http.HttpMethod
-import io.vaxcer.web.http.ServerSentEvent
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.runBlocking
-
-@Controller
-class PriceController(private val price: (Long) -> Int) {
-    @GetMapping("/prices/{id}")
-    fun total(@PathVariable id: Long, @RequestParam count: Int) =
-        mapOf("total" to price(id) * count)
-
-    @GetMapping("/updates")
-    fun updates(): Flow<ServerSentEvent<String>> = flow {
-        var sequence = 0
-        while (true) emit(ServerSentEvent("update-${sequence++}"))
-    }
-}
-
-fun main() = runBlocking {
-    val client = ControllerTestClient(PriceController { 12 })
-    client.get("/prices/42") { query("count", 3) }
-        .expectStatus(200)
-        .expectHeader("Content-Type", "application/json")
-        .expectJson("/total", 36)
-
-    val response = client.exchange(HttpMethod.GET, "/updates")
-    val events = checkNotNull(response.stream).sseEvents(limit = 8192)
-    println(events.first().data) // update-0
-}
-```
-
-`first()` stops collection after the first event. `sseEvents` decodes events across byte chunks and limits the size of each event in bytes. For a byte stream, use `stream.take(n).toList()` to collect at most `n` chunks. A chunk can contain only part of an event. The request timeout covers the handler call. Use `withTimeout` around collection if the stream may stall.
 
 ## @VaxcerTest
 

@@ -22,12 +22,14 @@ If a `@Blocking` handler returns a streaming response, the flow that produces th
 fun report(): Report = legacyJdbcDao.loadReport()
 ```
 
-If only part of the handler blocks, wrap that call in `blocking { }`.
+If only part of the handler blocks, wrap that call in `blocking { }`. This handler reads the size of `data/report.csv` from the application's working directory on a worker and returns the byte count as JSON.
 
 ```kotlin
-@GetMapping("/files/{name}")
-suspend fun file(@PathVariable name: String): ByteArray =
-    blocking { Files.readAllBytes(Path.of("data", name)) }
+@GetMapping("/report/size")
+suspend fun reportSize(): Map<String, Long> {
+    val bytes = blocking { Files.size(Path.of("data", "report.csv")) }
+    return mapOf("bytes" to bytes)
+}
 ```
 
 ### Limit the worker queue

@@ -4,7 +4,13 @@ description: vaxcer-test로 HTTP 응답 검증, 폼·파일·쿠키·WebSocket �
 
 # 테스트
 
-`TestClient`와 `@VaxcerTest`를 사용하려면 `vaxcer-test`를 추가하세요. Gradle에서 테스트를 실행하려면 JUnit Platform을 켜고 테스트 런타임에 Jupiter 엔진과 플랫폼 런처를 추가하세요. JUnit API와 버전 제약은 `vaxcer-test`에서 가져옵니다.
+<span id="controller"></span>
+
+라우트 매칭, 인자 바인딩, 스트리밍 응답은 [서버를 시작하지 않고 컨트롤러만 검사](./controller-testing)할 수 있습니다. 앱에 등록한 필터와 주입한 서비스까지 확인하려면 `@VaxcerTest`와 `TestClient`를 사용하세요.
+
+## 테스트 의존성 {#test-dependencies}
+
+테스트 클래스패스에 `vaxcer-test`를 추가하세요. Gradle에서 JUnit 테스트를 실행하려면 JUnit Platform을 켜고 테스트 런타임에 Jupiter 엔진과 플랫폼 런처를 추가하세요. JUnit API와 버전 제약은 `vaxcer-test`에서 가져옵니다.
 
 ```kotlin
 dependencies {
@@ -15,58 +21,6 @@ dependencies {
 
 tasks.test { useJUnitPlatform() }
 ```
-
-## 서버를 시작하지 않고 컨트롤러 검사하기 {#controller}
-
-컨트롤러를 직접 만들어 `ControllerTestClient`에 전달하세요. 생성자에 테스트 대역을 넣을 수 있습니다. 클라이언트는 프레임워크의 라우터와 인자 바인딩을 사용합니다. 패키지 스캔, 워커 시작, 앱 필터 등록과 포트 열기는 생략합니다.
-
-컨트롤러에 `@Positive`나 `@Min`과 같은 제약이 있으면 `ControllerTestClient(controller, validator = factory.validator)`로 Jakarta Validation의 `Validator`를 전달하세요. 테스트가 끝나면 테스트에서 만든 `ValidatorFactory`를 닫으세요.
-
-[`@ApiVersion`](./controllers#api-versioning) 핸들러를 호출하려면 앱 설정과 같은 값으로 `ControllerTestClient(controller, apiVersion = ApiVersionConfig(header = "API-Version"))`를 생성하고, 요청에 `header("API-Version", "2")`를 지정하세요.
-
-일반 응답은 `get`, `post`, `request`로 검사하세요. 스트리밍 응답은 `exchange`로 상태와 헤더를 먼저 확인할 수 있습니다. 아래 예제는 계속 이어지는 스트림에서 이벤트 하나를 읽습니다.
-
-```kotlin
-import io.vaxcer.test.ControllerTestClient
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.client.sseEvents
-import io.vaxcer.web.http.HttpMethod
-import io.vaxcer.web.http.ServerSentEvent
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.runBlocking
-
-@Controller
-class PriceController(private val price: (Long) -> Int) {
-    @GetMapping("/prices/{id}")
-    fun total(@PathVariable id: Long, @RequestParam count: Int) =
-        mapOf("total" to price(id) * count)
-
-    @GetMapping("/updates")
-    fun updates(): Flow<ServerSentEvent<String>> = flow {
-        var sequence = 0
-        while (true) emit(ServerSentEvent("update-${sequence++}"))
-    }
-}
-
-fun main() = runBlocking {
-    val client = ControllerTestClient(PriceController { 12 })
-    client.get("/prices/42") { query("count", 3) }
-        .expectStatus(200)
-        .expectHeader("Content-Type", "application/json")
-        .expectJson("/total", 36)
-
-    val response = client.exchange(HttpMethod.GET, "/updates")
-    val events = checkNotNull(response.stream).sseEvents(limit = 8192)
-    println(events.first().data) // update-0
-}
-```
-
-`first()`는 이벤트 하나를 받으면 수집을 중단합니다. `sseEvents`는 여러 청크에 걸친 이벤트를 복원합니다. `limit`은 이벤트 하나의 바이트 수 제한입니다. 바이트 스트림에서 청크를 최대 `n`개 읽으려면 `stream.take(n).toList()`를 사용하세요. 청크 하나에는 이벤트의 일부만 들어 있을 수도 있습니다. 요청 제한 시간은 핸들러 호출에 적용됩니다. 스트림이 멈출 수 있다면 수집 코드를 `withTimeout`으로 감싸세요.
 
 ## @VaxcerTest
 

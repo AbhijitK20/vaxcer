@@ -63,15 +63,17 @@ $ curl -s http://localhost:8080/hello/Ada
 {"message":"Hello, Ada!"}
 ----
 
-The link:samples/hello[sample application] also shows constructor injection and a lambda route. Apps started with `runVaxcer` serve `/health` by default.
+The link:samples/hello[sample application] also shows constructor injection and a lambda route. In the default web mode, `runVaxcer` serves `/health`.
 
-The link:docs/en/guide/getting-started.md[guides in this repository] follow `main`. The documentation site publishes the guides from each stable release tag in https://vaxcer.github.io/vaxcer/en/[English] and https://vaxcer.github.io/vaxcer/[한국어].
+The link:docs/en/guide/getting-started.md[guides in this repository] follow `main`. Read the documentation online in https://vaxcer.github.io/vaxcer/en/[English] or https://vaxcer.github.io/vaxcer/[한국어].
 
 == Support
 
 See the link:SUPPORT.md[support guide] to ask a usage question, report a bug, or request a feature. To chat with the community, join the https://discord.gg/4HzGDUJex4[vaxcer Discord server].
 
 == Contributing
+
+Preview the documentation for `main` in https://vaxcer.github.io/vaxcer/dev/en/[English] or https://vaxcer.github.io/vaxcer/dev/[한국어].
 
 See the link:CONTRIBUTING.md[contributor guide] to build vaxcer from source, run the tests, and submit a change.
 
