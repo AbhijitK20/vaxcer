@@ -96,7 +96,12 @@ internal class RabbitMqConsumers(
         sessions[queue] = it
     }
 
-    fun connected(): Boolean = subscriptions.all { sessions[it.destination]?.isOpen == true }
+    fun connected(): Boolean = if (subscriptions.isEmpty()) {
+        // No subscription worker is available to restore the startup connection.
+        broker.connect().isOpen
+    } else {
+        subscriptions.all { sessions[it.destination]?.isOpen == true }
+    }
 
     override fun beginShutdown() {
         scope.cancel()
@@ -175,15 +180,12 @@ internal class ConsumerSession(private val channel: AmqpChannel, queue: String, 
     }
 }
 
-internal class RabbitMqHealthIndicator(
-    private val broker: RabbitMqBroker,
-    private val consumers: RabbitMqConsumers,
-) : HealthIndicator {
+internal class RabbitMqHealthIndicator(private val consumers: RabbitMqConsumers) : HealthIndicator {
     override val name: String = "rabbitmq"
 
     override suspend fun check(): Health = withContext(Dispatchers.IO) {
         try {
-            broker.channel().use { if (consumers.connected()) Health.up() else Health.down() }
+            if (consumers.connected()) Health.up() else Health.down()
         } catch (_: Exception) {
             Health.down()
         }

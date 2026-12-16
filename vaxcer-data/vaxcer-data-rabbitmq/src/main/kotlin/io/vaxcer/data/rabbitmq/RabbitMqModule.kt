@@ -44,7 +44,7 @@ public class RabbitMqModule : VaxcerModule {
             )
         })
         container.register(VaxelDefinition("rabbitMqHealthIndicator", RabbitMqHealthIndicator::class, source = SOURCE) {
-            RabbitMqHealthIndicator(container.get<RabbitMqBroker>(), container.get<RabbitMqConsumers>())
+            RabbitMqHealthIndicator(container.get<RabbitMqConsumers>())
         })
     }
 
