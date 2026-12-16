@@ -115,6 +115,10 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.http.client.follow-redirects` | `true` | Follow redirects according to the JDK's `NORMAL` policy |
 | `vaxcer.http.client.max-response-size` | `10MB` | Must be positive. For buffered responses, the client throws `WebClientRequestException` if the declared or actual body size exceeds the limit. For responses to `HEAD` and for 304 responses, only received bytes count. For 2xx streams, the limit applies to each [NDJSON](../guide/http-client#ndjson) line or [SSE](../guide/http-client#sse) event, excluding line endings |
 
+## vaxcer.mail {#mail}
+
+Set `vaxcer.mail.host` in an app that uses `vaxcer-mail` to register the default `MailSender`. For the port, credentials, TLS mode, and timeouts, see [Configure SMTP](../guide/mail#configure).
+
 ## vaxcer.data {#data}
 
 Set connection details only for modules your application uses. Use these names when supplying connection details through environment variables.

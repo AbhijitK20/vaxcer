@@ -18,6 +18,8 @@ lettuce = "7.9.0.RELEASE"
 jackson = "3.3.0"
 jakarta-el = "6.0.1"
 jakarta-validation = "3.1.1"
+jakarta-mail = "2.1.5"
+angus-mail = "2.0.5"
 hibernate-validator = "9.2.0.Final"
 ktor = "3.6.2"
 ksp = "2.3.15"
@@ -32,6 +34,8 @@ nimbus-jose-jwt = "10.11"
 opentelemetry = "1.68.0"
 
 [libraries]
+jakarta-mail-api = { module = "jakarta.mail:jakarta.mail-api", version.ref = "jakarta-mail" }
+angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angus-mail" }
 jline-reader = { module = "org.jline:jline-reader", version.ref = "jline" }
 jline-terminal-ffm = { module = "org.jline:jline-terminal-ffm", version.ref = "jline" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }

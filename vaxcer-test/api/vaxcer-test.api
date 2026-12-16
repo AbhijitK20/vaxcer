@@ -19,6 +19,13 @@ public final class io/vaxcer/test/MultipartBody {
 	public static synthetic fun file$default (Lio/vaxcer/test/MultipartBody;Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;ILjava/lang/Object;)V
 }
 
+public final class io/vaxcer/test/RecordingMailSender : io/vaxcer/mail/MailSender {
+	public fun <init> ()V
+	public final fun clear ()V
+	public final fun getSentMessages ()Ljava/util/List;
+	public fun send (Lio/vaxcer/mail/MailMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/vaxcer/test/TestApplication : java/lang/AutoCloseable {
 	public fun close ()V
 	public final fun getApplication ()Lio/vaxcer/VaxcerApplication;

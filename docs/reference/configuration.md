@@ -115,6 +115,10 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.http.client.follow-redirects` | `true` | JDK의 `NORMAL` 정책에 따라 리디렉션을 따를지 지정 |
 | `vaxcer.http.client.max-response-size` | `10MB` | 양수만 허용. 버퍼에 담는 응답은 `Content-Length` 또는 실제 본문이 한도를 넘으면 `WebClientRequestException` 발생. `HEAD` 요청의 응답과 304 응답은 실제 본문 크기만 검사. 2xx 스트리밍 응답은 줄바꿈을 제외한 [NDJSON](../guide/http-client#ndjson) 한 줄 또는 [SSE](../guide/http-client#sse) 이벤트 하나에 같은 한도 적용 |
 
+## vaxcer.mail {#mail}
+
+`vaxcer-mail`을 사용하는 앱에 `vaxcer.mail.host`를 지정하면 기본 `MailSender`가 등록됩니다. 포트, 인증, TLS 모드, 제한 시간은 [SMTP 설정하기](../guide/mail#configure)를 참고하세요.
+
 ## vaxcer.data {#data}
 
 사용하는 모듈의 연결 정보만 지정하세요. 환경 변수로 지정할 때는 다음 이름을 사용합니다.

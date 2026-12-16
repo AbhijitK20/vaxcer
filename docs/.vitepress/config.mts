@@ -63,6 +63,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/shell', '셸과 명령어', 'Shell and commands'),
         page('/guide/devtools', '애플리케이션 진단', 'Application diagnostics'),
         page('/guide/background-jobs', '백그라운드 작업', 'Background jobs'),
+        page('/guide/mail', '이메일 보내기', 'Send email'),
         page('/guide/health', '헬스 체크', 'Health checks'),
         page('/guide/metrics', 'Prometheus 메트릭', 'Prometheus metrics'),
         page('/guide/tracing', '분산 추적', 'Distributed tracing'),
