@@ -175,6 +175,10 @@ vaxcer가 JDBC URL을 생성할 때는 R2DBC가 해석한 데이터베이스 이
 
 발행 확인과 관리형 구독의 오프셋 규칙은 [MQ와 Kafka](../guide/messaging)를 참고하세요.
 
+## vaxcer.messaging.rabbitmq (vaxcer-data-rabbitmq) {#messaging-rabbitmq}
+
+연결, 리소스 선언, 발행 확인, 구독 재시도 설정은 [RabbitMQ 가이드](../guide/rabbitmq#configuration)를 참고하세요.
+
 ## vaxcer.metrics (vaxcer-metrics) {#metrics-vaxcer-metrics}
 
 | 키 | 기본값 | 설명 |

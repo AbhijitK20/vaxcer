@@ -27,6 +27,7 @@ dokka = "2.3.1"
 spring-boot = "4.2.0"
 
 kafka = "4.4.0"
+rabbitmq = "5.38.0"
 prometheus = "1.10.0"
 nimbus-jose-jwt = "10.11"
 opentelemetry = "1.68.0"
@@ -42,6 +43,7 @@ komapper-annotation = { module = "org.komapper:komapper-annotation", version.ref
 komapper-tx-r2dbc = { module = "org.komapper:komapper-tx-r2dbc", version.ref = "komapper" }
 komapper-slf4j = { module = "org.komapper:komapper-slf4j", version.ref = "komapper" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+rabbitmq-client = { module = "com.rabbitmq:amqp-client", version.ref = "rabbitmq" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api" }

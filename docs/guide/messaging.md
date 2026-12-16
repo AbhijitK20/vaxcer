@@ -4,6 +4,8 @@ description: 메시지 발행과 구독, Kafka 소비자 그룹과 오프셋
 
 # MQ와 Kafka
 
+RabbitMQ에서 같은 메시지 API를 사용하려면 [RabbitMQ 가이드](./rabbitmq)를 참고하세요.
+
 Kafka로 메시지를 주고받으려면 앱에 `vaxcer-data-kafka`를 추가하세요. 이 모듈은 Kafka 클라이언트와 `vaxcer-core`의 공통 API를 함께 가져옵니다. 메시지 형식과 발행·구독 인터페이스는 `io.vaxcer.messaging` 패키지에 있습니다. 메트릭 모듈도 이 API로 처리 결과와 지연을 측정합니다.
 
 ```kotlin

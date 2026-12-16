@@ -4,6 +4,8 @@ description: Publish and consume messages with Kafka consumer groups and offsets
 
 # Messaging with Kafka
 
+To use the same messaging API with RabbitMQ, see the [RabbitMQ guide](./rabbitmq).
+
 Add `vaxcer-data-kafka` to send and receive Kafka messages. The module includes the Kafka client and the common API from `vaxcer-core`. The `io.vaxcer.messaging` package defines the message format and the publishing and subscription interfaces. The metrics module uses this API to measure processing outcomes and lag.
 
 ```kotlin

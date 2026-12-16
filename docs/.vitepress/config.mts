@@ -104,6 +104,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
             page('/guide/kafka-outbox', '아웃박스 이벤트 발행', 'Publish outbox events'),
           ],
         },
+        page('/guide/rabbitmq', 'RabbitMQ', 'RabbitMQ'),
       ],
     },
     {
