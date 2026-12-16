@@ -231,10 +231,10 @@ When `check-origin` is on, the filter checks where the request comes from before
 
 1. If `Origin` is in `trusted-origins`, the request passes.
 2. If `Sec-Fetch-Site` is present, the request passes only when the value is `same-origin` or `none`.
-3. If `Sec-Fetch-Site` is absent and `Origin` is present, the request passes only when the host of `Origin` is equal to the `Host` header.
+3. If `Sec-Fetch-Site` is absent and `Origin` is present, the request passes only when the scheme, host, and port of `Origin` are equal to those of the request (`request.scheme` and `request.host`).
 4. If both headers are absent, the request does not come from a browser, so it passes.
 
-If a proxy changes `Host`, turn on [forwarded header handling](./server#behind-a-reverse-proxy) or add the public address to `trusted-origins`.
+If a proxy terminates TLS or changes `Host`, turn on [forwarded header handling](./server#behind-a-reverse-proxy) or add the public address to `trusted-origins`.
 
 Put paths that do not need a CSRF check in `ignored-paths`, for example webhooks that verify their own signature. `*` matches one path segment, and a trailing `**` matches the rest of the path.
 

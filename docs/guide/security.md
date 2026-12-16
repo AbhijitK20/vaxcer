@@ -231,10 +231,10 @@ suspend fun profile(): View = View("profile", "csrfToken" to currentCsrfToken())
 
 1. `Origin`이 `trusted-origins`에 있으면 통과합니다.
 2. `Sec-Fetch-Site`가 있으면 값이 `same-origin` 또는 `none`일 때만 통과합니다.
-3. `Sec-Fetch-Site`가 없고 `Origin`이 있으면 `Origin`의 호스트가 `Host` 헤더와 같을 때만 통과합니다.
+3. `Sec-Fetch-Site`가 없고 `Origin`이 있으면 `Origin`의 스킴, 호스트, 포트가 요청 주소(`request.scheme`과 `request.host`)와 모두 같을 때만 통과합니다.
 4. 두 헤더가 모두 없으면 브라우저 요청이 아니므로 통과합니다.
 
-프록시가 `Host`를 바꾸면 [forwarded 헤더 처리](./server#리버스-프록시-뒤에서-실행하기)를 켜거나, 공개 주소를 `trusted-origins`에 추가하세요.
+프록시가 TLS를 종료하거나 `Host`를 바꾸면 [forwarded 헤더 처리](./server#리버스-프록시-뒤에서-실행하기)를 켜거나, 공개 주소를 `trusted-origins`에 추가하세요.
 
 자체 서명으로 요청을 검증하는 웹훅처럼 CSRF 검사가 필요 없는 경로는 `ignored-paths`에 지정하세요. `*`는 경로 세그먼트 하나와 일치하고, 마지막의 `**`는 나머지 경로 전체와 일치합니다.
 

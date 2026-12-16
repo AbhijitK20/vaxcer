@@ -114,21 +114,21 @@ public class CsrfFilter(private val properties: CsrfProperties) : WebFilter, Ord
         }
     }
 
-    /** Follows the browser headers: `Sec-Fetch-Site` first, then `Origin` against `Host`. A request with neither does not come from a browser. */
+    /** Follows the browser headers: `Sec-Fetch-Site` first, then `Origin` against the request origin. A request with neither does not come from a browser. */
     private fun crossOrigin(request: HttpRequest): Boolean {
         val origin = request.headers["Origin"]
         if (origin != null && origin in properties.trustedOrigins) return false
         request.headers["Sec-Fetch-Site"]?.let { return it != "same-origin" && it != "none" }
         if (origin == null) return false
-        val scheme = origin.substringBefore("://", "")
         val host = request.host ?: return true
-        return authority(scheme, origin.substringAfter("://", "")) != authority(scheme, host)
+        // Scheme, host, and effective port must all match (RFC 6454 5). ForwardedHeadersFilter sets them behind a trusted proxy.
+        return normalizeOrigin(origin) != normalizeOrigin("${request.scheme}://$host")
     }
 
     // Browsers omit the default port in Origin, but a forwarded Host can include it.
-    private fun authority(scheme: String, host: String): String {
-        val lower = host.lowercase()
-        val defaultPort = when (scheme) { "https" -> ":443"; "http" -> ":80"; else -> return lower }
+    private fun normalizeOrigin(origin: String): String {
+        val lower = origin.lowercase()
+        val defaultPort = when (lower.substringBefore("://")) { "https" -> ":443"; "http" -> ":80"; else -> return lower }
         return lower.removeSuffix(defaultPort)
     }
 

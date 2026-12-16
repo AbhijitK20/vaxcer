@@ -17,6 +17,7 @@ import kotlin.test.assertTrue
 
 class CsrfFilterTest {
     private fun request(method: HttpMethod, path: String = "/", headers: Map<String, String> = emptyMap(), body: String = "") = object : HttpRequest {
+        override val scheme = "https"
         override val method = method
         override val path = path
         override val headers = HttpHeaders().also { h -> headers.forEach { (name, value) -> h[name] = value } }
@@ -118,6 +119,8 @@ class CsrfFilterTest {
         assertForbidden { post("Sec-Fetch-Site" to "same-site", "Origin" to "https://app.example.com") }
         assertForbidden { post("Origin" to "https://evil.example") }
         assertForbidden { post("Origin" to "null") }
+        assertForbidden { post("Origin" to "http://app.example.com") }
+        assertForbidden { post("Origin" to "https://app.example.com:8443") }
 
         val trusting = CsrfFilter(CsrfProperties(tokenStore = CsrfTokenStore.COOKIE, trustedOrigins = setOf("https://admin.example.com")))
         exchange(trusting, request(HttpMethod.POST, headers = mapOf("Cookie" to "XSRF-TOKEN=$token", "X-CSRF-Token" to token, "Origin" to "https://admin.example.com", "Sec-Fetch-Site" to "same-site")))
