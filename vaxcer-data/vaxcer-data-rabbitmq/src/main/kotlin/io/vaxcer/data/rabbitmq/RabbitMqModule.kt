@@ -12,7 +12,9 @@ import io.vaxcer.messaging.SubscriptionStoppedObserver
 public class RabbitMqModule : VaxcerModule {
     override val name: String = "rabbitmq"
 
-    override fun configure(container: VaxelContainer) {
+    override fun configure(container: VaxelContainer): Unit = configure(container, javaClass.classLoader)
+
+    internal fun configure(container: VaxelContainer, loader: ClassLoader) {
         val prefix = RabbitMqProperties.PREFIX
         if (!container.hasModuleProperty(name, "$prefix.uri")) return
         val properties = container.environment.bind<RabbitMqProperties>(prefix)
@@ -20,7 +22,7 @@ public class RabbitMqModule : VaxcerModule {
             RabbitMqBroker(properties)
         })
         container.register(VaxelDefinition("rabbitMqMessageCodec", RabbitMqMessageCodec::class, source = SOURCE) { resolver ->
-            RabbitMqMessageCodec(if (tracingAvailable()) OpenTelemetryPropagation.create(resolver) else null)
+            RabbitMqMessageCodec(if (tracingAvailable(loader)) OpenTelemetryPropagation.create(resolver) else null)
         })
         container.register(VaxelDefinition("rabbitMqPublisher", RabbitMqPublisher::class, fallbackFor = MessagePublisher::class, source = SOURCE) {
             RabbitMqPublisher(container.get<RabbitMqBroker>(), properties, container.get<RabbitMqMessageCodec>())
@@ -40,9 +42,9 @@ public class RabbitMqModule : VaxcerModule {
         })
     }
 
-    private fun tracingAvailable(): Boolean = try {
-        Class.forName("io.opentelemetry.api.OpenTelemetry", false, javaClass.classLoader)
-        Class.forName("io.opentelemetry.extension.kotlin.ContextExtensionsKt", false, javaClass.classLoader)
+    private fun tracingAvailable(loader: ClassLoader): Boolean = try {
+        Class.forName("io.opentelemetry.api.OpenTelemetry", false, loader)
+        Class.forName("io.opentelemetry.extension.kotlin.ContextExtensionsKt", false, loader)
         true
     } catch (_: ClassNotFoundException) {
         false
