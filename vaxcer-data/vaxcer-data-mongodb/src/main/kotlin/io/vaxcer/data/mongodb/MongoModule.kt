@@ -15,12 +15,14 @@ import org.bson.BsonInt32
 public class MongoModule : VaxcerModule {
     override val name: String = "mongodb"
 
-    override fun configure(container: VaxelContainer) {
+    override fun configure(container: VaxelContainer): Unit = configure(container, javaClass.classLoader)
+
+    internal fun configure(container: VaxelContainer, loader: ClassLoader) {
         val environment = container.environment
         if (!container.hasModuleProperty(name, "$PREFIX.connection-string")) return
         val properties = environment.bind<MongoProperties>(PREFIX)
 
-        if (prometheusAvailable()) {
+        if (prometheusAvailable(loader)) {
             container.register(VaxelDefinition("mongoMetrics", MongoMetrics::class, fallbackFor = MongoClient::class, source = MODULE) { resolver ->
                 MongoMetrics.create(resolver)
             })
@@ -48,8 +50,8 @@ public class MongoModule : VaxcerModule {
         })
     }
 
-    private fun prometheusAvailable(): Boolean = try {
-        Class.forName("io.prometheus.metrics.core.metrics.Histogram", false, javaClass.classLoader)
+    private fun prometheusAvailable(loader: ClassLoader): Boolean = try {
+        Class.forName("io.prometheus.metrics.core.metrics.Histogram", false, loader)
         true
     } catch (_: ClassNotFoundException) {
         false
