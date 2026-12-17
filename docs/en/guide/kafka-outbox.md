@@ -8,10 +8,11 @@ To publish an event when you create an order, save the order and its event in th
 
 ## Configure storage and Kafka
 
-Add the outbox module and your database's R2DBC driver. Configure the [database connection](./data/rdb/) and the [Kafka publisher](./messaging). Keep the default `acks=all` so the relay waits for acknowledgment from the in-sync replicas before deleting an event.
+Add `vaxcer-data-kafka`, `vaxcer-data`, and your database's R2DBC driver. Configure the [database connection](./data/rdb/) and the [Kafka publisher](./messaging). Keep the default `acks=all` so the relay waits for acknowledgment from the in-sync replicas before deleting an event.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-kafka-outbox:1.5.0")
+implementation("io.github.vaxcer:vaxcer-data-kafka:1.5.0")
+implementation("io.github.vaxcer:vaxcer-data:1.5.0")
 ```
 
 Add these statements to a database migration. They create the PostgreSQL outbox table and the `orders` table used in the example.

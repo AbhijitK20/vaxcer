@@ -8,7 +8,6 @@ description = "JUnit Jupiter extension, HTTP clients, and test doubles for vaxce
 
 dependencies {
     api(project(":vaxcer"))
-    api(project(":vaxcer-mail"))
     implementation(platform(libs.netty.bom))
     implementation(libs.netty.codec.http)
     compileOnly(libs.jakarta.validation.api)

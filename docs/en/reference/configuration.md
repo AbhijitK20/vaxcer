@@ -132,7 +132,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 
 ## vaxcer.mail {#mail}
 
-Set `vaxcer.mail.host` in an app that uses `vaxcer-mail` to register the default `MailSender`. For the port, credentials, TLS mode, and timeouts, see [Configure SMTP](../guide/mail#configure).
+Set `vaxcer.mail.host` to register the default `MailSender`. The default sender requires a Jakarta Mail provider such as Angus Mail. For dependencies and SMTP settings, see [Send email](../guide/mail).
 
 ## vaxcer.data {#data}
 
@@ -217,11 +217,11 @@ For connection, topology, publisher confirm, and subscription retry settings, se
 |---|---|---|
 | `vaxcer.tracing.enabled` | `false` | Record [OpenTelemetry spans](../guide/tracing) for server requests and HTTP client calls |
 
-## vaxcer.graphql (vaxcer-graphql) {#graphql-vaxcer-graphql}
+## vaxcer.graphql {#graphql}
 
-The GraphQL module is disabled by default. See [GraphQL settings](../guide/graphql#settings) to enable the module, set its endpoint path, and configure execution limits.
+GraphQL is disabled by default. Add GraphQL Java and `kotlinx-coroutines-reactive` and set `vaxcer.graphql.enabled` to `true`. For dependencies, the endpoint path, and execution limits, see [GraphQL APIs](../guide/graphql).
 
-## vaxcer.openapi (vaxcer-openapi) {#openapi-vaxcer-openapi}
+## vaxcer.openapi {#openapi}
 
 When you set `source`, the JSON file supplies the document content. In this mode, `title` sets only the browser tab title for Swagger UI.
 

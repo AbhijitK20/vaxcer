@@ -202,10 +202,10 @@ val document = db.sql("select payload from events where id = :id")
 
 `whereJsonText`는 객체 키 경로에서 JSON 문자열을 비교합니다. 키와 검색값은 각각 바인딩됩니다. `listOf("a.b")`는 점을 포함하는 키 하나입니다. 숫자, JSON 리터럴 `null`, 누락된 키는 문자열과 일치하지 않습니다. 이 메서드는 PostgreSQL, MySQL, MariaDB에서 사용할 수 있습니다. 다른 DB를 쓰거나 배열 인덱스, DB 전용 JSON 연산자가 필요하면 SQL을 직접 작성하세요.
 
-프로퍼티에 Kotlin 데이터 클래스나 `List<Tag>`처럼 제네릭 타입을 쓰려면 Jackson 선택 모듈을 추가하세요.
+Kotlin 데이터 클래스나 `List<Tag>` 같은 제네릭 타입을 매핑하려면 `vaxcer-data`의 Jackson 확장 함수를 사용하세요. `vaxcer`에는 Jackson이 포함되어 있습니다. `vaxcer-data`만 쓰는 프로젝트에서 이 함수를 사용하려면 Jackson Kotlin 모듈을 추가하세요.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-json:1.5.0")
+implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
 ```
 
 ```kotlin

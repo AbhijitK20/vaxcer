@@ -29,22 +29,6 @@ public data class SecurityProperties(
     }
 }
 
-/**
- * Sets the access policy of a controller function, or of every function in a controller class.
- * A function annotation replaces the class annotation. A rule in `vaxcer.security.routes` for the same method and path takes precedence.
- * Application startup fails if the annotation breaks the rules of [SecurityRule].
- */
-@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
-@Retention(AnnotationRetention.RUNTIME)
-@MustBeDocumented
-public annotation class AccessPolicy(
-    val access: AccessMode,
-    val scopes: Array<String> = [],
-    val roles: Array<String> = [],
-)
-
-public enum class AccessMode { PUBLIC, AUTHENTICATED, REQUIRE }
-
 public data class SecurityRule(
     val method: HttpMethod,
     val path: String,

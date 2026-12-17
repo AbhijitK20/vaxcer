@@ -1,4 +1,0 @@
-public final class io/vaxcer/data/json/JacksonColumnsKt {
-	public static final fun getDefaultMapper ()Ltools/jackson/databind/json/JsonMapper;
-}
-

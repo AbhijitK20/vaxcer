@@ -8,7 +8,7 @@ description: Update a SQL read model from Kafka events and resume from each part
 
 ## Dependencies and tables
 
-Add `vaxcer-data-kafka-projection` and the R2DBC driver for your database. Set `vaxcer.data.kafka.bootstrap-servers` to your broker addresses and `vaxcer.data.datasource.url` to the database URL for the read model. [Kafka messaging](./messaging) · [Databases](./data/rdb/)
+Add `vaxcer-data-kafka`, `vaxcer-data`, and the R2DBC driver for your database. Set `vaxcer.data.kafka.bootstrap-servers` to your broker addresses and `vaxcer.data.datasource.url` to the database URL for the read model. [Kafka messaging](./messaging) · [Databases](./data/rdb/)
 
 Create the following checkpoint table with a database migration before starting the application.
 

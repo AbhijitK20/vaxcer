@@ -6,7 +6,7 @@ description: 관계형 데이터베이스, MongoDB, Redis, Kafka에 필요한 va
 
 `vaxcer-data`는 관계형 데이터베이스 연결을 R2DBC 풀로 관리합니다. 앱에 `vaxcer.data.datasource.url`을 설정하면 `Database`와 `DatabaseClient`를 주입받을 수 있습니다.
 
-MongoDB, Redis, Kafka 메시징을 쓰려면 각 기능에 해당하는 모듈을 추가하세요. Kafka 프로젝션과 아웃박스 모듈은 각각 `vaxcer-data-kafka`와 `vaxcer-data`를 함께 가져옵니다.
+MongoDB, Redis, Kafka 메시징을 쓰려면 각 기능에 해당하는 모듈을 추가하세요. Kafka로 SQL 프로젝션이나 아웃박스를 사용하려면 `vaxcer-data-kafka`와 `vaxcer-data`를 함께 추가하세요.
 
 <!-- Show the new destination when a reader follows an old section link. -->
 <div class="data-bookmarks">
@@ -38,5 +38,5 @@ MongoDB, Redis, Kafka 메시징을 쓰려면 각 기능에 해당하는 모듈�
 | [MongoDB 문서 읽기와 쓰기](./mongodb) | `vaxcer-data-mongodb` |
 | <span id="redis와-kafka"></span>[Redis 키 읽기와 쓰기](../redis) | `vaxcer-data-redis` |
 | [Kafka 메시지 발행과 구독](./kafka/) | `vaxcer-data-kafka` |
-| [Kafka 이벤트로 SQL 조회 모델 갱신](../kafka-projection) | `vaxcer-data-kafka-projection` |
-| [SQL 변경을 커밋한 뒤 Kafka 이벤트 발행](../kafka-outbox) | `vaxcer-data-kafka-outbox` |
+| [Kafka 이벤트로 SQL 조회 모델 갱신](../kafka-projection) | `vaxcer-data-kafka`, `vaxcer-data` |
+| [SQL 변경을 커밋한 뒤 Kafka 이벤트 발행](../kafka-outbox) | `vaxcer-data-kafka`, `vaxcer-data` |

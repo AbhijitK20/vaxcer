@@ -63,7 +63,8 @@ private fun Project.buildScript(): String = buildString {
     }
     if (REDIS in features) appendLine("""    implementation("io.github.vaxcer:vaxcer-data-redis:$version")""")
     if (SECURITY in features) appendLine("""    implementation("io.github.vaxcer:vaxcer-security:$version")""")
-    if (OPENAPI in features) appendLine("""    implementation("io.github.vaxcer:vaxcer-openapi:$version")""")
+    // Development builds generate projects against the stable release on Maven Central.
+    if (OPENAPI in features && version == "1.4.0") appendLine("""    implementation("io.github.vaxcer:vaxcer-openapi:$version")""")
     if (KSP in features) appendLine("""    ksp("io.github.vaxcer:vaxcer-ksp:$version")""")
     appendLine("}")
 }

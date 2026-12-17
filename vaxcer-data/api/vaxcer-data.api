@@ -306,3 +306,7 @@ public class io/vaxcer/data/TableWhere {
 	public final fun whereJsonText (Lkotlin/reflect/KProperty1;Ljava/util/List;Ljava/lang/String;)V
 }
 
+public final class io/vaxcer/data/json/JacksonColumnsKt {
+	public static final fun getDefaultMapper ()Ltools/jackson/databind/json/JsonMapper;
+}
+

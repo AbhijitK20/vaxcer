@@ -202,10 +202,10 @@ val document = db.sql("select payload from events where id = :id")
 
 `whereJsonText` compares JSON strings at an object key path. The keys and the search value are bound separately. `listOf("a.b")` refers to one key containing a dot. Numbers, JSON `null`, and missing keys do not match a string. This method supports PostgreSQL, MySQL, and MariaDB. For other databases, array indexes, or database-specific JSON operators, write SQL directly.
 
-Add the optional Jackson module to use a Kotlin data class or a generic type such as `List<Tag>` for a property.
+Use the Jackson extensions in `vaxcer-data` to map a Kotlin data class or a generic type such as `List<Tag>`. The `vaxcer` dependency includes Jackson. If you use `vaxcer-data` on its own, add the Jackson Kotlin module to use these extensions.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-json:1.5.0")
+implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
 ```
 
 ```kotlin

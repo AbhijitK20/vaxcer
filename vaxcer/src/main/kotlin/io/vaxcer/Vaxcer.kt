@@ -9,7 +9,10 @@ import io.vaxcer.core.env.Environment
 import io.vaxcer.core.env.EnvironmentLoader
 import io.vaxcer.core.health.HealthIndicator
 import io.vaxcer.core.sortedByOrder
+import io.vaxcer.graphql.GraphQlModule
+import io.vaxcer.mail.MailModule
 import io.vaxcer.netty.NettyHttpServer
+import io.vaxcer.openapi.OpenApiModule
 import io.vaxcer.runtime.BlockingDispatcher
 import io.vaxcer.runtime.BlockingWorkerObserver
 import io.vaxcer.web.HttpExchangeObserver
@@ -454,8 +457,13 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             )
         })
 
-        // Discover extension modules on the classpath, such as vaxcer-data and vaxcer-data-redis.
-        val modules = VaxcerModule.discover()
+        val builtIns = listOf(MailModule(), GraphQlModule(), OpenApiModule())
+        builtIns.forEach { it.configure(container) }
+
+        // A service descriptor on the classpath can also list a built-in module.
+        val modules = VaxcerModule.discover().filterNot { provider ->
+            builtIns.any { it.javaClass == provider.javaClass }
+        }
         modules.forEach { it.configure(container) }
         (container.observer as? ApplicationObserver)?.configured(modules.map { it.name }, buildSet {
             if (host != null) add("vaxcer.server.host")
