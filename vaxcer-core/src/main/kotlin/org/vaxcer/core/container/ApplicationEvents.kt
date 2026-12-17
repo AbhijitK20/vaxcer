@@ -18,7 +18,7 @@ import kotlin.reflect.jvm.isAccessible
  * A listener descriptor emitted by vaxcer-ksp. The container supplies the active Vaxel at dispatch time.
  * [order] is the listener function's [Order] value, or null when the function has none.
  */
-public class GeneratedEventListener @JvmOverloads public constructor(
+public class GeneratedEventListener(
     public val name: String,
     public val eventType: KClass<*>,
     public val order: Int? = null,
