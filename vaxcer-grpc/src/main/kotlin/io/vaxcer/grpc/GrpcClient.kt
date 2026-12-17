@@ -29,7 +29,8 @@ internal fun <S : AbstractStub<S>> VaxelContainer.registerGrpcClient(name: Strin
         val settings = environment.bind<GrpcClientProperties>("vaxcer.grpc.client.$name")
         val builder = NettyChannelBuilder.forTarget(settings.target)
         if (settings.plaintext) builder.usePlaintext()
-        builder.intercept(getAll<ClientInterceptor>().sortedByOrder())
+        // gRPC invokes the last registered interceptor first.
+        builder.intercept(getAll<ClientInterceptor>().sortedByOrder().asReversed())
         builder.intercept(CallDeadline(settings.deadline))
         GrpcChannel(builder.build())
     })
