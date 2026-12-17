@@ -105,7 +105,9 @@ public class GrpcServer internal constructor(
 }
 
 internal fun isGrpcContentType(value: String): Boolean =
-    value == "application/grpc" || value.startsWith("application/grpc+") || value.startsWith("application/grpc;")
+    value.equals("application/grpc", ignoreCase = true) ||
+        value.startsWith("application/grpc+", ignoreCase = true) ||
+        value.startsWith("application/grpc;", ignoreCase = true)
 
 private class CallContext(private val authorize: GrpcAuthorization?) : ServerInterceptor {
     override fun <Req, Resp> interceptCall(
