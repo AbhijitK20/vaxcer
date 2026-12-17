@@ -34,8 +34,13 @@ internal class OpenTelemetryPropagation(
     }
 
     companion object {
-        fun create(resolver: VaxelResolver): OpenTelemetryPropagation {
-            val telemetry = resolver.resolve(InjectionPoint(OpenTelemetry::class, optional = true)) ?: GlobalOpenTelemetry.getOrNoop()
+        fun create(resolver: VaxelResolver): OpenTelemetryPropagation? {
+            val telemetry = resolver.resolve(InjectionPoint(OpenTelemetry::class, optional = true)) ?: try {
+                GlobalOpenTelemetry.getOrNoop()
+            } catch (_: NoSuchMethodError) {
+                // Older APIs only offer get(), which would initialize the global instance.
+                return null
+            }
             val configured = telemetry.propagators.textMapPropagator
             return if (configured == TextMapPropagator.noop()) OpenTelemetryPropagation() else OpenTelemetryPropagation(configured)
         }
