@@ -347,7 +347,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val settings = if (mode == ApplicationMode.WEB) resolveSettings(environment) else null
         val container = prepare(environment, settings)
         val readiness = ApplicationReadiness()
-        val server: HttpServer?
+        val server: NettyHttpServer?
         val workers: List<ApplicationWorker>
         try {
             container.refresh()
@@ -361,22 +361,21 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
 
         val app = VaxcerApplication(container, server, settings?.shutdownGracePeriod ?: Duration.ZERO, readiness.applicationStopping)
         app.startWorkers(workers)
-        if (installShutdownHook) {
-            try {
-                app.installShutdownHook()
-            } catch (e: Throwable) {
-                app.stop()
-                throw e
-            }
+        try {
+            if (installShutdownHook) app.installShutdownHook()
+            readiness.started = true
+            if (readiness.ready) server?.applicationReady()
+        } catch (e: Throwable) {
+            runCatching { app.stop() }.onFailure { e.addSuppressed(it) }
+            throw e
         }
-        readiness.started = true
         val millis = (System.nanoTime() - startedAt) / 1_000_000
         if (server == null) log.info("Vaxcer workers started in {} ms", millis)
         else log.info("Vaxcer application started in {} ms (port {})", millis, server.port)
         return app
     }
 
-    private fun startServer(container: VaxelContainer, settings: Settings, readiness: ApplicationReadiness): HttpServer {
+    private fun startServer(container: VaxelContainer, settings: Settings, readiness: ApplicationReadiness): NettyHttpServer {
         val codec = container.get<JsonCodec>()
         val router = Router()
         val registrar = ControllerRegistrar(

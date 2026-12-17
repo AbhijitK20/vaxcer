@@ -96,7 +96,7 @@ internal class NettyHttpServer(
     var transport: Transport = config.transport
         private set
 
-    override fun start(): HttpServer {
+    override fun start(): NettyHttpServer {
         check(started.compareAndSet(false, true)) { "The server has already started" }
         try {
             startServer()
@@ -107,6 +107,10 @@ internal class NettyHttpServer(
         }
         startupComplete.countDown()
         return this
+    }
+
+    fun applicationReady() {
+        startedExtensions.forEach { it.applicationReady() }
     }
 
     private fun startServer() {

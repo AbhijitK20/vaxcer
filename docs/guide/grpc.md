@@ -118,6 +118,7 @@ access = "AUTHENTICATED"
 
 ## 서비스 상태 확인하기 {#operations}
 
+- 앱을 시작하는 동안 서버와 각 서비스는 `NOT_SERVING`을 보고합니다. 모든 워커가 시작되면 `SERVING`을 보고합니다.
 - `grpc.health.v1.Health/Check`나 `Watch`에 빈 서비스 이름을 보내면 서버 상태를, `demo.Echo`를 보내면 예제 서비스 상태를 확인할 수 있습니다. HTTP [상태 검사](./health)에도 `grpc`가 표시됩니다.
 - [메트릭](./metrics)을 켜면 `vaxcer_grpc_call_duration_seconds`에 `side`, `method`, `status`별로 호출 시간을 기록합니다. 클라이언트와 서버에서 호출당 한 번씩 기록합니다.
 - [추적](./tracing)을 켜면 gRPC 메타데이터로 추적 컨텍스트를 전달합니다. 코루틴이 재개돼도 컨텍스트를 유지합니다. 앱의 OpenTelemetry 전파기를 사용하며 기본값은 W3C Trace Context입니다.

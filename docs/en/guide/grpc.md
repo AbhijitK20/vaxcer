@@ -118,6 +118,7 @@ Send the token in the `authorization` metadata field. Use `currentPrincipalOrNul
 
 ## Check the service {#operations}
 
+- The server and each service report `NOT_SERVING` during startup. They report `SERVING` after all application workers have started.
 - Use `grpc.health.v1.Health/Check` or `Watch` with an empty service name for the server or `demo.Echo` for the example service. The HTTP [health endpoint](./health) includes a `grpc` check.
 - Enable [metrics](./metrics) to record `vaxcer_grpc_call_duration_seconds` by `side`, `method`, and `status`. Each call contributes one observation per side.
 - Enable [tracing](./tracing) to propagate context through gRPC metadata and coroutine suspensions. The module uses the application's OpenTelemetry propagators or W3C Trace Context by default.

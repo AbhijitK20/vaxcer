@@ -38,6 +38,7 @@ public class GrpcServer internal constructor(
 ) : NettyServerExtension, HealthIndicator {
     override val name: String = "grpc"
     private val health = HealthStatusManager()
+    private var healthServices = emptyList<String>()
     private val address = LocalAddress("vaxcer-${UUID.randomUUID()}")
     private var localGroup: MultiThreadIoEventLoopGroup? = null
     @Volatile private var server: Server? = null
@@ -71,10 +72,15 @@ public class GrpcServer internal constructor(
         builder.addService(health.healthService)
         builder.intercept(CallContext(authorize))
         interceptors.asReversed().forEach { builder.intercept(it) }
-        names.forEach { health.setStatus(it, ServingStatus.SERVING) }
+        healthServices = names + HealthStatusManager.SERVICE_NAME_ALL_SERVICES
+        healthServices.forEach { health.setStatus(it, ServingStatus.NOT_SERVING) }
         val instance = builder.build()
         server = instance
         instance.start()
+    }
+
+    override fun applicationReady() {
+        healthServices.forEach { health.setStatus(it, ServingStatus.SERVING) }
     }
 
     override fun handlerFor(contentType: String): ChannelInboundHandler? {

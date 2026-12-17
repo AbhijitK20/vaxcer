@@ -9,6 +9,9 @@ public interface NettyServerExtension {
     /** Prepare the protocol before the HTTP listener binds. */
     public fun start(config: ServerConfig)
 
+    /** Report readiness after the HTTP listener has bound and all application workers have started. */
+    public fun applicationReady() {}
+
     /** Return a new handler for the raw HTTP/2 stream frames, or null to leave this request to HTTP. */
     public fun handlerFor(contentType: String): ChannelInboundHandler? = null
 

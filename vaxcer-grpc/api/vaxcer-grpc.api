@@ -50,6 +50,7 @@ public final class io/vaxcer/grpc/GrpcProperties {
 }
 
 public final class io/vaxcer/grpc/GrpcServer : io/vaxcer/NettyServerExtension, io/vaxcer/core/health/HealthIndicator {
+	public fun applicationReady ()V
 	public fun beginShutdown ()V
 	public fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getName ()Ljava/lang/String;

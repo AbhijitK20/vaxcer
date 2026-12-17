@@ -26,6 +26,7 @@ public final class io/vaxcer/FixedDelayWorkerKt {
 }
 
 public abstract interface class io/vaxcer/NettyServerExtension {
+	public fun applicationReady ()V
 	public abstract fun beginShutdown ()V
 	public fun handlerFor (Ljava/lang/String;)Lio/netty/channel/ChannelInboundHandler;
 	public abstract fun start (Lio/vaxcer/web/server/ServerConfig;)V
@@ -33,6 +34,7 @@ public abstract interface class io/vaxcer/NettyServerExtension {
 }
 
 public final class io/vaxcer/NettyServerExtension$DefaultImpls {
+	public static fun applicationReady (Lio/vaxcer/NettyServerExtension;)V
 	public static fun handlerFor (Lio/vaxcer/NettyServerExtension;Ljava/lang/String;)Lio/netty/channel/ChannelInboundHandler;
 }
 
