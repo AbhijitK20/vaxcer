@@ -127,6 +127,27 @@ class ConnectionTimeoutsTest {
     }
 
     @Test
+    fun `an HTTP2 connection drains until the active response finishes`() {
+        val codec = Http2FrameCodecBuilder.forServer().build()
+        val channel = EmbeddedChannel(codec, Http2ConnectionCloser(codec))
+        try {
+            channel.freezeTime()
+            val stream = codec.connection().remote().createStream(3, true)
+            channel.pipeline().fireUserEventTriggered(DrainEvent)
+            channel.advanceTimeBy(1, TimeUnit.SECONDS)
+            channel.runScheduledPendingTasks()
+            assertTrue(codec.connection().goAwaySent())
+            assertTrue(channel.isActive)
+
+            codec.closeStreamLocal(stream, channel.newSucceededFuture())
+            channel.runPendingTasks()
+            assertFalse(channel.isActive)
+        } finally {
+            channel.finishAndReleaseAll()
+        }
+    }
+
+    @Test
     fun `when a streaming body stalls then the reader receives 408 and the connection closes`() {
         val web = mockk<WebHandler> {
             every { acceptsStreamingBody(io.vaxcer.web.http.HttpMethod.POST, "/upload") } returns true
