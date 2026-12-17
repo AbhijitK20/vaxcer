@@ -6,13 +6,9 @@ import org.vaxcer.cli.Feature.POSTGRES
 import org.vaxcer.cli.Feature.REDIS
 import org.vaxcer.cli.Feature.SECURITY
 
-// The development CLI targets 1.4.1, which still uses the old packages and a separate OpenAPI module.
-private val targetsVaxcer141 = versions.getProperty("vaxcer") == "1.4.1"
-
 /** Render the project in memory. The CLI writes it only after argument validation. */
 internal fun Project.files(): Map<String, String> {
     val source = "src/main/kotlin/${packageName.replace('.', '/')}"
-    val vaxcerPackage = if (targetsVaxcer141) "io.vaxcer" else "org.vaxcer"
     return mapOf(
         "settings.gradle.kts" to """rootProject.name = "$name"""",
         "build.gradle.kts" to buildScript(),
@@ -21,7 +17,7 @@ internal fun Project.files(): Map<String, String> {
         "$source/App.kt" to """
             package $packageName
 
-            import $vaxcerPackage.runVaxcer
+            import org.vaxcer.runVaxcer
 
             class App
 
@@ -32,8 +28,8 @@ internal fun Project.files(): Map<String, String> {
         "$source/HelloController.kt" to """
             package $packageName
 
-            import $vaxcerPackage.web.annotation.Controller
-            import $vaxcerPackage.web.annotation.GetMapping
+            import org.vaxcer.web.annotation.Controller
+            import org.vaxcer.web.annotation.GetMapping
 
             @Controller
             class HelloController {
@@ -54,7 +50,17 @@ private fun Project.buildScript(): String = buildString {
     appendLine("    application")
     appendLine("}")
     appendLine()
-    appendLine("repositories { mavenCentral() }")
+    appendLine("repositories {")
+    appendLine("    mavenCentral()")
+    if (version.endsWith("-SNAPSHOT")) appendLine("""
+        |    maven("https://central.sonatype.com/repository/maven-snapshots/") {
+        |        mavenContent {
+        |            includeGroup("org.vaxcer")
+        |            snapshotsOnly()
+        |        }
+        |    }
+    """.trimMargin())
+    appendLine("}")
     appendLine()
     appendLine("kotlin { jvmToolchain(25) }")
     appendLine("""application { mainClass.set("$packageName.AppKt") }""")
@@ -67,7 +73,6 @@ private fun Project.buildScript(): String = buildString {
     }
     if (REDIS in features) appendLine("""    implementation("org.vaxcer:vaxcer-data-redis:$version")""")
     if (SECURITY in features) appendLine("""    implementation("org.vaxcer:vaxcer-security:$version")""")
-    if (OPENAPI in features && targetsVaxcer141) appendLine("""    implementation("org.vaxcer:vaxcer-openapi:$version")""")
     if (KSP in features) appendLine("""    ksp("org.vaxcer:vaxcer-ksp:$version")""")
     appendLine("}")
 }

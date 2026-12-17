@@ -30,7 +30,9 @@ class ProjectTest {
         assertEquals("""rootProject.name = "demo"""", files.getValue("settings.gradle.kts"))
         val script = files.getValue("build.gradle.kts")
         assertTrue("com.example.AppKt" in script)
-        assertTrue("org.vaxcer:vaxcer:" in script)
+        val version = versions.getProperty("vaxcer")
+        assertTrue("org.vaxcer:vaxcer:$version" in script)
+        assertEquals(version.endsWith("-SNAPSHOT"), "https://central.sonatype.com/repository/maven-snapshots/" in script)
         assertFalse("org.vaxcer:vaxcer-" in script)
         assertFalse("com.google.devtools.ksp" in script)
     }
@@ -43,13 +45,11 @@ class ProjectTest {
         val script = files.getValue("build.gradle.kts")
         assertTrue("com.example.orders.AppKt" in script)
         val source = "src/main/kotlin/com/example/orders"
-        val targets141 = "org.vaxcer:vaxcer:1.4.1" in script
-        val vaxcerPackage = if (targets141) "io.vaxcer" else "org.vaxcer"
-        assertTrue("import $vaxcerPackage.runVaxcer" in files.getValue("$source/App.kt"))
-        assertTrue("import $vaxcerPackage.web.annotation.Controller" in files.getValue("$source/HelloController.kt"))
+        assertTrue("import org.vaxcer.runVaxcer" in files.getValue("$source/App.kt"))
+        assertTrue("import org.vaxcer.web.annotation.Controller" in files.getValue("$source/HelloController.kt"))
         assertTrue("com.google.devtools.ksp" in script)
         assertTrue("vaxcer-ksp:" in script)
-        assertEquals(targets141, "vaxcer-openapi:" in script)
+        assertFalse("vaxcer-openapi:" in script)
         assertTrue("org.postgresql:r2dbc-postgresql:" in script)
         assertEquals(1, script.lines().count { "vaxcer-data:" in it })
         assertFalse("redis" in script)

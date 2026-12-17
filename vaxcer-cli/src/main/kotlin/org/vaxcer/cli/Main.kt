@@ -35,7 +35,7 @@ fun main(args: Array<String>) {
                 println(if (File.separatorChar == '/') "./gradlew run" else ".\\gradlew.bat run")
             }
             "features" -> Feature.entries.forEach { println("${it.id}  ${it.description}") }
-            "version", "--version" -> println("vaxcer ${versions.getProperty("cli")}")
+            "version", "--version" -> println("vaxcer ${versions.getProperty("vaxcer")}")
             else -> throw IllegalArgumentException("Unknown command: ${args.first()}")
         }
     } catch (e: IllegalArgumentException) {

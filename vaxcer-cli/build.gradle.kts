@@ -10,9 +10,7 @@ application {
 }
 
 val versions = mapOf(
-    "cliVersion" to version.toString(),
-    // A development build must generate projects that resolve against Maven Central.
-    "vaxcerVersion" to if (version.toString().endsWith("-SNAPSHOT")) "1.4.1" else version.toString(),
+    "vaxcerVersion" to version.toString(),
     "kotlinVersion" to libs.versions.kotlin.get(),
     "kspVersion" to libs.versions.ksp.get(),
 )
