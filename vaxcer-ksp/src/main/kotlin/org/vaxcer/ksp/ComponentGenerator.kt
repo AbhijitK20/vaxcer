@@ -235,7 +235,8 @@ internal class ComponentGenerator(
                 throw Fallback("event type requires runtime validation")
             }
             val argument = if (event.declaration.qualifiedName?.asString() == "kotlin.Any") "event" else "event as ${renderType(event)}"
-            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}) { target, event -> " +
+            val order = function.annotation("org.vaxcer.core.Order")?.argument("value")?.let { ", order = $it" }.orEmpty()
+            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}$order) { target, event -> " +
                 "$receiver.${escape(name)}($argument) }"
         }
         return "$owner::class to listOf(\n            ${calls.joinToString(",\n            ")},\n        )"
