@@ -43,11 +43,11 @@ type Subscription {
 루트 필드마다 Vaxel의 `suspend` 멤버 함수에 애너테이션을 붙이세요. `GraphQlContext`에서 SDL 타입으로 변환한 인수와 요청을 읽을 수 있습니다. 필드 이름과 코틀린 함수 이름이 다르면 애너테이션에 `name`을 지정하세요.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.graphql.GraphQlContext
-import io.vaxcer.graphql.GraphQlMutation
-import io.vaxcer.graphql.GraphQlQuery
-import io.vaxcer.graphql.GraphQlSubscription
+import org.vaxcer.core.Component
+import org.vaxcer.graphql.GraphQlContext
+import org.vaxcer.graphql.GraphQlMutation
+import org.vaxcer.graphql.GraphQlQuery
+import org.vaxcer.graphql.GraphQlSubscription
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 

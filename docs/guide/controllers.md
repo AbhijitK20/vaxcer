@@ -7,8 +7,8 @@ description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반�
 컨트롤러 클래스에 `@Controller`를 붙이고 각 함수에 HTTP 메서드와 경로를 지정하세요. 컨트롤러는 Vaxel로 등록되므로 예제의 `OrderService`처럼 필요한 서비스를 생성자로 받을 수 있습니다. 주문 생성 요청의 필드를 `@Valid`로 검증하려면 [Hibernate Validator 의존성](./validation)을 추가하세요.
 
 ```kotlin
-import io.vaxcer.web.annotation.*
-import io.vaxcer.web.http.StandardHttpStatus
+import org.vaxcer.web.annotation.*
+import org.vaxcer.web.http.StandardHttpStatus
 import jakarta.validation.Valid
 
 @Controller
@@ -130,9 +130,9 @@ default-version = "1"         # Optional. Used when a request names no version.
 다음 예제는 [테이블 매핑](../reference/data-access#pagination)의 `books`를 사용합니다. `GET /books?page=1` 요청을 보내면 처음 10건을 건너뛰고 최대 10건을 돌려줍니다.
 
 ```kotlin
-import io.vaxcer.core.pagination.PageRequest
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.Pagination
+import org.vaxcer.core.pagination.PageRequest
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.Pagination
 
 @GetMapping("/books")
 suspend fun list(@Pagination(defaultSize = 10, maxSize = 50) request: PageRequest) =
@@ -185,7 +185,7 @@ XML, CSV, HTML 등으로 응답하려면 `@Produces`를 붙이세요. [요청과
 
 204와 304 응답에는 본문이 없습니다. 204 응답에서는 서버가 `Content-Length`를 제거합니다. 304 응답에서는 기본적으로 이 헤더를 생략합니다. 직접 지정할 때는 같은 요청에 200으로 응답했다면 보냈을 본문의 바이트 수를 쓰세요. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
-어노테이션에 `io.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
+어노테이션에 `org.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
 
 ```kotlin
 @PostMapping

@@ -11,14 +11,14 @@ description: ControllerTestClient로 라우트 매칭, 인자 바인딩, 스트�
 일반 응답은 `get`, `post`, `request`로 검사하세요. 스트리밍 응답은 `exchange`로 상태와 헤더를 먼저 확인할 수 있습니다. 아래 예제는 계속 이어지는 스트림에서 이벤트 하나를 읽습니다.
 
 ```kotlin
-import io.vaxcer.test.ControllerTestClient
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.client.sseEvents
-import io.vaxcer.web.http.HttpMethod
-import io.vaxcer.web.http.ServerSentEvent
+import org.vaxcer.test.ControllerTestClient
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.RequestParam
+import org.vaxcer.web.client.sseEvents
+import org.vaxcer.web.http.HttpMethod
+import org.vaxcer.web.http.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -58,8 +58,8 @@ fun main() = runBlocking {
 
 ```kotlin
 import com.example.OrderController
-import io.vaxcer.test.ControllerTestClient
-import io.vaxcer.web.validation.JakartaBodyValidator
+import org.vaxcer.test.ControllerTestClient
+import org.vaxcer.web.validation.JakartaBodyValidator
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 

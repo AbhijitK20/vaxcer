@@ -17,8 +17,8 @@ Kafka 소비자처럼 계속 실행할 작업에는 워커 모드를 사용하�
 기존 앱의 `main`을 다음과 같이 변경하세요. [백그라운드 작업](./background-jobs)과 메시지 소비자를 포함해 등록된 모든 `ApplicationWorker`를 시작합니다.
 
 ```kotlin
-import io.vaxcer.ApplicationMode
-import io.vaxcer.runVaxcer
+import org.vaxcer.ApplicationMode
+import org.vaxcer.runVaxcer
 
 class App
 
@@ -36,7 +36,7 @@ fun main() {
 ## 일회성 작업 실행하기
 
 ```kotlin
-import io.vaxcer.runVaxcerContext
+import org.vaxcer.runVaxcerContext
 
 class App
 

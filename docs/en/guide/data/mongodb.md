@@ -47,8 +47,8 @@ Connect to a replica set or a sharded cluster to run transactions. Pass the sess
 ```kotlin
 import com.mongodb.kotlin.client.coroutine.MongoClient
 import com.mongodb.kotlin.client.coroutine.MongoDatabase
-import io.vaxcer.core.Service
-import io.vaxcer.data.mongodb.transactional
+import org.vaxcer.core.Service
+import org.vaxcer.data.mongodb.transactional
 import org.bson.Document
 
 @Service

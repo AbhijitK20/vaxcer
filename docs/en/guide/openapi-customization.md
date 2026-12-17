@@ -10,7 +10,7 @@ If the application serves an existing contract with `vaxcer.openapi.source`, edi
 
 ## Add descriptions and examples to a controller {#annotations}
 
-Use annotations from `io.vaxcer.openapi` to document a controller. This example assumes the application provides an `OrderService` with `get(id)` and `save(order)` methods.
+Use annotations from `org.vaxcer.openapi` to document a controller. This example assumes the application provides an `OrderService` with `get(id)` and `save(order)` methods.
 
 ```kotlin
 @Schema(description = "An order")
@@ -115,10 +115,10 @@ If a setter and getter use the same JSON name with different types, the shared s
 Register an `OpenApiDocumentCustomizer` as a Vaxel. This example uses `@Service` in a package processed by Vaxcer KSP. If several customizers edit the same field, use `@Order` to set their order. Lower values run first.
 
 ```kotlin
-import io.vaxcer.core.Order as CustomizerOrder
-import io.vaxcer.core.Service
-import io.vaxcer.openapi.OpenApiDocument
-import io.vaxcer.openapi.OpenApiDocumentCustomizer
+import org.vaxcer.core.Order as CustomizerOrder
+import org.vaxcer.core.Service
+import org.vaxcer.openapi.OpenApiDocument
+import org.vaxcer.openapi.OpenApiDocumentCustomizer
 
 @Service
 @CustomizerOrder(10)

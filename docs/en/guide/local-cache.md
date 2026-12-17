@@ -19,11 +19,11 @@ All three `Cache` methods are suspending functions.
 This configuration stores up to 1,000 product names in process memory. Each name expires five minutes after the cache stores it.
 
 ```kotlin
-import io.vaxcer.cache.Cache
-import io.vaxcer.cache.LocalCache
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Service
-import io.vaxcer.core.Vaxel
+import org.vaxcer.cache.Cache
+import org.vaxcer.cache.LocalCache
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Service
+import org.vaxcer.core.Vaxel
 import kotlin.time.Duration.Companion.minutes
 
 @Service
@@ -44,7 +44,7 @@ class CacheConfig {
 }
 ```
 
-To share product names across servers, [add the Redis module and configure its connection URL](./redis). Import `io.vaxcer.data.redis.RedisOperations`, then replace the factory method in `CacheConfig` with the following method.
+To share product names across servers, [add the Redis module and configure its connection URL](./redis). Import `org.vaxcer.data.redis.RedisOperations`, then replace the factory method in `CacheConfig` with the following method.
 
 ```kotlin
 @Vaxel
@@ -54,7 +54,7 @@ fun productNamesCache(redis: RedisOperations): Cache<String, String> =
 
 If you register several `Cache` instances, their type arguments alone do not distinguish them during injection. To select the product name cache above, annotate the `names` constructor parameter with `@Qualifier("productNamesCache")`. [Constructor injection](./di#constructor-injection)
 
-To use another storage system, implement `io.vaxcer.cache.Cache<K, V>` and return it from the same factory.
+To use another storage system, implement `org.vaxcer.cache.Cache<K, V>` and return it from the same factory.
 
 ## Local cache behavior
 
@@ -80,7 +80,7 @@ val names = LocalCache<String, String>(
 )
 ```
 
-This cache stores up to 1,000 product names and runs up to 10 loaders at a time. When all 10 are busy, callers can still read cached entries and await an existing load for the same key. If a caller needs a new load, `getOrLoad` immediately throws `io.vaxcer.cache.CacheLoadRejectedException`.
+This cache stores up to 1,000 product names and runs up to 10 loaders at a time. When all 10 are busy, callers can still read cached entries and await an existing load for the same key. If a caller needs a new load, `getOrLoad` immediately throws `org.vaxcer.cache.CacheLoadRejectedException`.
 
 If an HTTP handler lets this exception propagate, the default error handler returns `503 Service Unavailable`. It omits the load limit from the response and skips logging the stack trace.
 

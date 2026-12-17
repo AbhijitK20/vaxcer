@@ -20,9 +20,9 @@ For MariaDB, replace the `runtimeOnly` line with `runtimeOnly("org.mariadb:r2dbc
 This example uses an `events` table with an `id BIGINT` primary key and a nullable `payload JSON` column. With named bindings, vaxcer converts `:id` to the driver's `?` marker.
 
 ```kotlin
-import io.vaxcer.core.Repository
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.SqlJson
+import org.vaxcer.core.Repository
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.SqlJson
 
 data class Event(val id: Long, val payload: SqlJson?)
 
@@ -53,7 +53,7 @@ Number the `?` markers in statement order, starting at index `0`. Bind each posi
 To read an InnoDB row and update it in the same transaction, call `forUpdate()`. Collect the rows inside the transaction.
 
 ```kotlin
-import io.vaxcer.data.DatabaseClient
+import org.vaxcer.data.DatabaseClient
 import kotlinx.coroutines.flow.single
 
 suspend fun clearPayload(db: DatabaseClient, id: Long) {

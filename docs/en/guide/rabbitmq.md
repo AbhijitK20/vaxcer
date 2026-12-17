@@ -4,7 +4,7 @@ description: Publish and consume AMQP 0-9-1 messages with RabbitMQ
 
 # Messaging with RabbitMQ
 
-Add `vaxcer-data-rabbitmq` to publish and consume messages on a RabbitMQ broker. Use `MessagePublisher`, `MessageSubscription`, and `Message` from `io.vaxcer.messaging`.
+Add `vaxcer-data-rabbitmq` to publish and consume messages on a RabbitMQ broker. Use `MessagePublisher`, `MessageSubscription`, and `Message` from `org.vaxcer.messaging`.
 
 ```kotlin
 implementation("org.vaxcer:vaxcer-data-rabbitmq:1.5.0")
@@ -51,10 +51,10 @@ Use `amqps://` for TLS. The client verifies the hostname and uses the JVM trust 
 ## Publish and consume a message
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.messaging.Message
-import io.vaxcer.messaging.MessagePublisher
-import io.vaxcer.messaging.MessageSubscription
+import org.vaxcer.core.Component
+import org.vaxcer.messaging.Message
+import org.vaxcer.messaging.MessagePublisher
+import org.vaxcer.messaging.MessageSubscription
 
 @Component
 class OrderEvents(private val publisher: MessagePublisher) {

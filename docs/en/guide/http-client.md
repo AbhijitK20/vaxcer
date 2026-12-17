@@ -88,9 +88,9 @@ Use a concrete, non-null type for `T`. For example, use `Flow<List<Order>>` if e
 The example reads a line such as `{"id":17,"amount":2500}` as one `Order`. `firstOrders` collects up to ten orders.
 
 ```kotlin
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.client.HttpClient
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -110,7 +110,7 @@ suspend fun firstOrders(client: OrderClient, userId: Long): List<Order> =
 With `WebClient`, use `retrieveNdjson<T>()` to read the [order export stream](./streaming). The same rules apply to both clients.
 
 ```kotlin
-import io.vaxcer.web.client.WebClient
+import org.vaxcer.web.client.WebClient
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 
@@ -131,10 +131,10 @@ Request interceptors run each time you collect the flow. On a 2xx response, they
 When the server sends prices as `text/event-stream`, return `Flow<ServerSentEvent<Price>>` from the `@HttpClient` method. With `WebClient`, use `retrieveSse<Price>()`.
 
 ```kotlin
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.client.HttpClient
-import io.vaxcer.web.client.WebClient
-import io.vaxcer.web.http.ServerSentEvent
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.client.HttpClient
+import org.vaxcer.web.client.WebClient
+import org.vaxcer.web.http.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList

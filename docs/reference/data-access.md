@@ -78,9 +78,9 @@ val deleted = roles.deleteByKey {
 다음 페이지가 있는지만 확인하려면 `slice`를 사용하세요. [컨트롤러가 받은 요청](../guide/controllers#pagination)을 그대로 전달하거나 `PageRequest(page = 1, size = 10)`처럼 직접 생성하세요. 첫 페이지 번호는 0입니다.
 
 ```kotlin
-import io.vaxcer.core.pagination.PageRequest
-import io.vaxcer.data.MappedTable
-import io.vaxcer.data.Slice
+import org.vaxcer.core.pagination.PageRequest
+import org.vaxcer.data.MappedTable
+import org.vaxcer.data.Slice
 
 suspend fun withoutSubtitle(books: MappedTable<Book>, request: PageRequest): Slice<Book> =
     books.slice(request) {
@@ -144,7 +144,7 @@ val page = books.find {
 열 값별 건수는 `countBy`로 조회합니다. 아래 예제는 수량이 10 이상인 주문 행을 책별로 집계하고, 해당 행이 3개 이상인 책을 반환합니다.
 
 ```kotlin
-import io.vaxcer.data.countBy
+import org.vaxcer.data.countBy
 
 val frequent = lines.countBy(OrderLine::bookId, minimumCount = 3) {
     where(OrderLine::quantity, Comparison.GE, 10)
@@ -158,8 +158,8 @@ val frequent = lines.countBy(OrderLine::bookId, minimumCount = 3) {
 `innerJoin`과 `leftJoin`에 상대 테이블과 양쪽의 프로퍼티를 전달하세요. 같은 풀에서 타입이 같은 두 열의 값을 비교합니다. 같은 테이블을 양쪽에 전달하면 자기 조인도 할 수 있습니다.
 
 ```kotlin
-import io.vaxcer.data.innerJoin
-import io.vaxcer.data.leftJoin
+import org.vaxcer.data.innerJoin
+import org.vaxcer.data.leftJoin
 
 val purchased: Flow<Pair<Book, OrderLine>> =
     books.innerJoin(lines, Book::id, OrderLine::bookId)
@@ -209,7 +209,7 @@ implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
 ```
 
 ```kotlin
-import io.vaxcer.data.json.json
+import org.vaxcer.data.json.json
 
 data class Tag(val name: String)
 data class Article(val id: Long?, val tags: List<Tag>?)

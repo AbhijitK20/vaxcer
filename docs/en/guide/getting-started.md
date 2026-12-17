@@ -81,11 +81,11 @@ Save this code in `src/main/kotlin/com/example/App.kt`.
 ```kotlin
 package com.example
 
-import io.vaxcer.core.Service
-import io.vaxcer.runVaxcer
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
+import org.vaxcer.core.Service
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
 
 data class Greeting(val message: String)
 

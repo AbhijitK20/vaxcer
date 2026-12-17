@@ -194,7 +194,7 @@ The plaintext and upload connections shared four event loops in the load generat
 
 For `GET /json`, CPU time per request was 21.76 µs with counters alone, 21.95 µs with GC recording and 21.73 µs with allocation sampling enabled. Each mode ran once in a different JVM. These differences include run-to-run variation. The control includes the cost of the two counter snapshots.
 
-We set the JFR allocation sampling target to 500 events per second. The TSV files group sample weights by allocated class and the first `io.vaxcer` method on the stack, falling back to the top frame. Weights estimate relative allocation pressure.
+We set the JFR allocation sampling target to 500 events per second. The TSV files group sample weights by allocated class and the first `org.vaxcer` method on the stack, falling back to the top frame. Weights estimate relative allocation pressure.
 
 In `plaintext.tsv`, `CombinedContext` under `RequestDispatchHandler.dispatch` accounted for 5.03% of the sample weight. In `mixed.tsv`, `char[]` and `byte[]` under `JsonCodecKt.readBody` accounted for 56.05% and 19.77%, respectively. Another 17.16% came from `byte[]` under `RequestDispatchHandler.dispatch`. Use `profile.jfr` to inspect the full recorded stacks.
 

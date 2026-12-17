@@ -13,10 +13,10 @@ description: 고정 지연 또는 cron 식으로 반복 작업을 등록하고 �
 다음 워커는 시작하고 5초 뒤에 처음으로 캐시를 정리합니다. 이후에는 정리가 끝난 시점부터 1분을 기다렸다가 다시 실행합니다.
 
 ```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.fixedDelayWorker
+import org.vaxcer.core.ApplicationWorker
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.fixedDelayWorker
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -37,10 +37,10 @@ class CacheJobs {
 다음 워커는 매일 한국 시간 새벽 3시에 만료된 캐시를 정리합니다. `zone`을 생략하면 UTC를 사용합니다.
 
 ```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.cronWorker
+import org.vaxcer.core.ApplicationWorker
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.cronWorker
 import java.time.ZoneId
 
 @Configuration
@@ -86,12 +86,12 @@ class NightlyJobs {
 | `SqlJobLock(client, table)` | `vaxcer-data` | 잠금 테이블의 행. 기본 테이블 이름은 `vaxcer_job_lock` |
 
 ```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.cronWorker
-import io.vaxcer.data.redis.Redis
-import io.vaxcer.data.redis.RedisJobLock
+import org.vaxcer.core.ApplicationWorker
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.cronWorker
+import org.vaxcer.data.redis.Redis
+import org.vaxcer.data.redis.RedisJobLock
 import java.time.ZoneId
 
 @Configuration

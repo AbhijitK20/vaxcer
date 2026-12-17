@@ -27,9 +27,9 @@ docker run --rm vaxcer-native-check
 
 Limit unit tests to core framework logic. Test decisions that affect callers, such as which route handles a request or whether a failed transaction rolls back. Include a boundary or failure case when it changes the expected result.
 
-Name the test for its condition and expected behavior. In [RouterTest](vaxcer-web/src/test/kotlin/io/vaxcer/web/routing/RouterTest.kt), `when only GET is registered then HEAD uses the GET route` checks which route the caller receives. For several cases that share a condition, use a JUnit `@Nested` class to state it once.
+Name the test for its condition and expected behavior. In [RouterTest](vaxcer-web/src/test/kotlin/org/vaxcer/web/routing/RouterTest.kt), `when only GET is registered then HEAD uses the GET route` checks which route the caller receives. For several cases that share a condition, use a JUnit `@Nested` class to state it once.
 
-Use a real value or an in-memory fixture when it is enough to exercise the rule. Use a test double at an external boundary. For example, [DatabaseClientTest](vaxcer-data/src/test/kotlin/io/vaxcer/data/DatabaseClientTest.kt) uses a mock connection to check that rollback happens before close.
+Use a real value or an in-memory fixture when it is enough to exercise the rule. Use a test double at an external boundary. For example, [DatabaseClientTest](vaxcer-data/src/test/kotlin/org/vaxcer/data/DatabaseClientTest.kt) uses a mock connection to check that rollback happens before close.
 
 ## Kotlin naming conventions
 

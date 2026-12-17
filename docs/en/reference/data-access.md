@@ -78,9 +78,9 @@ Create tables and constraints through your application's migrations. For native 
 Use `slice` when you only need to know if another page exists. Pass the [controller parameter](../guide/controllers#pagination) directly or create a request such as `PageRequest(page = 1, size = 10)`. Page numbers start at zero.
 
 ```kotlin
-import io.vaxcer.core.pagination.PageRequest
-import io.vaxcer.data.MappedTable
-import io.vaxcer.data.Slice
+import org.vaxcer.core.pagination.PageRequest
+import org.vaxcer.data.MappedTable
+import org.vaxcer.data.Slice
 
 suspend fun withoutSubtitle(books: MappedTable<Book>, request: PageRequest): Slice<Book> =
     books.slice(request) {
@@ -144,7 +144,7 @@ Nest conditions with `allOf`, `anyOf`, and `not`. Pass a list to `whereIn(Book::
 Use `countBy` to count rows by column value. This example groups order lines with a quantity of at least 10 by book and returns books with at least three matching lines.
 
 ```kotlin
-import io.vaxcer.data.countBy
+import org.vaxcer.data.countBy
 
 val frequent = lines.countBy(OrderLine::bookId, minimumCount = 3) {
     where(OrderLine::quantity, Comparison.GE, 10)
@@ -158,8 +158,8 @@ Each result contains the grouping column's `value` and the row `count` as a `Lon
 Pass the other table and a property from each side to `innerJoin` or `leftJoin`. The join compares two columns of the same type on the same pool. Pass the same table on both sides for a self-join.
 
 ```kotlin
-import io.vaxcer.data.innerJoin
-import io.vaxcer.data.leftJoin
+import org.vaxcer.data.innerJoin
+import org.vaxcer.data.leftJoin
 
 val purchased: Flow<Pair<Book, OrderLine>> =
     books.innerJoin(lines, Book::id, OrderLine::bookId)
@@ -209,7 +209,7 @@ implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
 ```
 
 ```kotlin
-import io.vaxcer.data.json.json
+import org.vaxcer.data.json.json
 
 data class Tag(val name: String)
 data class Article(val id: Long?, val tags: List<Tag>?)

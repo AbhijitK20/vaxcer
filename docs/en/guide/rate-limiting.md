@@ -11,10 +11,10 @@ Use `@RateLimit` to limit requests to one controller method. Register a `RateLim
 This search endpoint accepts up to 60 requests per client address in one minute. A 61st request from the same address in the same window receives HTTP 429.
 
 ```kotlin
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.RateLimit
-import io.vaxcer.web.annotation.RequestParam
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.RateLimit
+import org.vaxcer.web.annotation.RequestParam
 
 @Controller
 class SearchController(private val search: SearchService) {
@@ -33,9 +33,9 @@ The default key is `request.remoteAddress`. All requests with an unknown address
 Create and register one `RateLimitFilter`. This filter allows 120 POST requests per minute per client address across all paths. Return `null` from the key function to skip a request. The filter runs before routing, so its policy also covers lambda routes and requests with no matching route.
 
 ```kotlin
-import io.vaxcer.runVaxcer
-import io.vaxcer.web.filter.RateLimitFilter
-import io.vaxcer.web.http.HttpMethod
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.filter.RateLimitFilter
+import org.vaxcer.web.http.HttpMethod
 import kotlin.time.Duration.Companion.minutes
 
 fun main() {

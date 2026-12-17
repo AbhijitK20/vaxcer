@@ -27,8 +27,8 @@ To let the application start when Redis is unavailable, set `fail-fast = false` 
 Call common Redis commands as `suspend` functions. Keys and values are of type `String`.
 
 ```kotlin
-import io.vaxcer.core.Service
-import io.vaxcer.data.redis.RedisOperations
+import org.vaxcer.core.Service
+import org.vaxcer.data.redis.RedisOperations
 import kotlin.time.Duration.Companion.minutes
 
 @Service
@@ -75,10 +75,10 @@ while (true) {
 For typed keys and values, encode the key as a string and supply both an encoder and a decoder for the value. This factory registers a cache for numeric product IDs and stock counts.
 
 ```kotlin
-import io.vaxcer.cache.Cache
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.data.redis.RedisOperations
+import org.vaxcer.cache.Cache
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.data.redis.RedisOperations
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -111,8 +111,8 @@ The existing `RedisOperations.getOrLoad` and `RedisOperations.invalidate` method
 This example caches a product name for five minutes. If the key exists, `getOrLoad` returns its value without extending its expiration. If the key is missing, it calls `products.name(id)` and caches the result. Use a positive, finite `ttl`.
 
 ```kotlin
-import io.vaxcer.core.Service
-import io.vaxcer.data.redis.RedisOperations
+import org.vaxcer.core.Service
+import org.vaxcer.data.redis.RedisOperations
 import kotlin.time.Duration.Companion.minutes
 
 @Service

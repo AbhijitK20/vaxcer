@@ -18,9 +18,9 @@ dependencies {
 다음 예제는 기본 키 `id BIGINT`와 `NULL`을 허용하는 `payload JSONB` 열이 있는 `events` 테이블을 사용합니다. `bind("id", id)`로 값을 전달하면 Vaxcer가 `:id`를 PostgreSQL의 `$1`로 변환합니다.
 
 ```kotlin
-import io.vaxcer.core.Repository
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.SqlJson
+import org.vaxcer.core.Repository
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.SqlJson
 
 data class Event(val id: Long, val payload: SqlJson?)
 

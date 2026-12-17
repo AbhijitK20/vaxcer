@@ -6,7 +6,7 @@ description: Publish and consume messages with Kafka consumer groups and offsets
 
 To use the same messaging API with RabbitMQ, see the [RabbitMQ guide](./rabbitmq).
 
-Add `vaxcer-data-kafka` to send and receive Kafka messages. The module includes the Kafka client and the common API from `vaxcer-core`. The `io.vaxcer.messaging` package defines the message format and the publishing and subscription interfaces. The metrics module uses this API to measure processing outcomes and lag.
+Add `vaxcer-data-kafka` to send and receive Kafka messages. The module includes the Kafka client and the common API from `vaxcer-core`. The `org.vaxcer.messaging` package defines the message format and the publishing and subscription interfaces. The metrics module uses this API to measure processing outcomes and lag.
 
 ```kotlin
 implementation("org.vaxcer:vaxcer-data-kafka:1.5.0")
@@ -48,9 +48,9 @@ Managed subscriptions use the group ID from the subscription object. They fetch 
 Inject `KafkaTopicInspector` to read the broker's topic ID and offset range for every partition. You can call it with no subscriptions or while another instance owns some partitions. The module creates one Admin client on first use, shares it with checkpoint subscriptions, and closes it at shutdown. It uses the consumer's broker and security settings. Grant the client `DESCRIBE` access to the topic.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.data.kafka.KafkaTopicInspector
-import io.vaxcer.data.kafka.KafkaTopicState
+import org.vaxcer.core.Component
+import org.vaxcer.data.kafka.KafkaTopicInspector
+import org.vaxcer.data.kafka.KafkaTopicState
 
 @Component
 class OrderTopic(private val topics: KafkaTopicInspector) {
@@ -71,9 +71,9 @@ The inspector checks the topic ID and partition set before and after reading off
 The default partitioner sends messages with the same key to the same partition. Changing the partition count can move a key to another partition.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.messaging.Message
-import io.vaxcer.messaging.MessagePublisher
+import org.vaxcer.core.Component
+import org.vaxcer.messaging.Message
+import org.vaxcer.messaging.MessagePublisher
 
 @Component
 class OrderEvents(private val publisher: MessagePublisher) {
@@ -94,9 +94,9 @@ To publish an event only after a SQL transaction commits, write it to the [Kafka
 Register a `MessageSubscription` as a Vaxel. Instances in the same group divide a topic's partitions among themselves. Use another group name for a subscription that needs to read the entire topic independently.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.messaging.Message
-import io.vaxcer.messaging.MessageSubscription
+import org.vaxcer.core.Component
+import org.vaxcer.messaging.Message
+import org.vaxcer.messaging.MessageSubscription
 
 @Component
 class OrderListener(private val orders: Orders) : MessageSubscription {
@@ -126,7 +126,7 @@ When a rebalance revokes a partition with an active handler, the consumer cancel
 
 ### Observe a stopped subscription {#subscription-stopped}
 
-Register an `io.vaxcer.messaging.SubscriptionStoppedObserver` Vaxel to receive `stopped(group, destination, cause)` once when a running Kafka subscription stops retrying. The callback includes failures before the first record. Use it to alert an operator or update your application's readiness. Normal shutdown and temporary reconnects do not trigger this callback. Other subscriptions continue running.
+Register an `org.vaxcer.messaging.SubscriptionStoppedObserver` Vaxel to receive `stopped(group, destination, cause)` once when a running Kafka subscription stops retrying. The callback includes failures before the first record. Use it to alert an operator or update your application's readiness. Normal shutdown and temporary reconnects do not trigger this callback. Other subscriptions continue running.
 
 ### Record metadata and subscription lag
 

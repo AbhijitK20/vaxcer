@@ -65,9 +65,9 @@ vaxcer> routes match GET /users/report
 자체 검사를 추가하려면 위 의존성의 `runtimeOnly`를 `implementation`으로 바꾸고 `DiagnosticCheck`를 Vaxel로 등록하세요.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.devtools.DiagnosticCheck
-import io.vaxcer.devtools.DiagnosticStatus
+import org.vaxcer.core.Component
+import org.vaxcer.devtools.DiagnosticCheck
+import org.vaxcer.devtools.DiagnosticStatus
 import java.nio.file.Files
 import java.nio.file.Path
 

@@ -23,9 +23,9 @@ Place the controller in the same package as the application class or in a subpac
 ```kotlin
 package com.example
 
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.PostMapping
-import io.vaxcer.web.annotation.RequestBody
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.PostMapping
+import org.vaxcer.web.annotation.RequestBody
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Min
@@ -73,10 +73,10 @@ vaxcer validates values bound with `@PathVariable`, `@RequestParam`, `@RequestHe
 ```kotlin
 package com.example
 
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.RequestParam
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.RequestParam
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Positive
 
@@ -108,7 +108,7 @@ Use `@Valid` to check the fields of a body DTO. You can declare `@Valid` on the 
 If the default validator cannot load a Jakarta Expression Language (EL) implementation, it uses parameter interpolation for error messages. For example, in an `@Min(5)` message, `{value}` becomes `5` and `${validatedValue}` appears literally. Add a Jakarta EL implementation to the application's runtime dependencies if your messages use EL expressions. [Hibernate Validator message interpolation](https://docs.hibernate.org/validator/9.2/reference/en-US/html_single/#non-el-message-interpolator)
 
 - Inject `jakarta.validation.Validator` into a service constructor to use the same rules as the default HTTP adapter. An application-supplied `Validator` takes precedence. During Hibernate Validator setup, vaxcer also accepts an application-provided `ValidatorFactory` and obtains the validator from it.
-- To apply your own body validation rules, register an `io.vaxcer.web.validation.BodyValidator` Vaxel. Return an empty list from `validate(value)` on success or a list of `FieldError(field, message)` values on failure. The application still needs the Jakarta Validation API for `@Valid`. Constraints placed directly on HTTP parameters require a `jakarta.validation.Validator`. With only a `BodyValidator`, startup fails when vaxcer registers a route with those constraints.
+- To apply your own body validation rules, register an `org.vaxcer.web.validation.BodyValidator` Vaxel. Return an empty list from `validate(value)` on success or a list of `FieldError(field, message)` values on failure. The application still needs the Jakarta Validation API for `@Valid`. Constraints placed directly on HTTP parameters require a `jakarta.validation.Validator`. With only a `BodyValidator`, startup fails when vaxcer registers a route with those constraints.
 - If a JSON request parameter has `@Valid` and no body validator is available, the application fails to start when it registers the route.
 
 ## Validate an NDJSON stream

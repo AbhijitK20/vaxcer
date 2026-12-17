@@ -52,7 +52,7 @@ class OrderService(
 객체를 직접 생성하려면 `@Configuration` 클래스에 팩토리 메서드를 선언하고 `@Vaxel`을 붙이세요. 컨테이너가 메서드의 파라미터에 의존성을 주입합니다.
 
 ```kotlin
-import io.vaxcer.core.Vaxel
+import org.vaxcer.core.Vaxel
 
 @Configuration
 class ClockConfig {
@@ -114,10 +114,10 @@ class Cache {
 같은 프로세스에서 회원 가입을 처리한 뒤 환영 메일을 보내려면 `EventPublisher`를 주입받으세요. 메일 발송을 담당하는 Vaxel의 함수에 `@EventListener`를 붙이세요. 아래 예제에서 `UserRepository`, `User`, `MailService`는 앱이 제공합니다.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.core.EventListener
-import io.vaxcer.core.EventPublisher
-import io.vaxcer.core.Service
+import org.vaxcer.core.Component
+import org.vaxcer.core.EventListener
+import org.vaxcer.core.EventPublisher
+import org.vaxcer.core.Service
 
 data class UserCreated(val userId: Long)
 

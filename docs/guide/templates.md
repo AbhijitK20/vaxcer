@@ -17,8 +17,8 @@ dependencies {
 ```
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.web.template.TemplateEngine
+import org.vaxcer.core.Component
+import org.vaxcer.web.template.TemplateEngine
 import org.thymeleaf.context.Context
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver
 import java.util.Locale
@@ -41,9 +41,9 @@ class ThymeleafEngine : TemplateEngine {
 핸들러에서 템플릿 이름과 템플릿이 읽을 값을 `View`에 담아 반환하세요.
 
 ```kotlin
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.template.View
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.template.View
 
 @Controller
 class UserPages(private val users: UserService) {
@@ -71,8 +71,8 @@ dependencies {
 
 ```kotlin
 import freemarker.template.Configuration
-import io.vaxcer.core.Component
-import io.vaxcer.web.template.TemplateEngine
+import org.vaxcer.core.Component
+import org.vaxcer.web.template.TemplateEngine
 import java.io.StringWriter
 
 @Component

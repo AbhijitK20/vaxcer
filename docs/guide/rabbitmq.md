@@ -4,7 +4,7 @@ description: RabbitMQ에서 AMQP 0-9-1 메시지를 발행하고 구독하는 �
 
 # RabbitMQ 메시지 발행과 구독
 
-RabbitMQ 브로커에서 메시지를 주고받으려면 `vaxcer-data-rabbitmq`를 추가하세요. `io.vaxcer.messaging`의 `MessagePublisher`, `MessageSubscription`, `Message`를 사용합니다.
+RabbitMQ 브로커에서 메시지를 주고받으려면 `vaxcer-data-rabbitmq`를 추가하세요. `org.vaxcer.messaging`의 `MessagePublisher`, `MessageSubscription`, `Message`를 사용합니다.
 
 ```kotlin
 implementation("org.vaxcer:vaxcer-data-rabbitmq:1.5.0")
@@ -51,10 +51,10 @@ TLS로 연결하려면 `amqps://`를 사용하세요. 클라이언트는 호스�
 ## 메시지 주고받기
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.messaging.Message
-import io.vaxcer.messaging.MessagePublisher
-import io.vaxcer.messaging.MessageSubscription
+import org.vaxcer.core.Component
+import org.vaxcer.messaging.Message
+import org.vaxcer.messaging.MessagePublisher
+import org.vaxcer.messaging.MessageSubscription
 
 @Component
 class OrderEvents(private val publisher: MessagePublisher) {

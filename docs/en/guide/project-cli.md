@@ -63,7 +63,7 @@ In another terminal, run `curl http://localhost:8080/hello` or open that address
 {"message":"Hello, Vaxcer!"}
 ```
 
-A development build of the CLI generates projects that use a vaxcer release from Maven Central. Check the application's `build.gradle.kts` for its dependency version and run `vaxcer version` for the CLI version. To run the application against your working copy of vaxcer, [include the local checkout in the Gradle build](./getting-started#build-from-source).
+A development build of the CLI generates projects that use a vaxcer release from Maven Central. Check the application's `build.gradle.kts` for its dependency version and run `vaxcer version` for the CLI version. To run the application against `main`, [update the generated imports and dependencies](../reference/releases/v1-5-0) and [include the local checkout in the Gradle build](./getting-started#build-from-source).
 
 Start the project name with a letter. Use ASCII letters, digits, hyphens, and underscores. The CLI rejects reserved names such as `CON` and `nul` on every operating system. The default package is `com.example`. To change it, pass a dot-separated Kotlin package name to `--package`.
 

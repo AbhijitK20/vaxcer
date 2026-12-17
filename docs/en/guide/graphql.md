@@ -43,11 +43,11 @@ type Subscription {
 Register a Vaxel with one annotated `suspend` member per root field. Use `GraphQlContext` to read coerced SDL arguments and the request. Set the annotation's `name` when the field name differs from the Kotlin method name.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.graphql.GraphQlContext
-import io.vaxcer.graphql.GraphQlMutation
-import io.vaxcer.graphql.GraphQlQuery
-import io.vaxcer.graphql.GraphQlSubscription
+import org.vaxcer.core.Component
+import org.vaxcer.graphql.GraphQlContext
+import org.vaxcer.graphql.GraphQlMutation
+import org.vaxcer.graphql.GraphQlQuery
+import org.vaxcer.graphql.GraphQlSubscription
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 

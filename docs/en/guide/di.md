@@ -52,7 +52,7 @@ For a circular dependency, the startup error includes the cycle.
 To construct an object yourself, annotate a factory method in a `@Configuration` class with `@Vaxel`. The container injects the method's parameters.
 
 ```kotlin
-import io.vaxcer.core.Vaxel
+import org.vaxcer.core.Vaxel
 
 @Configuration
 class ClockConfig {
@@ -114,10 +114,10 @@ Register a Vaxel of one of these types to replace the framework default.
 To send a welcome email after registration, inject `EventPublisher` and annotate a method on the Vaxel that sends email with `@EventListener`. In this example, the app supplies `UserRepository`, `User`, and `MailService`.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.core.EventListener
-import io.vaxcer.core.EventPublisher
-import io.vaxcer.core.Service
+import org.vaxcer.core.Component
+import org.vaxcer.core.EventListener
+import org.vaxcer.core.EventPublisher
+import org.vaxcer.core.Service
 
 data class UserCreated(val userId: Long)
 

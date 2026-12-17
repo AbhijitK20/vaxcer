@@ -27,8 +27,8 @@ Redis가 응답하지 않아도 앱을 시작해야 한다면 `[vaxcer.data.redi
 자주 사용하는 Redis 명령은 `suspend` 함수로 호출할 수 있습니다. 저장하는 키와 값의 타입은 `String`입니다.
 
 ```kotlin
-import io.vaxcer.core.Service
-import io.vaxcer.data.redis.RedisOperations
+import org.vaxcer.core.Service
+import org.vaxcer.data.redis.RedisOperations
 import kotlin.time.Duration.Companion.minutes
 
 @Service
@@ -75,10 +75,10 @@ while (true) {
 다른 타입을 쓰려면 키를 문자열로 바꾸는 함수와 값을 문자열로 저장하고 다시 읽는 함수를 지정하세요. 다음 팩토리는 상품 번호와 재고 수량을 숫자로 다루는 캐시를 등록합니다.
 
 ```kotlin
-import io.vaxcer.cache.Cache
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.data.redis.RedisOperations
+import org.vaxcer.cache.Cache
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.data.redis.RedisOperations
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -111,8 +111,8 @@ class StockCacheConfig {
 다음 예제는 상품 이름을 5분 동안 캐시합니다. `getOrLoad`는 Redis에 값이 있으면 만료 시각을 바꾸지 않고 그 값을 반환합니다. 키가 없으면 `products.name(id)`로 이름을 읽어 저장합니다. 만료 시간(`ttl`)에는 유한한 양수를 지정하세요.
 
 ```kotlin
-import io.vaxcer.core.Service
-import io.vaxcer.data.redis.RedisOperations
+import org.vaxcer.core.Service
+import org.vaxcer.data.redis.RedisOperations
 import kotlin.time.Duration.Companion.minutes
 
 @Service
