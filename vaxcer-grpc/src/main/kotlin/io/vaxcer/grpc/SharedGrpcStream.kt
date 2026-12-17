@@ -111,7 +111,8 @@ internal open class FrameRelay(private var peer: Http2StreamChannel? = null) : C
             ctx.executor().execute {
                 writing--
                 if (!result.isSuccess) ctx.close()
-                else if (writing == 0 && !endSent) ctx.read()
+                // A read also returns HTTP/2 window credit for the final DATA frame.
+                else if (writing == 0 && ctx.channel().isActive) ctx.read()
             }
         }
     }
