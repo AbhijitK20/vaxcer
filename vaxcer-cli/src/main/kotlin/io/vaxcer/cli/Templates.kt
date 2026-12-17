@@ -56,16 +56,16 @@ private fun Project.buildScript(): String = buildString {
     appendLine("""application { mainClass.set("$packageName.AppKt") }""")
     appendLine()
     appendLine("dependencies {")
-    appendLine("""    implementation("io.github.vaxcer:vaxcer:$version")""")
+    appendLine("""    implementation("org.vaxcer:vaxcer:$version")""")
     if (POSTGRES in features) {
-        appendLine("""    implementation("io.github.vaxcer:vaxcer-data:$version")""")
+        appendLine("""    implementation("org.vaxcer:vaxcer-data:$version")""")
         appendLine("""    runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")""")
     }
-    if (REDIS in features) appendLine("""    implementation("io.github.vaxcer:vaxcer-data-redis:$version")""")
-    if (SECURITY in features) appendLine("""    implementation("io.github.vaxcer:vaxcer-security:$version")""")
+    if (REDIS in features) appendLine("""    implementation("org.vaxcer:vaxcer-data-redis:$version")""")
+    if (SECURITY in features) appendLine("""    implementation("org.vaxcer:vaxcer-security:$version")""")
     // Development builds generate projects against the stable release on Maven Central.
-    if (OPENAPI in features && version == "1.4.0") appendLine("""    implementation("io.github.vaxcer:vaxcer-openapi:$version")""")
-    if (KSP in features) appendLine("""    ksp("io.github.vaxcer:vaxcer-ksp:$version")""")
+    if (OPENAPI in features && version == "1.4.1") appendLine("""    implementation("org.vaxcer:vaxcer-openapi:$version")""")
+    if (KSP in features) appendLine("""    ksp("org.vaxcer:vaxcer-ksp:$version")""")
     appendLine("}")
 }
 
