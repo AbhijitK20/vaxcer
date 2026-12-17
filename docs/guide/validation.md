@@ -23,9 +23,9 @@ dependencies {
 ```kotlin
 package com.example
 
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.PostMapping
-import io.vaxcer.web.annotation.RequestBody
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.PostMapping
+import org.vaxcer.web.annotation.RequestBody
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Min
@@ -73,10 +73,10 @@ JSON 문법이 잘못되면 객체를 읽는 단계에서 HTTP 400을 반환합�
 ```kotlin
 package com.example
 
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.RequestParam
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.RequestParam
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Positive
 
@@ -108,7 +108,7 @@ class OrderController {
 Jakarta Expression Language(EL) 구현체가 없어도 기본 검증기는 오류 메시지에 제약 조건의 매개변수를 넣을 수 있습니다. 예를 들어 `@Min(5)`에서 `{value}`는 `5`가 되고 `${validatedValue}`는 그대로 표시됩니다. 메시지에 EL 식을 쓰려면 앱의 런타임 의존성에 Jakarta EL 구현체를 추가하세요. [Hibernate Validator의 메시지 처리](https://docs.hibernate.org/validator/9.2/reference/en-US/html_single/#non-el-message-interpolator)
 
 - 서비스 생성자에 `jakarta.validation.Validator`를 주입하면 기본 HTTP 어댑터와 같은 규칙을 사용합니다. 앱이 `Validator`를 등록하면 해당 인스턴스가 우선합니다. Hibernate Validator를 사용할 때 앱이 `ValidatorFactory`만 등록하면 그 팩터리에서 검증기를 가져옵니다.
-- 본문에 별도 규칙을 적용하려면 `io.vaxcer.web.validation.BodyValidator`를 Vaxel로 등록하세요. `validate(value)`에서 통과하면 빈 목록을, 실패하면 `FieldError(field, message)` 목록을 반환하세요. 이때도 `@Valid`를 쓰려면 Jakarta Validation API가 필요합니다. HTTP 파라미터에 직접 붙인 제약 조건에는 `jakarta.validation.Validator`가 필요합니다. `BodyValidator`만 등록하면 해당 라우트를 등록할 때 앱 시작이 실패합니다.
+- 본문에 별도 규칙을 적용하려면 `org.vaxcer.web.validation.BodyValidator`를 Vaxel로 등록하세요. `validate(value)`에서 통과하면 빈 목록을, 실패하면 `FieldError(field, message)` 목록을 반환하세요. 이때도 `@Valid`를 쓰려면 Jakarta Validation API가 필요합니다. HTTP 파라미터에 직접 붙인 제약 조건에는 `jakarta.validation.Validator`가 필요합니다. `BodyValidator`만 등록하면 해당 라우트를 등록할 때 앱 시작이 실패합니다.
 - JSON 요청 파라미터에 `@Valid`를 붙였는데 본문 검증기가 없으면 라우트 등록 중 오류가 발생해 앱이 시작되지 않습니다.
 
 ## NDJSON 스트림 검증

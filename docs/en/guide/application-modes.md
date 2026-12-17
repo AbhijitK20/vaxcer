@@ -17,8 +17,8 @@ Use worker mode for a long-running process such as a Kafka consumer. Use `runVax
 Change the `main` function of your application as follows. Vaxcer starts all registered `ApplicationWorker` instances, including [background jobs](./background-jobs) and message consumers.
 
 ```kotlin
-import io.vaxcer.ApplicationMode
-import io.vaxcer.runVaxcer
+import org.vaxcer.ApplicationMode
+import org.vaxcer.runVaxcer
 
 class App
 
@@ -36,7 +36,7 @@ When you call `stop()`, Vaxcer calls `beginShutdown()` on the started workers in
 ## Run a single task
 
 ```kotlin
-import io.vaxcer.runVaxcerContext
+import org.vaxcer.runVaxcerContext
 
 class App
 

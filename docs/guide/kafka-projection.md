@@ -39,10 +39,10 @@ CREATE TABLE store_sales_v1 (
 ```
 
 ```kotlin
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.kafka.projection.SqlKafkaProjection
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.kafka.projection.SqlKafkaProjection
 
 @Configuration
 class SalesConfiguration {

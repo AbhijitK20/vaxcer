@@ -50,9 +50,9 @@ Annotate the implementation with `@Service` so that the container registers it a
 package demo
 
 import demo.EchoGrpcKt.EchoCoroutineStub
-import io.vaxcer.core.Service
-import io.vaxcer.grpc.grpcClient
-import io.vaxcer.runVaxcer
+import org.vaxcer.core.Service
+import org.vaxcer.grpc.grpcClient
+import org.vaxcer.runVaxcer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking

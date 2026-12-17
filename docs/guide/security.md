@@ -103,7 +103,7 @@ JWKS에는 지정한 알고리즘에 맞는 유형의 공개 키가 있어야 �
 
 공개 키는 설정한 HTTPS JWKS 주소에서 받아 캐시합니다. 키가 바뀌면 조회 횟수를 제한해 다시 가져옵니다. 키 조회는 이벤트 루프 밖에서 실행합니다.
 
-핸들러는 `io.vaxcer.security.currentPrincipalOrNull`로 인증된 사용자 정보를 읽습니다.
+핸들러는 `org.vaxcer.security.currentPrincipalOrNull`로 인증된 사용자 정보를 읽습니다.
 
 ```kotlin
 @GetMapping("/me")

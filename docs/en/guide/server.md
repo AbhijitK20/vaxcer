@@ -173,7 +173,7 @@ Configure the proxy to set or append these headers. If clients can reach the ser
 enabled = true
 ```
 
-The server writes one line per request to the `io.vaxcer.access` logger at INFO level.
+The server writes one line per request to the `org.vaxcer.access` logger at INFO level.
 
 ```text
 203.0.113.7 "GET /orders/42" 200 512 3ms
@@ -181,7 +181,7 @@ The server writes one line per request to the `io.vaxcer.access` logger at INFO 
 
 The fields are the client address, method, path, status code, body bytes, and duration. The line omits the query string because it can contain secrets such as tokens. For a streaming response, the line is written when the stream ends, with `incomplete` at the end if sending stopped early. With forwarded headers enabled, the address is the original client's.
 
-To write the access log to its own file, attach the `io.vaxcer.access` logger to a separate appender in your logging configuration. Add `%X{requestId}` to the pattern to include the request ID.
+To write the access log to its own file, attach the `org.vaxcer.access` logger to a separate appender in your logging configuration. Add `%X{requestId}` to the pattern to include the request ID.
 
 ## Graceful shutdown
 

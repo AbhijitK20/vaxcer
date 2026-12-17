@@ -20,9 +20,9 @@ MariaDB를 사용한다면 `runtimeOnly` 줄을 `runtimeOnly("org.mariadb:r2dbc-
 다음 예제는 기본 키 `id BIGINT`와 `NULL`을 허용하는 `payload JSON` 열이 있는 `events` 테이블을 사용합니다. 이름으로 바인딩하면 Vaxcer가 `:id`를 드라이버의 `?`로 변환합니다.
 
 ```kotlin
-import io.vaxcer.core.Repository
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.SqlJson
+import org.vaxcer.core.Repository
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.SqlJson
 
 data class Event(val id: Long, val payload: SqlJson?)
 
@@ -53,7 +53,7 @@ suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long
 InnoDB 테이블에서 행을 읽고 같은 트랜잭션에서 수정하려면 `forUpdate()`를 호출하세요. 조회 결과는 트랜잭션 안에서 수집하세요.
 
 ```kotlin
-import io.vaxcer.data.DatabaseClient
+import org.vaxcer.data.DatabaseClient
 import kotlinx.coroutines.flow.single
 
 suspend fun clearPayload(db: DatabaseClient, id: Long) {

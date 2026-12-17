@@ -5,7 +5,7 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.data.kafka.KafkaProperties", "vaxcer.data.kafka")
+    arg("vaxcer.bind.org.vaxcer.data.kafka.KafkaProperties", "vaxcer.data.kafka")
 }
 
 description = "Kafka producer and consumer support for Vaxcer"

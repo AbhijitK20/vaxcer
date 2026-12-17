@@ -103,7 +103,7 @@ The JWKS must contain a public key whose type matches each listed algorithm. You
 
 vaxcer fetches public keys from the configured HTTPS JWKS endpoint and caches them. When keys rotate, it rate-limits refresh requests. Key retrieval runs outside the event loop.
 
-Handlers can read the authenticated principal with `io.vaxcer.security.currentPrincipalOrNull`.
+Handlers can read the authenticated principal with `org.vaxcer.security.currentPrincipalOrNull`.
 
 ```kotlin
 @GetMapping("/me")

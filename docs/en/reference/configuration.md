@@ -53,7 +53,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.compression.mime-types` | Text, JSON, XML, SVG, and others | Media types to compress. Accepts whole types such as `text/*`. `text/event-stream` is not in the default list |
 | `vaxcer.server.forwarded-headers.enabled` | `false` | Take the client address, scheme, and host from `Forwarded` or `X-Forwarded-*` headers |
 | `vaxcer.server.forwarded-headers.trusted-proxies` | Loopback, private, and link-local ranges | Proxy addresses or CIDR ranges whose headers are trusted |
-| `vaxcer.server.access-log.enabled` | `false` | Write one line per request to the `io.vaxcer.access` logger |
+| `vaxcer.server.access-log.enabled` | `false` | Write one line per request to the `org.vaxcer.access` logger |
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | Largest WebSocket frame |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | Largest WebSocket message after its fragments are joined |
 | `vaxcer.server.websocket.compression` | `false` | Accept the permessage-deflate extension (RFC 7692) when the client offers it |

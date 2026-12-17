@@ -1,14 +1,14 @@
-public final class io/vaxcer/data/exposed/ExposedAdapter : java/lang/AutoCloseable {
-	public fun <init> (Lio/vaxcer/data/DatabaseClient;Lkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (Lio/vaxcer/data/DatabaseClient;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class org/vaxcer/data/exposed/ExposedAdapter : java/lang/AutoCloseable {
+	public fun <init> (Lorg/vaxcer/data/DatabaseClient;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lorg/vaxcer/data/DatabaseClient;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public final fun getDatabase ()Lorg/jetbrains/exposed/v1/r2dbc/R2dbcDatabase;
 	public final fun transaction (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/data/exposed/ExposedModule : io/vaxcer/core/VaxcerModule {
+public final class org/vaxcer/data/exposed/ExposedModule : org/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun configure (Lorg/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
 }
 

@@ -19,12 +19,12 @@ dependencies {
 ```kotlin
 package com.example
 
-import io.vaxcer.core.Service
-import io.vaxcer.shell.Argument
-import io.vaxcer.shell.Command
-import io.vaxcer.shell.Option
-import io.vaxcer.shell.ShellComponent
-import io.vaxcer.shell.runShell
+import org.vaxcer.core.Service
+import org.vaxcer.shell.Argument
+import org.vaxcer.shell.Command
+import org.vaxcer.shell.Option
+import org.vaxcer.shell.ShellComponent
+import org.vaxcer.shell.runShell
 import kotlin.system.exitProcess
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow

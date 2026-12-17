@@ -38,9 +38,9 @@ The application account needs `INSERT`, `SELECT`, and `DELETE` privileges on the
 Call `enqueue` on the same database, inside the transaction that saves the order. It fails without an active transaction and returns the event UUID on success. If you already have a UUID, pass it as `eventId`. The message key and payload are byte arrays. To send a deletion marker (tombstone) for a key, supply that key and a null payload.
 
 ```kotlin
-import io.vaxcer.core.Service
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.kafka.outbox.KafkaOutbox
+import org.vaxcer.core.Service
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.kafka.outbox.KafkaOutbox
 import java.util.UUID
 
 @Service
@@ -57,13 +57,13 @@ class Orders(private val db: DatabaseClient, private val outbox: KafkaOutbox) {
 Register the outbox and a [fixed-delay worker](./background-jobs#fixed-delay-jobs). Each call to `publishPending` sends at most `limit` events and returns the number of rows removed. Call it outside the business transaction.
 
 ```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.kafka.outbox.KafkaOutbox
-import io.vaxcer.fixedDelayWorker
-import io.vaxcer.messaging.MessagePublisher
+import org.vaxcer.core.ApplicationWorker
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.kafka.outbox.KafkaOutbox
+import org.vaxcer.fixedDelayWorker
+import org.vaxcer.messaging.MessagePublisher
 import kotlin.time.Duration.Companion.seconds
 
 @Configuration

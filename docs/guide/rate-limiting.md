@@ -11,10 +11,10 @@ description: 컨트롤러 메서드와 웹 필터에서 클라이언트별 요�
 다음 검색 API는 클라이언트 주소당 1분에 60회까지 요청을 받습니다. 같은 시간 구간에 같은 주소에서 61번째 요청을 보내면 HTTP 429를 받습니다.
 
 ```kotlin
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.RateLimit
-import io.vaxcer.web.annotation.RequestParam
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.RateLimit
+import org.vaxcer.web.annotation.RequestParam
 
 @Controller
 class SearchController(private val search: SearchService) {
@@ -33,9 +33,9 @@ class SearchController(private val search: SearchService) {
 `RateLimitFilter`를 한 번 생성해서 등록하세요. 아래 필터는 클라이언트 주소당 모든 POST 요청을 합쳐 1분에 120회까지 허용합니다. 키 함수가 `null`을 반환하면 그 요청은 세지 않습니다. 필터는 라우팅 전에 실행되므로 람다 라우트와 일치하는 경로가 없는 요청에도 적용됩니다.
 
 ```kotlin
-import io.vaxcer.runVaxcer
-import io.vaxcer.web.filter.RateLimitFilter
-import io.vaxcer.web.http.HttpMethod
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.filter.RateLimitFilter
+import org.vaxcer.web.http.HttpMethod
 import kotlin.time.Duration.Companion.minutes
 
 fun main() {

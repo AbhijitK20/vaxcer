@@ -18,9 +18,9 @@ dependencies {
 This example uses an `events` table with an `id BIGINT` primary key and a nullable `payload JSONB` column. When you call `bind("id", id)`, vaxcer converts `:id` to the PostgreSQL marker `$1`.
 
 ```kotlin
-import io.vaxcer.core.Repository
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.SqlJson
+import org.vaxcer.core.Repository
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.SqlJson
 
 data class Event(val id: Long, val payload: SqlJson?)
 

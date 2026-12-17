@@ -5,7 +5,7 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.data.mongodb.MongoProperties", "vaxcer.data.mongodb")
+    arg("vaxcer.bind.org.vaxcer.data.mongodb.MongoProperties", "vaxcer.data.mongodb")
 }
 
 description = "MongoDB access through the MongoDB Kotlin coroutine driver"

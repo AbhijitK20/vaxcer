@@ -11,14 +11,14 @@ Add [the vaxcer-test dependency](./testing#test-dependencies) and pass your cont
 Use `get`, `post`, or `request` for buffered responses. For a streaming response, use `exchange` to get the status and headers before collecting the body. This example reads one event from a continuous stream.
 
 ```kotlin
-import io.vaxcer.test.ControllerTestClient
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.client.sseEvents
-import io.vaxcer.web.http.HttpMethod
-import io.vaxcer.web.http.ServerSentEvent
+import org.vaxcer.test.ControllerTestClient
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.RequestParam
+import org.vaxcer.web.client.sseEvents
+import org.vaxcer.web.http.HttpMethod
+import org.vaxcer.web.http.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -58,8 +58,8 @@ Add [Hibernate Validator](./validation) to the test classpath. When testing a co
 
 ```kotlin
 import com.example.OrderController
-import io.vaxcer.test.ControllerTestClient
-import io.vaxcer.web.validation.JakartaBodyValidator
+import org.vaxcer.test.ControllerTestClient
+import org.vaxcer.web.validation.JakartaBodyValidator
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 

@@ -6,7 +6,7 @@ description: 메시지 발행과 구독, Kafka 소비자 그룹과 오프셋
 
 RabbitMQ에서 같은 메시지 API를 사용하려면 [RabbitMQ 가이드](./rabbitmq)를 참고하세요.
 
-Kafka로 메시지를 주고받으려면 앱에 `vaxcer-data-kafka`를 추가하세요. 이 모듈은 Kafka 클라이언트와 `vaxcer-core`의 공통 API를 함께 가져옵니다. 메시지 형식과 발행·구독 인터페이스는 `io.vaxcer.messaging` 패키지에 있습니다. 메트릭 모듈도 이 API로 처리 결과와 지연을 측정합니다.
+Kafka로 메시지를 주고받으려면 앱에 `vaxcer-data-kafka`를 추가하세요. 이 모듈은 Kafka 클라이언트와 `vaxcer-core`의 공통 API를 함께 가져옵니다. 메시지 형식과 발행·구독 인터페이스는 `org.vaxcer.messaging` 패키지에 있습니다. 메트릭 모듈도 이 API로 처리 결과와 지연을 측정합니다.
 
 ```kotlin
 implementation("org.vaxcer:vaxcer-data-kafka:1.5.0")
@@ -48,9 +48,9 @@ retry-backoff = "250ms"
 `KafkaTopicInspector`를 주입하면 브로커의 토픽 ID와 모든 파티션의 오프셋 범위를 조회할 수 있습니다. 구독이 없거나 다른 인스턴스가 일부 파티션을 맡고 있어도 호출할 수 있습니다. 모듈은 처음 조회할 때 Admin 클라이언트를 생성합니다. 체크포인트 구독도 같은 클라이언트를 사용하며, 앱이 종료될 때 모듈이 클라이언트를 닫습니다. 소비자의 브로커 주소와 보안 설정을 사용하므로 해당 계정에 토픽의 `DESCRIBE` 권한을 부여하세요.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.data.kafka.KafkaTopicInspector
-import io.vaxcer.data.kafka.KafkaTopicState
+import org.vaxcer.core.Component
+import org.vaxcer.data.kafka.KafkaTopicInspector
+import org.vaxcer.data.kafka.KafkaTopicState
 
 @Component
 class OrderTopic(private val topics: KafkaTopicInspector) {
@@ -71,9 +71,9 @@ class OrderTopic(private val topics: KafkaTopicInspector) {
 기본 파티셔너는 키가 같은 메시지를 같은 파티션으로 보냅니다. 파티션 수가 바뀌면 같은 키도 다른 파티션으로 갈 수 있습니다.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.messaging.Message
-import io.vaxcer.messaging.MessagePublisher
+import org.vaxcer.core.Component
+import org.vaxcer.messaging.Message
+import org.vaxcer.messaging.MessagePublisher
 
 @Component
 class OrderEvents(private val publisher: MessagePublisher) {
@@ -94,9 +94,9 @@ SQL 트랜잭션을 커밋한 뒤에만 이벤트를 발행해야 한다면 [Kaf
 `MessageSubscription`을 Vaxel로 등록하세요. 같은 토픽을 읽는 같은 그룹의 인스턴스들이 파티션을 나눠 처리합니다. 독립적으로 전체 토픽을 읽을 구독은 다른 그룹 이름을 사용하세요.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.messaging.Message
-import io.vaxcer.messaging.MessageSubscription
+import org.vaxcer.core.Component
+import org.vaxcer.messaging.Message
+import org.vaxcer.messaging.MessageSubscription
 
 @Component
 class OrderListener(private val orders: Orders) : MessageSubscription {
@@ -126,7 +126,7 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 
 ### 구독 중단 알림 {#subscription-stopped}
 
-`io.vaxcer.messaging.SubscriptionStoppedObserver`를 Vaxel로 등록하면 실행 중인 Kafka 구독이 재시도를 끝내고 중단될 때 `stopped(group, destination, cause)`를 한 번 호출합니다. 첫 레코드를 받기 전의 실패도 전달합니다. 이 콜백에서 운영자에게 알림을 보내거나 앱의 준비 상태를 갱신할 수 있습니다. 정상 종료와 일시적인 재연결은 콜백을 호출하지 않습니다. 다른 구독은 계속 실행됩니다.
+`org.vaxcer.messaging.SubscriptionStoppedObserver`를 Vaxel로 등록하면 실행 중인 Kafka 구독이 재시도를 끝내고 중단될 때 `stopped(group, destination, cause)`를 한 번 호출합니다. 첫 레코드를 받기 전의 실패도 전달합니다. 이 콜백에서 운영자에게 알림을 보내거나 앱의 준비 상태를 갱신할 수 있습니다. 정상 종료와 일시적인 재연결은 콜백을 호출하지 않습니다. 다른 구독은 계속 실행됩니다.
 
 ### 레코드 정보와 구독 지연
 

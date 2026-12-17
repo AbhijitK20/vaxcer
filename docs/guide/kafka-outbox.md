@@ -38,9 +38,9 @@ MySQL 8.0 이상과 MariaDB 10.6 이상에서는 InnoDB 테이블을 사용하�
 주문을 저장하는 트랜잭션 안에서 같은 데이터베이스에 `enqueue`를 호출하세요. 활성 트랜잭션이 없으면 `enqueue`는 실패합니다. 이벤트를 저장하면 UUID를 반환합니다. 이미 발급한 UUID가 있으면 `eventId`로 전달하세요. 메시지 키와 본문은 바이트 배열입니다. 특정 키의 삭제를 알리는 레코드(tombstone)를 보내려면 그 키를 지정하고 본문에 `null`을 전달하세요.
 
 ```kotlin
-import io.vaxcer.core.Service
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.kafka.outbox.KafkaOutbox
+import org.vaxcer.core.Service
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.kafka.outbox.KafkaOutbox
 import java.util.UUID
 
 @Service
@@ -57,13 +57,13 @@ class Orders(private val db: DatabaseClient, private val outbox: KafkaOutbox) {
 아웃박스와 [고정 지연 워커](./background-jobs#fixed-delay-jobs)를 등록하세요. `publishPending`은 한 번에 최대 `limit`개를 발행하고 삭제한 행 수를 반환합니다. 업무 트랜잭션 밖에서 호출하세요.
 
 ```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.kafka.outbox.KafkaOutbox
-import io.vaxcer.fixedDelayWorker
-import io.vaxcer.messaging.MessagePublisher
+import org.vaxcer.core.ApplicationWorker
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.kafka.outbox.KafkaOutbox
+import org.vaxcer.fixedDelayWorker
+import org.vaxcer.messaging.MessagePublisher
 import kotlin.time.Duration.Companion.seconds
 
 @Configuration

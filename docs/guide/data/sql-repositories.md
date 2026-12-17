@@ -13,8 +13,8 @@ description: Kotlin 인터페이스에 SELECT 쿼리를 선언하고 KSP로 구�
 ```kotlin
 package com.example
 
-import io.vaxcer.core.Repository
-import io.vaxcer.data.Select
+import org.vaxcer.core.Repository
+import org.vaxcer.data.Select
 
 data class RoleSummary(val id: Long, val name: String)
 
@@ -61,12 +61,12 @@ KSP는 데이터베이스에 연결하지 않습니다. 데이터베이스 문�
 ```kotlin
 package com.example
 
-import io.vaxcer.core.Repository
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.Select
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
+import org.vaxcer.core.Repository
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.Select
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList

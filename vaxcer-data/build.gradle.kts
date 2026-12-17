@@ -6,7 +6,7 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.data.DatabaseProperties", "vaxcer.data.datasource")
+    arg("vaxcer.bind.org.vaxcer.data.DatabaseProperties", "vaxcer.data.datasource")
 }
 
 description = "SQL access to PostgreSQL, MySQL, MariaDB, H2, SQL Server, and Oracle through R2DBC"

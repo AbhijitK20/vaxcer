@@ -47,12 +47,12 @@ Use `MailBody.Text` for literal content in `plainText` or `html`. Supply both to
 For a template, register a [TemplateEngine Vaxel](./templates) and use `MailBody.Template` in either body. The engine receives the template name and model at send time. For an inline image, put the image in `inlineImages` and reference its content ID in the HTML. In this example, the `welcome` template contains `<img src="cid:logo@example.com" alt="Company logo">`. Pass attachment and image contents as byte arrays.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.mail.MailAttachment
-import io.vaxcer.mail.MailBody
-import io.vaxcer.mail.MailInlineImage
-import io.vaxcer.mail.MailMessage
-import io.vaxcer.mail.MailSender
+import org.vaxcer.core.Component
+import org.vaxcer.mail.MailAttachment
+import org.vaxcer.mail.MailBody
+import org.vaxcer.mail.MailInlineImage
+import org.vaxcer.mail.MailMessage
+import org.vaxcer.mail.MailSender
 
 @Component
 class WelcomeEmails(private val mailSender: MailSender) {

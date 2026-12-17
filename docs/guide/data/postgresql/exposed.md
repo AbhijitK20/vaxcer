@@ -22,7 +22,7 @@ dependencies {
 아래 예제는 기존 `books` 테이블의 `display_name` 열을 읽습니다. 테이블을 Exposed의 `Table`로 선언하고, 주입받은 `ExposedAdapter`의 트랜잭션 안에서 쿼리를 실행하세요.
 
 ```kotlin
-import io.vaxcer.data.exposed.ExposedAdapter
+import org.vaxcer.data.exposed.ExposedAdapter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.Table
@@ -42,8 +42,8 @@ suspend fun titles(exposed: ExposedAdapter): List<String> = exposed.transaction 
 책 수를 같은 DB의 `book_counts(total)`에 저장하는 예제입니다. `exposed.transaction`을 먼저 시작하세요. 같은 풀의 `db.sql`, `db.table`, `db.transactional`은 Exposed의 활성 연결을 사용합니다. 쿼리를 순서대로 실행하세요. 예외가 블록 밖으로 나오면 양쪽 변경이 함께 롤백됩니다.
 
 ```kotlin
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.exposed.ExposedAdapter
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.exposed.ExposedAdapter
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 
 suspend fun recordBookCount(exposed: ExposedAdapter, db: DatabaseClient) {

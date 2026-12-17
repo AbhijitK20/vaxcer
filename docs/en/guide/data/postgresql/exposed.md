@@ -22,7 +22,7 @@ dependencies {
 This example reads the `display_name` column from an existing `books` table. Map the table with Exposed and run the query inside the injected `ExposedAdapter` transaction.
 
 ```kotlin
-import io.vaxcer.data.exposed.ExposedAdapter
+import org.vaxcer.data.exposed.ExposedAdapter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.Table
@@ -42,8 +42,8 @@ suspend fun titles(exposed: ExposedAdapter): List<String> = exposed.transaction 
 To record the count in `book_counts(total)` in the same database, start the transaction with `exposed.transaction`. Calls to `db.sql`, `db.table`, and `db.transactional` on the same pool use Exposed's active connection. Run queries in sequence. An exception that escapes the block rolls back changes made through either API.
 
 ```kotlin
-import io.vaxcer.data.DatabaseClient
-import io.vaxcer.data.exposed.ExposedAdapter
+import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.exposed.ExposedAdapter
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 
 suspend fun recordBookCount(exposed: ExposedAdapter, db: DatabaseClient) {

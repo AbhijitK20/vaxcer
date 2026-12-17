@@ -13,10 +13,10 @@ Register the worker as an `@Vaxel` in a `@Configuration` class. Both examples us
 This worker starts its first cleanup after five seconds. Each time cleanup finishes, the worker waits one minute before starting again.
 
 ```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.fixedDelayWorker
+import org.vaxcer.core.ApplicationWorker
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.fixedDelayWorker
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -37,10 +37,10 @@ Omit `initialDelay` to run immediately on startup. Both durations must be finite
 This worker removes expired entries at 03:00 every day in Seoul. If you omit `zone`, it uses UTC.
 
 ```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.cronWorker
+import org.vaxcer.core.ApplicationWorker
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.cronWorker
 import java.time.ZoneId
 
 @Configuration
@@ -86,12 +86,12 @@ To run a task on only one of several application instances, give the worker a `l
 | `SqlJobLock(client, table)` | `vaxcer-data` | A row of the lock table. The default table name is `vaxcer_job_lock` |
 
 ```kotlin
-import io.vaxcer.core.ApplicationWorker
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Vaxel
-import io.vaxcer.cronWorker
-import io.vaxcer.data.redis.Redis
-import io.vaxcer.data.redis.RedisJobLock
+import org.vaxcer.core.ApplicationWorker
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.cronWorker
+import org.vaxcer.data.redis.Redis
+import org.vaxcer.data.redis.RedisJobLock
 import java.time.ZoneId
 
 @Configuration

@@ -14,8 +14,8 @@ dependencies {
 ```
 
 ```kotlin
-import io.vaxcer.web.annotation.*
-import io.vaxcer.web.http.MediaType
+import org.vaxcer.web.annotation.*
+import org.vaxcer.web.http.MediaType
 
 data class User(val id: Long, val name: String)
 

@@ -35,7 +35,7 @@ Map the `id` and `display_name` columns of an existing `books` table to the enti
 ```kotlin
 package example.catalog
 
-import io.vaxcer.data.komapper.KomapperAdapter
+import org.vaxcer.data.komapper.KomapperAdapter
 import org.komapper.annotation.KomapperEntity
 import org.komapper.annotation.KomapperId
 import org.komapper.annotation.KomapperTable

@@ -19,11 +19,11 @@ description: Cache 인터페이스로 로컬 또는 Redis에 조회 결과를 �
 다음 설정은 상품 이름을 프로세스 메모리에 최대 1,000개 저장합니다. 각 값은 저장한 시점부터 5분 동안 유효합니다.
 
 ```kotlin
-import io.vaxcer.cache.Cache
-import io.vaxcer.cache.LocalCache
-import io.vaxcer.core.Configuration
-import io.vaxcer.core.Service
-import io.vaxcer.core.Vaxel
+import org.vaxcer.cache.Cache
+import org.vaxcer.cache.LocalCache
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Service
+import org.vaxcer.core.Vaxel
 import kotlin.time.Duration.Companion.minutes
 
 @Service
@@ -44,7 +44,7 @@ class CacheConfig {
 }
 ```
 
-여러 서버에서 상품 이름을 공유하려면 [Redis 모듈을 추가하고 연결 주소를 설정하세요](./redis). `io.vaxcer.data.redis.RedisOperations`를 임포트한 뒤, `CacheConfig`의 팩토리 메서드를 다음 코드로 교체하세요.
+여러 서버에서 상품 이름을 공유하려면 [Redis 모듈을 추가하고 연결 주소를 설정하세요](./redis). `org.vaxcer.data.redis.RedisOperations`를 임포트한 뒤, `CacheConfig`의 팩토리 메서드를 다음 코드로 교체하세요.
 
 ```kotlin
 @Vaxel
@@ -54,7 +54,7 @@ fun productNamesCache(redis: RedisOperations): Cache<String, String> =
 
 여러 `Cache`를 등록하면 타입 인자만으로는 주입할 캐시를 구분할 수 없습니다. 위 상품 이름 캐시를 선택하려면 생성자의 `names` 파라미터에 `@Qualifier("productNamesCache")`를 붙이세요. [생성자 주입](./di)
 
-다른 저장소를 연결하려면 `io.vaxcer.cache.Cache<K, V>`를 구현하고 같은 팩토리에서 반환하세요.
+다른 저장소를 연결하려면 `org.vaxcer.cache.Cache<K, V>`를 구현하고 같은 팩토리에서 반환하세요.
 
 ## 로컬 캐시 동작
 
@@ -80,7 +80,7 @@ val names = LocalCache<String, String>(
 )
 ```
 
-이 캐시는 상품 이름을 최대 1,000개 저장하고 조회 함수를 동시에 최대 10개 실행합니다. 10개를 모두 실행 중이어도 저장된 값을 읽거나 같은 키의 조회 결과를 기다릴 수 있습니다. 새 조회가 필요하면 `getOrLoad`는 대기하지 않고 즉시 `io.vaxcer.cache.CacheLoadRejectedException`을 던집니다.
+이 캐시는 상품 이름을 최대 1,000개 저장하고 조회 함수를 동시에 최대 10개 실행합니다. 10개를 모두 실행 중이어도 저장된 값을 읽거나 같은 키의 조회 결과를 기다릴 수 있습니다. 새 조회가 필요하면 `getOrLoad`는 대기하지 않고 즉시 `org.vaxcer.cache.CacheLoadRejectedException`을 던집니다.
 
 HTTP 요청을 처리할 때 이 예외를 직접 처리하지 않으면 기본 오류 핸들러가 `503 Service Unavailable`을 반환합니다. 응답에는 동시 조회 한도를 표시하지 않고 로그에는 스택 트레이스를 남기지 않습니다.
 

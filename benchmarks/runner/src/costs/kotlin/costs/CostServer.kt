@@ -2,11 +2,11 @@ package costs
 
 import com.sun.management.OperatingSystemMXBean
 import com.sun.management.ThreadMXBean
-import io.vaxcer.runVaxcer
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PostMapping
-import io.vaxcer.web.annotation.RequestBody
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PostMapping
+import org.vaxcer.web.annotation.RequestBody
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jdk.jfr.Event

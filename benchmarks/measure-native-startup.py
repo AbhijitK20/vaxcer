@@ -87,7 +87,7 @@ def main():
         output = Path(tempfile.mkdtemp(prefix="native-startup-", dir=parent))
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    commands = {"jvm": [java, "-cp", str(libs / "*"), "io.vaxcer.samples.nativecheck.NativeCheckApplicationKt"],
+    commands = {"jvm": [java, "-cp", str(libs / "*"), "org.vaxcer.samples.nativecheck.NativeCheckApplicationKt"],
                 "native": [image]}
     rows = [measure(mode, commands[mode], output, i) for i, mode in enumerate(ORDER, start=1)]
     result = {

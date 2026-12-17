@@ -7,7 +7,7 @@ plugins {
 description = "Coroutine gRPC services and clients with dedicated and shared HTTP/2 ports"
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.grpc.GrpcProperties", "vaxcer.grpc")
+    arg("vaxcer.bind.org.vaxcer.grpc.GrpcProperties", "vaxcer.grpc")
 }
 
 dependencies {

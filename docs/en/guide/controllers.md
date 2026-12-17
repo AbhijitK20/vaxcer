@@ -7,8 +7,8 @@ description: Route annotations, parameter binding, type conversion, return value
 Annotate the controller class with `@Controller` and give each handler an HTTP method and path. Controllers are registered as Vaxels, so they can receive services such as `OrderService` through the constructor. To validate the order request with `@Valid`, [add Hibernate Validator](./validation).
 
 ```kotlin
-import io.vaxcer.web.annotation.*
-import io.vaxcer.web.http.StandardHttpStatus
+import org.vaxcer.web.annotation.*
+import org.vaxcer.web.http.StandardHttpStatus
 import jakarta.validation.Valid
 
 @Controller
@@ -130,9 +130,9 @@ If the request omits both query parameters, the handler uses its Kotlin default 
 This example uses the [mapped table](../reference/data-access#pagination) named `books`. A request for `GET /books?page=1` skips the first ten books and returns up to ten more.
 
 ```kotlin
-import io.vaxcer.core.pagination.PageRequest
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.Pagination
+import org.vaxcer.core.pagination.PageRequest
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.Pagination
 
 @GetMapping("/books")
 suspend fun list(@Pagination(defaultSize = 10, maxSize = 50) request: PageRequest) =
@@ -185,7 +185,7 @@ The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREA
 
 Responses with status 204 or 304 have no body. The server removes `Content-Length` from a 204 response and omits it by default on a 304. If you set it on a 304, use the number of bytes the same request would have received in a 200 response. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
-Annotations accept `StandardHttpStatus`, `HttpMethod`, and `HttpHeader` from the `io.vaxcer.web.http` package. For response objects, pass `HttpStatus.CREATED` or `StandardHttpStatus.CREATED.httpStatus`.
+Annotations accept `StandardHttpStatus`, `HttpMethod`, and `HttpHeader` from the `org.vaxcer.web.http` package. For response objects, pass `HttpStatus.CREATED` or `StandardHttpStatus.CREATED.httpStatus`.
 
 ```kotlin
 @PostMapping

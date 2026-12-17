@@ -10,7 +10,7 @@ dependencies {
 }
 
 application {
-    mainClass.set("io.vaxcer.samples.hello.HelloApplicationKt")
+    mainClass.set("org.vaxcer.samples.hello.HelloApplicationKt")
 }
 
 // Set GRAALVM_HOME to the GraalVM installation and run ./gradlew :samples:hello:nativeCompile.
@@ -18,6 +18,6 @@ graalvmNative {
     toolchainDetection.set(false)
     binaries.named("main") {
         imageName.set("hello")
-        mainClass.set("io.vaxcer.samples.hello.HelloApplicationKt")
+        mainClass.set("org.vaxcer.samples.hello.HelloApplicationKt")
     }
 }

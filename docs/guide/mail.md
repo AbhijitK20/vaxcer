@@ -47,12 +47,12 @@ tls-mode = "STARTTLS"
 템플릿을 사용하려면 [TemplateEngine Vaxel](./templates)을 등록하고 본문에 `MailBody.Template`을 넣으세요. 메일을 보낼 때 엔진에 템플릿 이름과 모델을 전달합니다. 본문에 이미지를 넣으려면 `inlineImages`에 이미지를 담고 HTML에서 콘텐츠 ID를 참조하세요. 아래 예제의 `welcome` 템플릿에는 `<img src="cid:logo@example.com" alt="Company logo">`가 들어 있습니다. 첨부 파일과 이미지 데이터는 바이트 배열로 전달하세요.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.mail.MailAttachment
-import io.vaxcer.mail.MailBody
-import io.vaxcer.mail.MailInlineImage
-import io.vaxcer.mail.MailMessage
-import io.vaxcer.mail.MailSender
+import org.vaxcer.core.Component
+import org.vaxcer.mail.MailAttachment
+import org.vaxcer.mail.MailBody
+import org.vaxcer.mail.MailInlineImage
+import org.vaxcer.mail.MailMessage
+import org.vaxcer.mail.MailSender
 
 @Component
 class WelcomeEmails(private val mailSender: MailSender) {

@@ -35,7 +35,7 @@ dependencies {
 ```kotlin
 package example.catalog
 
-import io.vaxcer.data.komapper.KomapperAdapter
+import org.vaxcer.data.komapper.KomapperAdapter
 import org.komapper.annotation.KomapperEntity
 import org.komapper.annotation.KomapperId
 import org.komapper.annotation.KomapperTable

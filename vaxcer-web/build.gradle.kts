@@ -5,8 +5,8 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.graphql.GraphQlProperties", "vaxcer.graphql")
-    arg("vaxcer.bind.io.vaxcer.openapi.OpenApiProperties", "vaxcer.openapi")
+    arg("vaxcer.bind.org.vaxcer.graphql.GraphQlProperties", "vaxcer.graphql")
+    arg("vaxcer.bind.org.vaxcer.openapi.OpenApiProperties", "vaxcer.openapi")
     arg("vaxcer.key.vaxcer.openapi.source", "kotlin.String?")
     arg("vaxcer.key.vaxcer.openapi.exclude-paths", "kotlin.collections.Set<kotlin.String>")
     arg("vaxcer.key.vaxcer.openapi.spec-version", "kotlin.String")

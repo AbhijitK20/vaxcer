@@ -5,11 +5,11 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.security.SecurityProperties", "vaxcer.security")
+    arg("vaxcer.bind.org.vaxcer.security.SecurityProperties", "vaxcer.security")
     arg("vaxcer.key.vaxcer.security.enabled", "kotlin.Boolean")
-    arg("vaxcer.bind.io.vaxcer.security.SessionProperties", "vaxcer.session")
+    arg("vaxcer.bind.org.vaxcer.security.SessionProperties", "vaxcer.session")
     arg("vaxcer.key.vaxcer.session.enabled", "kotlin.Boolean")
-    arg("vaxcer.bind.io.vaxcer.security.CsrfProperties", "vaxcer.csrf")
+    arg("vaxcer.bind.org.vaxcer.security.CsrfProperties", "vaxcer.csrf")
     arg("vaxcer.key.vaxcer.csrf.enabled", "kotlin.Boolean")
 }
 

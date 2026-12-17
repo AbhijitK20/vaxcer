@@ -65,9 +65,9 @@ If `modules` shows `data (defaults skipped, missing 'vaxcer.data.datasource.url'
 To add a check, replace `runtimeOnly` with `implementation` in the dependency above and register a `DiagnosticCheck` as a Vaxel.
 
 ```kotlin
-import io.vaxcer.core.Component
-import io.vaxcer.devtools.DiagnosticCheck
-import io.vaxcer.devtools.DiagnosticStatus
+import org.vaxcer.core.Component
+import org.vaxcer.devtools.DiagnosticCheck
+import org.vaxcer.devtools.DiagnosticStatus
 import java.nio.file.Files
 import java.nio.file.Path
 

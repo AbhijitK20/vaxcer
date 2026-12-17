@@ -10,7 +10,7 @@ Vaxcer가 라우트에서 생성하는 문서에는 컨트롤러 어노테이션
 
 ## 컨트롤러에 설명과 예시 추가 {#annotations}
 
-컨트롤러에 `io.vaxcer.openapi`의 어노테이션을 붙여 문서를 보완할 수 있습니다. 예제에서는 앱의 `OrderService`가 `get(id)`와 `save(order)`를 제공한다고 가정합니다.
+컨트롤러에 `org.vaxcer.openapi`의 어노테이션을 붙여 문서를 보완할 수 있습니다. 예제에서는 앱의 `OrderService`가 `get(id)`와 `save(order)`를 제공한다고 가정합니다.
 
 ```kotlin
 @Schema(description = "An order")
@@ -115,10 +115,10 @@ class SettingsController(private val settingsService: SettingsService) {
 `OpenApiDocumentCustomizer` 구현체를 Vaxel로 등록하세요. 이 예제는 Vaxcer KSP가 처리하는 패키지에서 `@Service`를 사용합니다. 여러 구현체가 같은 필드를 편집하면 `@Order`로 순서를 지정하세요. 값이 작은 구현체부터 실행합니다.
 
 ```kotlin
-import io.vaxcer.core.Order as CustomizerOrder
-import io.vaxcer.core.Service
-import io.vaxcer.openapi.OpenApiDocument
-import io.vaxcer.openapi.OpenApiDocumentCustomizer
+import org.vaxcer.core.Order as CustomizerOrder
+import org.vaxcer.core.Service
+import org.vaxcer.openapi.OpenApiDocument
+import org.vaxcer.openapi.OpenApiDocumentCustomizer
 
 @Service
 @CustomizerOrder(10)

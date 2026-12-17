@@ -23,10 +23,10 @@ Use JDK 25 and a Kotlin/JVM project with the Gradle Wrapper. Save this code in `
 ----
 package example
 
-import io.vaxcer.runVaxcer
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
 
 @Controller
 class HelloController {
@@ -47,7 +47,7 @@ fun main() {
 [[install]]
 == Run the server
 
-In `build.gradle.kts`, add the vaxcer dependency from Maven Central and set the entry point to `example.AppKt`. Kotlin generates this class for the `main` function in `App.kt`.
+In `build.gradle.kts`, add the vaxcer dependency and set the entry point to `example.AppKt`. Kotlin generates this class for the `main` function in `App.kt`.
 
 [source,kotlin]
 ----
@@ -62,9 +62,11 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("example.AppKt") }
 
 dependencies {
-    implementation("org.vaxcer:vaxcer:1.4.1")
+    implementation("org.vaxcer:vaxcer:1.5.0")
 }
 ----
+
+To run this example against `main`, link:docs/en/guide/getting-started.md#build-from-source[include your local checkout in the Gradle build]. For the published release, follow the https://vaxcer.org/en/guide/getting-started[stable guide].
 
 Start the server from the project root.
 
@@ -93,10 +95,10 @@ The server also exposes a link:docs/en/guide/health.md[health endpoint] at `GET 
 |The link:docs/en/guide/project-cli.md[vaxcer CLI] generates a Gradle project with a sample controller.
 
 |Inject a service
-|In the sample app, vaxcer injects `UserService` through the link:samples/hello/src/main/kotlin/io/vaxcer/samples/hello/Users.kt[`UserController` constructor].
+|In the sample app, vaxcer injects `UserService` through the link:samples/hello/src/main/kotlin/org/vaxcer/samples/hello/Users.kt[`UserController` constructor].
 
 |Add a lambda route
-|link:samples/hello/src/main/kotlin/io/vaxcer/samples/hello/HelloApplication.kt[`HelloApplication.kt`] registers `GET /ping` alongside the controller routes.
+|link:samples/hello/src/main/kotlin/org/vaxcer/samples/hello/HelloApplication.kt[`HelloApplication.kt`] registers `GET /ping` alongside the controller routes.
 
 |Change the logging provider
 |vaxcer includes Logback at runtime. If your app uses another SLF4J provider, link:docs/en/guide/getting-started.md#replace-the-logging-provider[exclude Logback].

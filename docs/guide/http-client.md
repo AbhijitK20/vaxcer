@@ -88,9 +88,9 @@ class PaymentGateway(webClient: WebClient) {
 `firstOrders`는 `{"id":17,"amount":2500}` 한 줄을 `Order` 하나로 읽습니다. 주문을 최대 10개 수집합니다.
 
 ```kotlin
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.client.HttpClient
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -110,7 +110,7 @@ suspend fun firstOrders(client: OrderClient, userId: Long): List<Order> =
 `WebClient`에서는 `retrieveNdjson<T>()`로 [주문 내보내기 API](./streaming)를 호출할 수 있습니다. 두 방식은 같은 규칙을 따릅니다.
 
 ```kotlin
-import io.vaxcer.web.client.WebClient
+import org.vaxcer.web.client.WebClient
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 
@@ -131,10 +131,10 @@ suspend fun firstOrders(client: WebClient): List<Order> =
 서버가 `text/event-stream`으로 시세를 보내면 `@HttpClient` 메서드에서 `Flow<ServerSentEvent<Price>>`를 반환하세요. `WebClient`에서는 `retrieveSse<Price>()`로 같은 응답을 읽습니다.
 
 ```kotlin
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.client.HttpClient
-import io.vaxcer.web.client.WebClient
-import io.vaxcer.web.http.ServerSentEvent
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.client.HttpClient
+import org.vaxcer.web.client.WebClient
+import org.vaxcer.web.http.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
