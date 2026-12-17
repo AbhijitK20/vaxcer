@@ -27,7 +27,7 @@ mavenPublishing {
         name.set(project.name)
         description.set(provider { project.description ?: "vaxcer: ${project.name}" })
         inceptionYear.set("2026")
-        url.set("https://vaxcer.github.io/vaxcer/")
+        url.set("https://vaxcer.org/")
         licenses {
             license {
                 name.set("MIT License")
@@ -39,6 +39,7 @@ mavenPublishing {
             developer {
                 id.set("snowykte0426")
                 name.set("snowykte0426")
+                email.set("contact@vaxcer.org")
                 url.set("https://github.com/snowykte0426")
             }
         }

@@ -30,8 +30,8 @@ class ProjectTest {
         assertEquals("""rootProject.name = "demo"""", files.getValue("settings.gradle.kts"))
         val script = files.getValue("build.gradle.kts")
         assertTrue("com.example.AppKt" in script)
-        assertTrue("io.github.vaxcer:vaxcer:" in script)
-        assertFalse("io.github.vaxcer:vaxcer-" in script)
+        assertTrue("org.vaxcer:vaxcer:" in script)
+        assertFalse("org.vaxcer:vaxcer-" in script)
         assertFalse("com.google.devtools.ksp" in script)
     }
 
@@ -45,7 +45,7 @@ class ProjectTest {
         assertTrue("src/main/kotlin/com/example/orders/App.kt" in files)
         assertTrue("com.google.devtools.ksp" in script)
         assertTrue("vaxcer-ksp:" in script)
-        assertEquals("io.github.vaxcer:vaxcer:1.4.0" in script, "vaxcer-openapi:" in script)
+        assertEquals("org.vaxcer:vaxcer:1.4.1" in script, "vaxcer-openapi:" in script)
         assertTrue("org.postgresql:r2dbc-postgresql:" in script)
         assertEquals(1, script.lines().count { "vaxcer-data:" in it })
         assertFalse("redis" in script)

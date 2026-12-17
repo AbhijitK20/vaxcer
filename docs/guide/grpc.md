@@ -12,7 +12,7 @@ description: grpc-kotlin 서비스를 실행하고 호출마다 제한 시간을
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-grpc:1.5.0")
+    implementation("org.vaxcer:vaxcer-grpc:1.5.0")
 }
 ```
 

@@ -7,7 +7,7 @@ description: Prometheus로 HTTP 요청, DB 연결 풀, 메시지 처리, JVM 지
 HTTP 요청, DB 연결 풀, 메시지 처리 지표를 Prometheus로 수집하려면 `vaxcer-metrics` 모듈을 추가하세요.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-metrics:1.5.0")
+implementation("org.vaxcer:vaxcer-metrics:1.5.0")
 ```
 
 메트릭은 기본으로 꺼져 있습니다. `application.toml`에서 수집을 켜고 `runVaxcer`로 앱을 시작하세요.

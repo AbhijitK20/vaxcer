@@ -10,10 +10,10 @@ description: Vaxel의 suspend 함수로 GraphQL 쿼리, 뮤테이션, 구독을 
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.5.0")
+    implementation("org.vaxcer:vaxcer:1.5.0")
     implementation("com.graphql-java:graphql-java:26.2")
     runtimeOnly("org.jetbrains.kotlinx:kotlinx-coroutines-reactive:1.11.0")
-    ksp("io.github.vaxcer:vaxcer-ksp:1.5.0")
+    ksp("org.vaxcer:vaxcer-ksp:1.5.0")
 }
 ```
 

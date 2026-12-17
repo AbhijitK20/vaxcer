@@ -8,7 +8,7 @@ description: MongoDB 코루틴 클라이언트 설정과 트랜잭션, 준비 �
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-mongodb:1.5.0")
+    implementation("org.vaxcer:vaxcer-data-mongodb:1.5.0")
 }
 ```
 

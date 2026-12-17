@@ -8,7 +8,7 @@ Kotlin 앱에 `vaxcer-shell`을 추가하면 서비스에 명령을 보낼 수 �
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-shell:1.5.0")
+    implementation("org.vaxcer:vaxcer-shell:1.5.0")
 }
 ```
 

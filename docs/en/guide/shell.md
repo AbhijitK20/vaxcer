@@ -8,7 +8,7 @@ Add `vaxcer-shell` to a Kotlin application to run a command against its services
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-shell:1.5.0")
+    implementation("org.vaxcer:vaxcer-shell:1.5.0")
 }
 ```
 

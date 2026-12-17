@@ -8,7 +8,7 @@ Add `vaxcer-data-mongodb` to inject the `MongoClient` and `MongoDatabase` types 
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-mongodb:1.5.0")
+    implementation("org.vaxcer:vaxcer-data-mongodb:1.5.0")
 }
 ```
 
