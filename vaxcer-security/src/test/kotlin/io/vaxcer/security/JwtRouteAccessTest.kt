@@ -34,6 +34,20 @@ class JwtRouteAccessTest {
     private val required = SecurityRule(HttpMethod.GET, "/users/{id}", AccessMode.REQUIRE, setOf("read"), setOf("user"))
 
     @Test
+    fun `an exact protocol rule authenticates the caller in the request context`() = runBlocking(RequestContext("rpc")) {
+        val rule = required.copy(method = HttpMethod.POST, path = "/demo.Echo/Say")
+        val policy = JwtRouteAccess(listOf(rule)) { principal }
+        val headers = listOf("Bearer token")
+
+        assertEquals(401, policy.authorize(rule.method, rule.path, headers + headers)?.code)
+        assertEquals(403, policy.authorize(HttpMethod.GET, rule.path, headers)?.code)
+        assertEquals(403, policy.authorize(rule.method, "/demo.Echo/Other", headers)?.code)
+        assertNull(currentPrincipalOrNull())
+        assertNull(policy.authorize(rule.method, rule.path, headers))
+        assertEquals(principal, currentPrincipalOrNull())
+    }
+
+    @Test
     fun `when the token grants the required scopes and roles then the principal becomes available`() = runBlocking(RequestContext("test")) {
         val policy = JwtRouteAccess(listOf(required)) { principal }
         request.headers["Authorization"] = "Bearer token"

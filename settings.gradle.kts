@@ -26,6 +26,7 @@ includePublishedLibraries(
     "vaxcer-core",
     "vaxcer-shell",
     "vaxcer-runtime",
+    "vaxcer-grpc",
     "vaxcer-web",
     "vaxcer-data",
     "vaxcer-data:vaxcer-data-exposed",

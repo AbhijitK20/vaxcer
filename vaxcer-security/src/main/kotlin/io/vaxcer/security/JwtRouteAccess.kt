@@ -3,6 +3,7 @@ package io.vaxcer.security
 import io.vaxcer.runtime.currentRequestContext
 import io.vaxcer.runtime.currentRequestContextOrNull
 import io.vaxcer.web.http.HttpHeaders
+import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
@@ -17,7 +18,7 @@ public data class SecurityPrincipal(val subject: String, val scopes: Set<String>
 
 private const val PRINCIPAL_KEY = "io.vaxcer.security.principal"
 
-/** Authentication details for the current request, or null on public routes and outside an HTTP request. */
+/** Authentication details for the current request, or null on public routes and outside a request. */
 public suspend fun currentPrincipalOrNull(): SecurityPrincipal? =
     currentRequestContextOrNull()?.get(PRINCIPAL_KEY) as? SecurityPrincipal
 
@@ -59,10 +60,15 @@ public class JwtRouteAccess internal constructor(
         })
     }.rule
 
-    override suspend fun authorize(request: HttpRequest, route: Route): HttpResponse? {
-        val rule = ruleFor(route)
+    override suspend fun authorize(request: HttpRequest, route: Route): HttpResponse? =
+        authorize(ruleFor(route), request.headers.getAll("Authorization"))
+
+    /** Apply an exact configured rule to a protocol endpoint and store the principal in its request context. */
+    public suspend fun authorize(method: HttpMethod, path: String, authorization: List<String>): HttpStatus? =
+        authorize(rules[method to path], authorization)?.status
+
+    private suspend fun authorize(rule: SecurityRule?, headers: List<String>): HttpResponse? {
         if (rule?.access == AccessMode.PUBLIC) return null
-        val headers = request.headers.getAll("Authorization")
         if (headers.isEmpty()) return challenge(HttpStatus.UNAUTHORIZED, "Bearer")
         val token = headers.singleOrNull()?.let { BEARER.matchEntire(it)?.groupValues?.get(1) }
         val principal = token?.let { verify(it) } ?: return challenge(HttpStatus.UNAUTHORIZED, "Bearer error=\"invalid_token\"")

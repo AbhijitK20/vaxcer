@@ -12,7 +12,7 @@ runtime:
 
 web:
   - changed-files:
-      - any-glob-to-any-file: 'vaxcer-web/**'
+      - any-glob-to-any-file: ['vaxcer-web/**', 'vaxcer-grpc/**']
 
 data:
   - changed-files:
