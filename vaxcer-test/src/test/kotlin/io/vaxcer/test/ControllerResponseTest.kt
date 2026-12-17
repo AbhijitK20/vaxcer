@@ -44,6 +44,16 @@ class ControllerResponseTest {
     }
 
     @Test
+    fun `a 304 keeps the declared length without a stream to check`() {
+        val headers = HttpHeaders.of("Content-Length" to "5")
+        val response = HttpResponse(HttpStatus.NOT_MODIFIED, headers, stream = flow { error("Unexpected collection") })
+        val get = response.forMethod(HttpMethod.GET)
+        assertEquals("5", get.headers["Content-Length"])
+        assertNull(get.stream)
+        assertTrue(get.body.isEmpty())
+    }
+
+    @Test
     fun `a stream checks the total byte count on each collection`() = runBlocking<Unit> {
         val stream = chunks(3)
         repeat(2) { assertEquals(2, stream.count()) }
