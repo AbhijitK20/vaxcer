@@ -108,7 +108,7 @@ class CsrfFilterTest {
                 sessions.filter(request(HttpMethod.GET)) {
                     csrf.filter(it) {
                         tokens = withContext(Dispatchers.Default) { List(16) { async { currentCsrfToken() } }.awaitAll() }
-                        stored = currentSession()["io.vaxcer.security.csrf"]
+                        stored = currentSession()["org.vaxcer.security.csrf"]
                         HttpResponse.ok("done")
                     }
                 }

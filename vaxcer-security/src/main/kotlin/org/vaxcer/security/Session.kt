@@ -115,7 +115,7 @@ public class Session internal constructor(
     }
 }
 
-private const val SESSION_SCOPE_KEY = "io.vaxcer.security.session"
+private const val SESSION_SCOPE_KEY = "org.vaxcer.security.session"
 
 /** The session of the current request. Creates a session if the request has none. Throws if sessions are disabled. */
 public suspend fun currentSession(): Session = sessionScope().get(create = true)!!

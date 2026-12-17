@@ -155,7 +155,7 @@ public suspend fun currentCsrfToken(): String =
     (currentRequestContextOrNull()?.get(CSRF_SCOPE_KEY) as? CsrfScope
         ?: error("No CSRF token is available. Set vaxcer.csrf.enabled = true and call this function while a request is handled")).token()
 
-private const val CSRF_SCOPE_KEY = "io.vaxcer.security.csrf"
+private const val CSRF_SCOPE_KEY = "org.vaxcer.security.csrf"
 
 private fun segments(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }
 

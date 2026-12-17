@@ -9,14 +9,14 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 /**
- * Logs one line per request to the `io.vaxcer.access` logger at INFO level:
+ * Logs one line per request to the `org.vaxcer.access` logger at INFO level:
  * `client "METHOD /path" status bytes durationms`.
  *
  * The line omits the query string, which can contain secrets. For a streaming response,
  * the filter logs when the stream ends and reports the bytes the stream produced.
  * The request ID is in the MDC, so a log pattern with `%X{requestId}` includes it.
  */
-public class AccessLogFilter(private val log: Logger = LoggerFactory.getLogger("io.vaxcer.access")) : WebFilter, Ordered {
+public class AccessLogFilter(private val log: Logger = LoggerFactory.getLogger("org.vaxcer.access")) : WebFilter, Ordered {
     override val order: Int = Ordered.HIGHEST + 20
 
     override suspend fun filter(request: HttpRequest, chain: FilterChain): HttpResponse {

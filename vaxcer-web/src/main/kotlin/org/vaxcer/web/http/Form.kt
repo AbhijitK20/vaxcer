@@ -102,8 +102,8 @@ public class Form(
 
     public companion object {
         public val EMPTY: Form = Form(emptyMap())
-        internal const val ATTRIBUTE = "io.vaxcer.web.form"
-        internal const val CONFIG_ATTRIBUTE = "io.vaxcer.web.multipart"
+        internal const val ATTRIBUTE = "org.vaxcer.web.form"
+        internal const val CONFIG_ATTRIBUTE = "org.vaxcer.web.multipart"
         private val DEFAULT_CONFIG = MultipartConfig()
 
         /** Parses [body] by its [contentType]. Throws a 415 response exception for other media types, 413 when a limit is exceeded, and 400 for a malformed body. */

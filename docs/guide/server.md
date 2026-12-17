@@ -173,7 +173,7 @@ trusted-proxies = ["10.0.0.0/8"]
 enabled = true
 ```
 
-요청마다 `io.vaxcer.access` 로거에 INFO 수준으로 한 줄을 기록합니다.
+요청마다 `org.vaxcer.access` 로거에 INFO 수준으로 한 줄을 기록합니다.
 
 ```text
 203.0.113.7 "GET /orders/42" 200 512 3ms
@@ -181,7 +181,7 @@ enabled = true
 
 순서대로 클라이언트 주소, 메서드, 경로, 상태 코드, 본문 바이트 수, 처리 시간입니다. 쿼리 문자열에는 토큰 같은 비밀이 들어 있을 수 있어서 기록하지 않습니다. 스트리밍 응답은 스트림이 끝날 때 기록하고, 전송이 중단되면 줄 끝에 `incomplete`를 붙입니다. forwarded 헤더 처리를 켜면 클라이언트 주소는 원래 클라이언트의 주소입니다.
 
-액세스 로그를 별도 파일로 보내려면 로깅 설정에서 `io.vaxcer.access` 로거를 다른 appender에 연결하세요. 로그 패턴에 `%X{requestId}`를 넣으면 요청 ID도 함께 남습니다.
+액세스 로그를 별도 파일로 보내려면 로깅 설정에서 `org.vaxcer.access` 로거를 다른 appender에 연결하세요. 로그 패턴에 `%X{requestId}`를 넣으면 요청 ID도 함께 남습니다.
 
 ## 정상 종료
 

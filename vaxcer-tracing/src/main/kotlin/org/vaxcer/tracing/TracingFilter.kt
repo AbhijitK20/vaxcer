@@ -89,6 +89,6 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
     }
 
     internal companion object {
-        const val INSTRUMENTATION = "io.vaxcer"
+        const val INSTRUMENTATION = "org.vaxcer"
     }
 }

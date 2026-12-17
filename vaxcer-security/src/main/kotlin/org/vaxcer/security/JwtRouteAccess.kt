@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** User identity from a token whose signature and claims have been verified. */
 public data class SecurityPrincipal(val subject: String, val scopes: Set<String>, val roles: Set<String>)
 
-private const val PRINCIPAL_KEY = "io.vaxcer.security.principal"
+private const val PRINCIPAL_KEY = "org.vaxcer.security.principal"
 
 /** Authentication details for the current request, or null on public routes and outside a request. */
 public suspend fun currentPrincipalOrNull(): SecurityPrincipal? =
