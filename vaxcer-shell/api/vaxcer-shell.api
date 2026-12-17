@@ -1,48 +1,48 @@
-public final class io/vaxcer/devtools/DevToolsModule : io/vaxcer/core/VaxcerModule {
+public final class org/vaxcer/devtools/DevToolsModule : org/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun configure (Lorg/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
 }
 
-public abstract interface class io/vaxcer/devtools/DiagnosticCheck {
+public abstract interface class org/vaxcer/devtools/DiagnosticCheck {
 	public abstract fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getName ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/devtools/DiagnosticStatus : java/lang/Enum {
-	public static final field FAIL Lio/vaxcer/devtools/DiagnosticStatus;
-	public static final field PASS Lio/vaxcer/devtools/DiagnosticStatus;
-	public static final field WARN Lio/vaxcer/devtools/DiagnosticStatus;
+public final class org/vaxcer/devtools/DiagnosticStatus : java/lang/Enum {
+	public static final field FAIL Lorg/vaxcer/devtools/DiagnosticStatus;
+	public static final field PASS Lorg/vaxcer/devtools/DiagnosticStatus;
+	public static final field WARN Lorg/vaxcer/devtools/DiagnosticStatus;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/vaxcer/devtools/DiagnosticStatus;
-	public static fun values ()[Lio/vaxcer/devtools/DiagnosticStatus;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vaxcer/devtools/DiagnosticStatus;
+	public static fun values ()[Lorg/vaxcer/devtools/DiagnosticStatus;
 }
 
-public abstract interface annotation class io/vaxcer/shell/Argument : java/lang/annotation/Annotation {
+public abstract interface annotation class org/vaxcer/shell/Argument : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
 }
 
-public abstract interface annotation class io/vaxcer/shell/Command : java/lang/annotation/Annotation {
+public abstract interface annotation class org/vaxcer/shell/Command : java/lang/annotation/Annotation {
 	public abstract fun description ()Ljava/lang/String;
 	public abstract fun name ()Ljava/lang/String;
 }
 
-public abstract interface annotation class io/vaxcer/shell/Option : java/lang/annotation/Annotation {
+public abstract interface annotation class org/vaxcer/shell/Option : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
 }
 
-public abstract interface annotation class io/vaxcer/shell/ShellComponent : java/lang/annotation/Annotation {
+public abstract interface annotation class org/vaxcer/shell/ShellComponent : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/shell/ShellKt {
+public final class org/vaxcer/shell/ShellKt {
 	public static final fun runShell (Lkotlin/reflect/KClass;[Ljava/lang/String;Lkotlin/jvm/functions/Function1;)I
 	public static synthetic fun runShell$default (Lkotlin/reflect/KClass;[Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)I
 }
 
-public final class io/vaxcer/shell/ShellModule : io/vaxcer/core/VaxcerModule {
+public final class org/vaxcer/shell/ShellModule : org/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun configure (Lorg/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
 }
 

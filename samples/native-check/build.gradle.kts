@@ -16,13 +16,13 @@ dependencies {
 }
 
 application {
-    mainClass.set("io.vaxcer.samples.nativecheck.NativeCheckApplicationKt")
+    mainClass.set("org.vaxcer.samples.nativecheck.NativeCheckApplicationKt")
 }
 
 graalvmNative {
     toolchainDetection.set(false)
     binaries.named("main") {
         imageName.set("native-check")
-        mainClass.set("io.vaxcer.samples.nativecheck.NativeCheckApplicationKt")
+        mainClass.set("org.vaxcer.samples.nativecheck.NativeCheckApplicationKt")
     }
 }

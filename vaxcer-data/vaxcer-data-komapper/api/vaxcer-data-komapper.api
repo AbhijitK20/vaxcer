@@ -1,13 +1,13 @@
-public final class io/vaxcer/data/komapper/KomapperAdapter {
-	public fun <init> (Lio/vaxcer/data/DatabaseClient;Lorg/komapper/r2dbc/R2dbcDatabaseConfig;)V
-	public synthetic fun <init> (Lio/vaxcer/data/DatabaseClient;Lorg/komapper/r2dbc/R2dbcDatabaseConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class org/vaxcer/data/komapper/KomapperAdapter {
+	public fun <init> (Lorg/vaxcer/data/DatabaseClient;Lorg/komapper/r2dbc/R2dbcDatabaseConfig;)V
+	public synthetic fun <init> (Lorg/vaxcer/data/DatabaseClient;Lorg/komapper/r2dbc/R2dbcDatabaseConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getDatabase ()Lorg/komapper/r2dbc/R2dbcDatabase;
 	public final fun transaction (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/data/komapper/KomapperModule : io/vaxcer/core/VaxcerModule {
+public final class org/vaxcer/data/komapper/KomapperModule : org/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun configure (Lorg/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
 }
 

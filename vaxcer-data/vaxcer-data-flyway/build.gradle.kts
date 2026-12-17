@@ -5,7 +5,7 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.data.flyway.FlywayProperties", "vaxcer.data.flyway")
+    arg("vaxcer.bind.org.vaxcer.data.flyway.FlywayProperties", "vaxcer.data.flyway")
     arg("vaxcer.key.vaxcer.data.flyway.enabled", "kotlin.Boolean")
 }
 

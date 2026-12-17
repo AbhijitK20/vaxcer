@@ -1,11 +1,11 @@
 package bench
 
-import io.vaxcer.runVaxcer
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
-import io.vaxcer.web.annotation.PathVariable
-import io.vaxcer.web.annotation.RequestParam
-import io.vaxcer.web.http.HttpResponse
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.RequestParam
+import org.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.delay
 
 class VaxcerBench

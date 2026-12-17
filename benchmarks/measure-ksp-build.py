@@ -49,8 +49,8 @@ def main():
         for revision in range(5):
             source.write_text(f"""package bench
 
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
 
 @Controller
 class BuildTimingController {{

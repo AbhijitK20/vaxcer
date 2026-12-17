@@ -5,7 +5,7 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.data.rabbitmq.RabbitMqProperties", "vaxcer.messaging.rabbitmq")
+    arg("vaxcer.bind.org.vaxcer.data.rabbitmq.RabbitMqProperties", "vaxcer.messaging.rabbitmq")
 }
 
 description = "RabbitMQ publisher and consumer support for Vaxcer"

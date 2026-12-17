@@ -1,67 +1,67 @@
-public final class io/vaxcer/test/ControllerTestClient {
-	public fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Lio/vaxcer/web/routing/ApiVersionConfig;)V
-	public synthetic fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Lio/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Ljakarta/validation/Validator;Lio/vaxcer/web/routing/ApiVersionConfig;)V
-	public synthetic fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Ljakarta/validation/Validator;Lio/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun exchange (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun exchange$default (Lio/vaxcer/test/ControllerTestClient;Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+public final class org/vaxcer/test/ControllerTestClient {
+	public fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Ljakarta/validation/Validator;Lorg/vaxcer/web/routing/ApiVersionConfig;)V
+	public synthetic fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Ljakarta/validation/Validator;Lorg/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Lorg/vaxcer/web/routing/ApiVersionConfig;)V
+	public synthetic fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Lorg/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun exchange (Lorg/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun exchange$default (Lorg/vaxcer/test/ControllerTestClient;Lorg/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun get (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun get$default (Lio/vaxcer/test/ControllerTestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun get$default (Lorg/vaxcer/test/ControllerTestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun post (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun post$default (Lio/vaxcer/test/ControllerTestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun request (Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun request$default (Lio/vaxcer/test/ControllerTestClient;Lio/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun post$default (Lorg/vaxcer/test/ControllerTestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun request (Lorg/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun request$default (Lorg/vaxcer/test/ControllerTestClient;Lorg/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/test/MultipartBody {
+public final class org/vaxcer/test/MultipartBody {
 	public final fun field (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun file (Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;)V
-	public static synthetic fun file$default (Lio/vaxcer/test/MultipartBody;Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun file$default (Lorg/vaxcer/test/MultipartBody;Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;ILjava/lang/Object;)V
 }
 
-public final class io/vaxcer/test/RecordingMailSender : io/vaxcer/mail/MailSender {
+public final class org/vaxcer/test/RecordingMailSender : org/vaxcer/mail/MailSender {
 	public fun <init> ()V
 	public final fun clear ()V
 	public final fun getSentMessages ()Ljava/util/List;
-	public fun send (Lio/vaxcer/mail/MailMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Lorg/vaxcer/mail/MailMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/test/TestApplication : java/lang/AutoCloseable {
+public final class org/vaxcer/test/TestApplication : java/lang/AutoCloseable {
 	public fun close ()V
-	public final fun getApplication ()Lio/vaxcer/VaxcerApplication;
-	public final fun getClient ()Lio/vaxcer/test/TestClient;
+	public final fun getApplication ()Lorg/vaxcer/VaxcerApplication;
+	public final fun getClient ()Lorg/vaxcer/test/TestClient;
 	public final fun getPort ()I
 	public final fun vaxel (Lkotlin/reflect/KClass;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/test/TestApplicationKt {
-	public static final fun startTestApplication (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestApplication;
-	public static synthetic fun startTestApplication$default (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestApplication;
+public final class org/vaxcer/test/TestApplicationKt {
+	public static final fun startTestApplication (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestApplication;
+	public static synthetic fun startTestApplication$default (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestApplication;
 }
 
-public final class io/vaxcer/test/TestClient {
+public final class org/vaxcer/test/TestClient {
 	public fun <init> (Ljava/lang/String;Ltools/jackson/databind/json/JsonMapper;)V
-	public final fun delete (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestResponse;
-	public static synthetic fun delete$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
-	public final fun get (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestResponse;
-	public static synthetic fun get$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
+	public final fun delete (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
+	public static synthetic fun delete$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun get (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
+	public static synthetic fun get$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
 	public final fun getBaseUrl ()Ljava/lang/String;
 	public final fun getMapper ()Ltools/jackson/databind/json/JsonMapper;
-	public final fun head (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestResponse;
-	public static synthetic fun head$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
-	public final fun patch (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestResponse;
-	public static synthetic fun patch$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
-	public final fun post (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestResponse;
-	public static synthetic fun post$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
-	public final fun put (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestResponse;
-	public static synthetic fun put$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
-	public final fun request (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lio/vaxcer/test/TestResponse;
-	public static synthetic fun request$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/vaxcer/test/TestResponse;
-	public final fun webSocket (Ljava/lang/String;Ljava/util/Map;Ljava/time/Duration;)Lio/vaxcer/test/TestWebSocket;
-	public static synthetic fun webSocket$default (Lio/vaxcer/test/TestClient;Ljava/lang/String;Ljava/util/Map;Ljava/time/Duration;ILjava/lang/Object;)Lio/vaxcer/test/TestWebSocket;
+	public final fun head (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
+	public static synthetic fun head$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun patch (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
+	public static synthetic fun patch$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun post (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
+	public static synthetic fun post$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun put (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
+	public static synthetic fun put$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun request (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
+	public static synthetic fun request$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun webSocket (Ljava/lang/String;Ljava/util/Map;Ljava/time/Duration;)Lorg/vaxcer/test/TestWebSocket;
+	public static synthetic fun webSocket$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Ljava/util/Map;Ljava/time/Duration;ILjava/lang/Object;)Lorg/vaxcer/test/TestWebSocket;
 }
 
-public final class io/vaxcer/test/TestRequest {
+public final class org/vaxcer/test/TestRequest {
 	public final fun bearer (Ljava/lang/String;)V
 	public final fun body ([BLjava/lang/String;)V
 	public final fun cookie (Ljava/lang/String;Ljava/lang/String;)V
@@ -75,12 +75,12 @@ public final class io/vaxcer/test/TestRequest {
 	public final fun setTimeout (Ljava/time/Duration;)V
 }
 
-public final class io/vaxcer/test/TestResponse {
-	public final fun expectBody (Ljava/lang/Object;)Lio/vaxcer/test/TestResponse;
-	public final fun expectCookie (Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/test/TestResponse;
-	public final fun expectHeader (Ljava/lang/String;Ljava/lang/String;)Lio/vaxcer/test/TestResponse;
-	public final fun expectJson (Ljava/lang/String;Ljava/lang/Object;)Lio/vaxcer/test/TestResponse;
-	public final fun expectStatus (I)Lio/vaxcer/test/TestResponse;
+public final class org/vaxcer/test/TestResponse {
+	public final fun expectBody (Ljava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun expectCookie (Ljava/lang/String;Ljava/lang/String;)Lorg/vaxcer/test/TestResponse;
+	public final fun expectHeader (Ljava/lang/String;Ljava/lang/String;)Lorg/vaxcer/test/TestResponse;
+	public final fun expectJson (Ljava/lang/String;Ljava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun expectStatus (I)Lorg/vaxcer/test/TestResponse;
 	public final fun getBody ()Ljava/lang/String;
 	public final fun getBytes ()[B
 	public final fun getCookies ()Ljava/util/Map;
@@ -91,7 +91,7 @@ public final class io/vaxcer/test/TestResponse {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/test/TestWebSocket : java/lang/AutoCloseable {
+public final class org/vaxcer/test/TestWebSocket : java/lang/AutoCloseable {
 	public final fun awaitClose ()I
 	public fun close ()V
 	public final fun receiveBinary ()[B
@@ -100,26 +100,26 @@ public final class io/vaxcer/test/TestWebSocket : java/lang/AutoCloseable {
 	public final fun send ([B)V
 }
 
-public final class io/vaxcer/test/VaxcerExtension : org/junit/jupiter/api/extension/BeforeAllCallback, org/junit/jupiter/api/extension/ParameterResolver {
+public final class org/vaxcer/test/VaxcerExtension : org/junit/jupiter/api/extension/BeforeAllCallback, org/junit/jupiter/api/extension/ParameterResolver {
 	public fun <init> ()V
 	public fun beforeAll (Lorg/junit/jupiter/api/extension/ExtensionContext;)V
 	public fun resolveParameter (Lorg/junit/jupiter/api/extension/ParameterContext;Lorg/junit/jupiter/api/extension/ExtensionContext;)Ljava/lang/Object;
 	public fun supportsParameter (Lorg/junit/jupiter/api/extension/ParameterContext;Lorg/junit/jupiter/api/extension/ExtensionContext;)Z
 }
 
-public abstract interface annotation class io/vaxcer/test/VaxcerTest : java/lang/annotation/Annotation {
+public abstract interface annotation class org/vaxcer/test/VaxcerTest : java/lang/annotation/Annotation {
 	public abstract fun application ()Ljava/lang/Class;
 	public abstract fun configurer ()Ljava/lang/Class;
 	public abstract fun profiles ()[Ljava/lang/String;
 	public abstract fun properties ()[Ljava/lang/String;
 }
 
-public abstract interface class io/vaxcer/test/VaxcerTestConfigurer {
-	public abstract fun configure (Lio/vaxcer/VaxcerBuilder;)V
+public abstract interface class org/vaxcer/test/VaxcerTestConfigurer {
+	public abstract fun configure (Lorg/vaxcer/VaxcerBuilder;)V
 }
 
-public final class io/vaxcer/test/VaxcerTestConfigurer$None : io/vaxcer/test/VaxcerTestConfigurer {
+public final class org/vaxcer/test/VaxcerTestConfigurer$None : org/vaxcer/test/VaxcerTestConfigurer {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/VaxcerBuilder;)V
+	public fun configure (Lorg/vaxcer/VaxcerBuilder;)V
 }
 

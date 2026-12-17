@@ -1,6 +1,6 @@
-public final class io/vaxcer/data/flyway/FlywayModule : io/vaxcer/core/VaxcerModule {
+public final class org/vaxcer/data/flyway/FlywayModule : org/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun configure (Lorg/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
 }
 

@@ -6,7 +6,7 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.data.redis.RedisProperties", "vaxcer.data.redis")
+    arg("vaxcer.bind.org.vaxcer.data.redis.RedisProperties", "vaxcer.data.redis")
     arg("vaxcer.key.vaxcer.data.redis.fail-fast", "kotlin.Boolean")
 }
 

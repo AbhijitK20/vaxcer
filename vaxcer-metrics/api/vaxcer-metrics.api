@@ -1,6 +1,6 @@
-public final class io/vaxcer/metrics/MetricsModule : io/vaxcer/core/VaxcerModule {
+public final class org/vaxcer/metrics/MetricsModule : org/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun configure (Lorg/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
 }
 

@@ -1,9 +1,9 @@
 package mixed
 
-import io.vaxcer.runVaxcer
-import io.vaxcer.web.annotation.Blocking
-import io.vaxcer.web.annotation.Controller
-import io.vaxcer.web.annotation.GetMapping
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Blocking
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
 import java.nio.file.Files
 import java.nio.file.Path
 

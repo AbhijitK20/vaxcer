@@ -5,12 +5,12 @@ plugins {
 }
 
 ksp {
-    arg("vaxcer.bind.io.vaxcer.ServerProperties", "vaxcer.server")
-    arg("vaxcer.bind.io.vaxcer.VaxcerProperties", "vaxcer")
-    arg("vaxcer.bind.io.vaxcer.StaticProperties", "vaxcer.static")
-    arg("vaxcer.bind.io.vaxcer.HealthProperties", "vaxcer.health")
-    arg("vaxcer.bind.io.vaxcer.HttpClientProperties", "vaxcer.http.client")
-    arg("vaxcer.bind.io.vaxcer.mail.MailProperties", "vaxcer.mail")
+    arg("vaxcer.bind.org.vaxcer.ServerProperties", "vaxcer.server")
+    arg("vaxcer.bind.org.vaxcer.VaxcerProperties", "vaxcer")
+    arg("vaxcer.bind.org.vaxcer.StaticProperties", "vaxcer.static")
+    arg("vaxcer.bind.org.vaxcer.HealthProperties", "vaxcer.health")
+    arg("vaxcer.bind.org.vaxcer.HttpClientProperties", "vaxcer.http.client")
+    arg("vaxcer.bind.org.vaxcer.mail.MailProperties", "vaxcer.mail")
 }
 
 description = "A coroutine-based web framework for Kotlin with an embedded Netty server"

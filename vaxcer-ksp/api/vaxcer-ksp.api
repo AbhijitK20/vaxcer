@@ -1,4 +1,4 @@
-public final class io/vaxcer/ksp/VaxcerProcessorProvider : com/google/devtools/ksp/processing/SymbolProcessorProvider {
+public final class org/vaxcer/ksp/VaxcerProcessorProvider : com/google/devtools/ksp/processing/SymbolProcessorProvider {
 	public fun <init> ()V
 	public fun create (Lcom/google/devtools/ksp/processing/SymbolProcessorEnvironment;)Lcom/google/devtools/ksp/processing/SymbolProcessor;
 }

@@ -1,0 +1,28 @@
+package org.vaxcer.core
+
+/**
+ * Sets the execution order among Vaxels of the same kind, such as filters or interceptors. Lower values run first. The default is zero.
+ * Annotate the class with [Order] or implement [Ordered]. [Ordered] takes precedence when both are present.
+ */
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.RUNTIME)
+@MustBeDocumented
+public annotation class Order(val value: Int)
+
+public interface Ordered {
+    public val order: Int
+
+    public companion object {
+        public const val HIGHEST: Int = Int.MIN_VALUE
+        public const val LOWEST: Int = Int.MAX_VALUE
+        public const val DEFAULT: Int = 0
+
+        public fun orderOf(instance: Any): Int =
+            (instance as? Ordered)?.order
+                ?: instance::class.java.getAnnotation(Order::class.java)?.value
+                ?: DEFAULT
+    }
+}
+
+/** Sorts by [Ordered.orderOf], preserving the original order for ties. */
+public fun <T : Any> Iterable<T>.sortedByOrder(): List<T> = sortedBy { Ordered.orderOf(it) }

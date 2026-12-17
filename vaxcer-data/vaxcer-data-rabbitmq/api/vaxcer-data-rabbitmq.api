@@ -1,11 +1,11 @@
-public final class io/vaxcer/data/rabbitmq/RabbitMqModule : io/vaxcer/core/VaxcerModule {
+public final class org/vaxcer/data/rabbitmq/RabbitMqModule : org/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun configure (Lorg/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/data/rabbitmq/RabbitMqPublisher : io/vaxcer/messaging/MessagePublisher {
-	public fun publish (Ljava/lang/String;Lio/vaxcer/messaging/Message;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun publish (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/messaging/Message;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+public final class org/vaxcer/data/rabbitmq/RabbitMqPublisher : org/vaxcer/messaging/MessagePublisher {
+	public final fun publish (Ljava/lang/String;Ljava/lang/String;Lorg/vaxcer/messaging/Message;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun publish (Ljava/lang/String;Lorg/vaxcer/messaging/Message;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

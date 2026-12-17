@@ -1,31 +1,31 @@
-public class io/vaxcer/data/kafka/InvalidKafkaCheckpointException : java/lang/IllegalStateException {
+public class org/vaxcer/data/kafka/InvalidKafkaCheckpointException : java/lang/IllegalStateException {
 	public fun <init> (Ljava/lang/String;)V
 }
 
-public abstract interface class io/vaxcer/data/kafka/KafkaCheckpointSubscription : io/vaxcer/data/kafka/KafkaSubscription {
+public abstract interface class org/vaxcer/data/kafka/KafkaCheckpointSubscription : org/vaxcer/data/kafka/KafkaSubscription {
 	public fun getCommitOffsetsToKafka ()Z
 	public abstract fun nextOffset (Lorg/apache/kafka/common/TopicPartition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun nextOffsets (Ljava/util/Collection;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/data/kafka/KafkaCheckpointSubscription$DefaultImpls {
-	public static fun getCommitOffsetsToKafka (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;)Z
-	public static fun getRebalanceListener (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;)Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
-	public static fun nextOffsets (Lio/vaxcer/data/kafka/KafkaCheckpointSubscription;Ljava/util/Collection;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+public final class org/vaxcer/data/kafka/KafkaCheckpointSubscription$DefaultImpls {
+	public static fun getCommitOffsetsToKafka (Lorg/vaxcer/data/kafka/KafkaCheckpointSubscription;)Z
+	public static fun getRebalanceListener (Lorg/vaxcer/data/kafka/KafkaCheckpointSubscription;)Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
+	public static fun nextOffsets (Lorg/vaxcer/data/kafka/KafkaCheckpointSubscription;Ljava/util/Collection;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/data/kafka/KafkaModule : io/vaxcer/core/VaxcerModule {
+public final class org/vaxcer/data/kafka/KafkaModule : org/vaxcer/core/VaxcerModule {
 	public fun <init> ()V
-	public fun configure (Lio/vaxcer/core/container/VaxelContainer;)V
+	public fun configure (Lorg/vaxcer/core/container/VaxelContainer;)V
 	public fun getName ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/data/kafka/KafkaOffsetRange {
+public final class org/vaxcer/data/kafka/KafkaOffsetRange {
 	public fun <init> (JJ)V
 	public final fun component1 ()J
 	public final fun component2 ()J
-	public final fun copy (JJ)Lio/vaxcer/data/kafka/KafkaOffsetRange;
-	public static synthetic fun copy$default (Lio/vaxcer/data/kafka/KafkaOffsetRange;JJILjava/lang/Object;)Lio/vaxcer/data/kafka/KafkaOffsetRange;
+	public final fun copy (JJ)Lorg/vaxcer/data/kafka/KafkaOffsetRange;
+	public static synthetic fun copy$default (Lorg/vaxcer/data/kafka/KafkaOffsetRange;JJILjava/lang/Object;)Lorg/vaxcer/data/kafka/KafkaOffsetRange;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEndOffsetExclusive ()J
 	public final fun getStartOffset ()J
@@ -33,11 +33,11 @@ public final class io/vaxcer/data/kafka/KafkaOffsetRange {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/data/kafka/KafkaPartitionOwnershipException : java/lang/IllegalStateException {
+public final class org/vaxcer/data/kafka/KafkaPartitionOwnershipException : java/lang/IllegalStateException {
 	public fun <init> (Ljava/lang/String;)V
 }
 
-public final class io/vaxcer/data/kafka/KafkaProperties {
+public final class org/vaxcer/data/kafka/KafkaProperties {
 	public synthetic fun <init> (Ljava/util/List;Ljava/util/Map;JLjava/util/Map;Ljava/util/Map;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/util/List;Ljava/util/Map;JLjava/util/Map;Ljava/util/Map;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBootstrapServers ()Ljava/util/List;
@@ -48,37 +48,37 @@ public final class io/vaxcer/data/kafka/KafkaProperties {
 	public final fun getShutdownTimeout-UwyO8pc ()J
 }
 
-public final class io/vaxcer/data/kafka/KafkaPublisher : io/vaxcer/messaging/MessagePublisher, java/lang/AutoCloseable {
-	public fun <init> (Lio/vaxcer/data/kafka/KafkaProperties;)V
+public final class org/vaxcer/data/kafka/KafkaPublisher : java/lang/AutoCloseable, org/vaxcer/messaging/MessagePublisher {
+	public fun <init> (Lorg/vaxcer/data/kafka/KafkaProperties;)V
 	public fun close ()V
-	public fun publish (Ljava/lang/String;Lio/vaxcer/messaging/Message;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun publish (Ljava/lang/String;Lorg/vaxcer/messaging/Message;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun send (Lorg/apache/kafka/clients/producer/ProducerRecord;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class io/vaxcer/data/kafka/KafkaSubscription {
+public abstract interface class org/vaxcer/data/kafka/KafkaSubscription {
 	public abstract fun getGroup ()Ljava/lang/String;
 	public fun getRebalanceListener ()Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
 	public abstract fun getTopic ()Ljava/lang/String;
 	public abstract fun handle (Lorg/apache/kafka/clients/consumer/ConsumerRecord;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/data/kafka/KafkaSubscription$DefaultImpls {
-	public static fun getRebalanceListener (Lio/vaxcer/data/kafka/KafkaSubscription;)Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
+public final class org/vaxcer/data/kafka/KafkaSubscription$DefaultImpls {
+	public static fun getRebalanceListener (Lorg/vaxcer/data/kafka/KafkaSubscription;)Lorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;
 }
 
-public final class io/vaxcer/data/kafka/KafkaTopicInspector : java/lang/AutoCloseable {
-	public fun <init> (Lio/vaxcer/data/kafka/KafkaProperties;)V
+public final class org/vaxcer/data/kafka/KafkaTopicInspector : java/lang/AutoCloseable {
+	public fun <init> (Lorg/vaxcer/data/kafka/KafkaProperties;)V
 	public fun close ()V
 	public final fun inspect (Ljava/lang/String;Lorg/apache/kafka/common/IsolationLevel;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun inspect$default (Lio/vaxcer/data/kafka/KafkaTopicInspector;Ljava/lang/String;Lorg/apache/kafka/common/IsolationLevel;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun inspect$default (Lorg/vaxcer/data/kafka/KafkaTopicInspector;Ljava/lang/String;Lorg/apache/kafka/common/IsolationLevel;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/data/kafka/KafkaTopicState {
+public final class org/vaxcer/data/kafka/KafkaTopicState {
 	public fun <init> (Lorg/apache/kafka/common/Uuid;Ljava/util/Map;)V
 	public final fun component1 ()Lorg/apache/kafka/common/Uuid;
 	public final fun component2 ()Ljava/util/Map;
-	public final fun copy (Lorg/apache/kafka/common/Uuid;Ljava/util/Map;)Lio/vaxcer/data/kafka/KafkaTopicState;
-	public static synthetic fun copy$default (Lio/vaxcer/data/kafka/KafkaTopicState;Lorg/apache/kafka/common/Uuid;Ljava/util/Map;ILjava/lang/Object;)Lio/vaxcer/data/kafka/KafkaTopicState;
+	public final fun copy (Lorg/apache/kafka/common/Uuid;Ljava/util/Map;)Lorg/vaxcer/data/kafka/KafkaTopicState;
+	public static synthetic fun copy$default (Lorg/vaxcer/data/kafka/KafkaTopicState;Lorg/apache/kafka/common/Uuid;Ljava/util/Map;ILjava/lang/Object;)Lorg/vaxcer/data/kafka/KafkaTopicState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPartitions ()Ljava/util/Map;
 	public final fun getTopicId ()Lorg/apache/kafka/common/Uuid;
@@ -86,33 +86,33 @@ public final class io/vaxcer/data/kafka/KafkaTopicState {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/data/kafka/outbox/KafkaOutbox {
-	public static final field Companion Lio/vaxcer/data/kafka/outbox/KafkaOutbox$Companion;
+public final class org/vaxcer/data/kafka/outbox/KafkaOutbox {
+	public static final field Companion Lorg/vaxcer/data/kafka/outbox/KafkaOutbox$Companion;
 	public static final field EVENT_ID_HEADER Ljava/lang/String;
-	public fun <init> (Lio/vaxcer/data/DatabaseClient;)V
+	public fun <init> (Lorg/vaxcer/data/DatabaseClient;)V
 	public final fun enqueue (Ljava/lang/String;[B[BLjava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun enqueue$default (Lio/vaxcer/data/kafka/outbox/KafkaOutbox;Ljava/lang/String;[B[BLjava/util/UUID;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun publishPending (Lio/vaxcer/messaging/MessagePublisher;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun publishPending$default (Lio/vaxcer/data/kafka/outbox/KafkaOutbox;Lio/vaxcer/messaging/MessagePublisher;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun enqueue$default (Lorg/vaxcer/data/kafka/outbox/KafkaOutbox;Ljava/lang/String;[B[BLjava/util/UUID;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun publishPending (Lorg/vaxcer/messaging/MessagePublisher;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun publishPending$default (Lorg/vaxcer/data/kafka/outbox/KafkaOutbox;Lorg/vaxcer/messaging/MessagePublisher;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class io/vaxcer/data/kafka/outbox/KafkaOutbox$Companion {
+public final class org/vaxcer/data/kafka/outbox/KafkaOutbox$Companion {
 }
 
-public final class io/vaxcer/data/kafka/projection/ProjectionTopicIdMismatchException : io/vaxcer/data/kafka/InvalidKafkaCheckpointException {
+public final class org/vaxcer/data/kafka/projection/ProjectionTopicIdMismatchException : org/vaxcer/data/kafka/InvalidKafkaCheckpointException {
 	public fun <init> (Lorg/apache/kafka/common/TopicPartition;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getBrokerTopicId ()Ljava/lang/String;
 	public final fun getPartition ()Lorg/apache/kafka/common/TopicPartition;
 	public final fun getStoredTopicId ()Ljava/lang/String;
 }
 
-public final class io/vaxcer/data/kafka/projection/SqlKafkaProjection : io/vaxcer/data/kafka/KafkaCheckpointSubscription {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;Lkotlin/jvm/functions/Function3;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;ZLkotlin/jvm/functions/Function3;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;ZLkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILkotlin/jvm/functions/Function3;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/vaxcer/data/DatabaseClient;ILkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class org/vaxcer/data/kafka/projection/SqlKafkaProjection : org/vaxcer/data/kafka/KafkaCheckpointSubscription {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;Lkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;ZLkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vaxcer/data/DatabaseClient;ILjava/lang/String;ZLorg/apache/kafka/clients/consumer/ConsumerRebalanceListener;ZLkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vaxcer/data/DatabaseClient;ILkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vaxcer/data/DatabaseClient;ILkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCommitOffsetsToKafka ()Z
 	public fun getGroup ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;

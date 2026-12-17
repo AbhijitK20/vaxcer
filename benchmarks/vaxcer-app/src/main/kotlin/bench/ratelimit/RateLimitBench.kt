@@ -1,9 +1,9 @@
 package bench.ratelimit
 
-import io.vaxcer.web.filter.RateLimitFilter
-import io.vaxcer.web.http.HttpHeaders
-import io.vaxcer.web.http.HttpMethod
-import io.vaxcer.web.http.HttpRequest
+import org.vaxcer.web.filter.RateLimitFilter
+import org.vaxcer.web.http.HttpHeaders
+import org.vaxcer.web.http.HttpMethod
+import org.vaxcer.web.http.HttpRequest
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors

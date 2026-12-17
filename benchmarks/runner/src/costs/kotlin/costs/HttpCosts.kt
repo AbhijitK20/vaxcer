@@ -151,7 +151,7 @@ private fun writeSites(file: File, events: List<RecordedEvent>) {
     for (event in events) {
         if (event.eventType.name != "jdk.ObjectAllocationSample") continue
         val frames = event.stackTrace?.frames.orEmpty()
-        val method = (frames.firstOrNull { it.method.type.name.startsWith("io.vaxcer.") } ?: frames.firstOrNull())?.method
+        val method = (frames.firstOrNull { it.method.type.name.startsWith("org.vaxcer.") } ?: frames.firstOrNull())?.method
         val site = if (method == null) "unknown" else "${method.type.name}.${method.name}"
         val key = "${event.getClass("objectClass").name}\t$site"
         weights.merge(key, event.getLong("weight"), Long::plus)

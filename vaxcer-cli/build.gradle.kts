@@ -6,7 +6,7 @@ description = "Generate runnable Kotlin projects with the vaxcer command"
 
 application {
     applicationName = "vaxcer"
-    mainClass.set("io.vaxcer.cli.MainKt")
+    mainClass.set("org.vaxcer.cli.MainKt")
 }
 
 val versions = mapOf(
@@ -23,9 +23,9 @@ tasks.distTar { archiveVersion = "" }
 
 tasks.processResources {
     inputs.properties(versions)
-    filesMatching("io/vaxcer/cli/versions.properties") { expand(versions) }
+    filesMatching("org/vaxcer/cli/versions.properties") { expand(versions) }
     from(rootProject.layout.projectDirectory) {
         include("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties")
-        into("io/vaxcer/cli/project")
+        into("org/vaxcer/cli/project")
     }
 }
