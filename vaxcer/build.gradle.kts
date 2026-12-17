@@ -1,4 +1,3 @@
-// Application dependency: io.github.vaxcer:vaxcer
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.configuration-metadata")

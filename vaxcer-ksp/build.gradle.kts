@@ -1,4 +1,3 @@
-// Usage: plugins { id("com.google.devtools.ksp") }  dependencies { ksp("io.github.vaxcer:vaxcer-ksp") }
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.publish")

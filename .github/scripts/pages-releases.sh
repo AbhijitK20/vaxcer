@@ -8,7 +8,7 @@ tags=$(git tag --list 'v*' --sort=-v:refname)
 for tag in $tags; do
   [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
   version=${tag#v}
-  pom="https://repo.maven.apache.org/maven2/io/github/vaxcer/vaxcer/$version/vaxcer-$version.pom"
+  pom="https://repo.maven.apache.org/maven2/org/vaxcer/vaxcer/$version/vaxcer-$version.pom"
   status=$(curl --silent --show-error --location --head --retry 3 --output /dev/null --write-out '%{http_code}' "$pom")
   case "$status" in
     200)

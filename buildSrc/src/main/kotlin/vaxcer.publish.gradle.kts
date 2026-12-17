@@ -39,6 +39,7 @@ mavenPublishing {
             developer {
                 id.set("snowykte0426")
                 name.set("snowykte0426")
+                email.set("contact@vaxcer.org")
                 url.set("https://github.com/snowykte0426")
             }
         }
