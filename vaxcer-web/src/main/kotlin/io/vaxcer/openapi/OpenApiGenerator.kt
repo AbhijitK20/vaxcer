@@ -257,7 +257,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         if (parameters.isNotEmpty()) operation["parameters"] = parameters
         val secured = info.bearerAuth && "${route.method.name} ${route.pattern.raw}" !in info.publicRoutes
         if (info.bearerAuth && !secured) operation["security"] = emptyList<Any>()
-        operation["responses"] = responses(handler, hasInput, secured)
+        operation["responses"] = responses(handler, route.method, hasInput, secured)
         return operation
     }
 
@@ -326,7 +326,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         return content
     }
 
-    private fun responses(handler: HandlerInfo?, hasInput: Boolean, secured: Boolean): Map<String, Any?> {
+    private fun responses(handler: HandlerInfo?, method: HttpMethod, hasInput: Boolean, secured: Boolean): Map<String, Any?> {
         val responses = linkedMapOf<String, Any?>()
         if (handler == null) {
             responses["default"] = mapOf("description" to "Response")
@@ -343,7 +343,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         if (statusKey !in responses && statusKey !in documented) {
             responses[statusKey] = buildMap {
                 put("description", describe(status))
-                responseContent(handler.function.returnType, handler.findAnnotation<Produces>()?.value.orEmpty().toList())?.let { put("content", it) }
+                responseContent(handler, method, status)?.let { put("content", it) }
             }
         }
         if (handler.function.findAnnotation<RateLimit>() != null && "429" !in responses) {
@@ -357,12 +357,12 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             )
         }
         for ((code, response) in documented) {
-            responses[code] = documentedResponse(response)
+            responses[code] = documentedResponse(response, handler, method, status)
         }
         return responses.toSortedMap(compareBy { it.toIntOrNull() ?: Int.MAX_VALUE })
     }
 
-    private fun documentedResponse(response: ApiResponse): Map<String, Any?> = buildMap {
+    private fun documentedResponse(response: ApiResponse, handler: HandlerInfo, method: HttpMethod, handlerStatus: Int): Map<String, Any?> = buildMap {
         put("description", response.description.ifEmpty { describe(response.status) })
         if (response.headers.isNotEmpty()) put("headers", response.headers.associate { header ->
             header.name to buildMap {
@@ -376,7 +376,11 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             mediaTypes["application/json"] = ApiContent("application/json", response.type, ref = response.ref)
         }
         for (media in response.content) mediaTypes[media.mediaType] = media
-        if (mediaTypes.isNotEmpty()) put("content", mediaTypes.mapValues { (_, media) -> documentedMedia(media, response.status) })
+        if (mediaTypes.isNotEmpty()) {
+            put("content", mediaTypes.mapValues { (_, media) -> documentedMedia(media, response.status) })
+        } else if (response.inferReturnType && response.status == handlerStatus && handlerStatus in 200..299) {
+            responseContent(handler, method, handlerStatus)?.let { put("content", it) }
+        }
     }
 
     private fun documentedMedia(media: ApiContent, status: Int): Map<String, Any?> = buildMap {
@@ -412,8 +416,12 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     }
 
     /** Returns response content by media type, or null for an empty body. */
-    private fun responseContent(type: KType, produces: List<String>): Map<String, Any?>? {
+    private fun responseContent(handler: HandlerInfo, method: HttpMethod, status: Int): Map<String, Any?>? {
+        // RFC 9110 sends no content in a HEAD response or a 204 or 205 response.
+        if (method == HttpMethod.HEAD || status == 204 || status == 205) return null
+        val type = handler.function.returnType
         val inferred = responseContent(type) ?: return null
+        val produces = handler.findAnnotation<Produces>()?.value.orEmpty()
         if (produces.isEmpty()) return inferred
         val stream = (type.arguments.firstOrNull()?.type.takeIf { type.classifier == ResponseEntity::class } ?: type).classifier == Flow::class
         // The formats of one value share a schema. Stream formats differ, so only a listed format that the generator infers has one.

@@ -22,8 +22,9 @@ public annotation class ApiOperation(
  * [type] and [ref] are shorthand for an `application/json` body. A nonempty [ref] takes precedence over [type].
  * Use [content] for other media types or named examples.
  * Entries in [content] take precedence over the shorthand for the same media type.
- * Omit [type], [ref], and [content] to document a response without a body.
- * A response for the method's own status replaces the one generated from the return type.
+ * By default, omitting [type], [ref], and [content] documents a response without a body.
+ * Set [inferReturnType] to infer the body from the return type and `@Produces` for the method's own
+ * 2xx status (200 unless set by `@ResponseStatus`). Explicit body settings disable inference.
  */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
@@ -36,6 +37,7 @@ public annotation class ApiResponse(
     val headers: Array<ApiHeader> = [],
     val content: Array<ApiContent> = [],
     val ref: String = "",
+    val inferReturnType: Boolean = false,
 )
 
 /** A response header and the type of its value. */

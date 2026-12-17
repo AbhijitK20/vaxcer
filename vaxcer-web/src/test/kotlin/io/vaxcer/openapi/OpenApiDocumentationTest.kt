@@ -7,8 +7,11 @@ import io.vaxcer.web.annotation.Consumes
 import io.vaxcer.web.annotation.Produces
 import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestParam
+import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.http.HttpMethod.GET
+import io.vaxcer.web.http.HttpMethod.HEAD
 import io.vaxcer.web.http.HttpMethod.POST
+import io.vaxcer.web.http.HttpMethod.PUT
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.ResponseEntity
 import io.vaxcer.web.json.defaultJsonMapper
@@ -63,6 +66,40 @@ class OpenApiDocumentationTest {
         fun create(@RequestBody product: Product): Product = error("unused")
 
         fun search(@RequestParam @Min(1) @Max(100) limit: Int, @RequestBody body: Search): Result = error("unused")
+    }
+
+    class ResponseController {
+        @ApiResponse(status = 200, description = "Product list", headers = [ApiHeader("ETag")], inferReturnType = true)
+        fun list(): List<Product> = error("unused")
+
+        @ResponseStatus(201)
+        @Produces("application/vnd.example+json")
+        @ApiResponse(status = 201, inferReturnType = true)
+        @ApiResponse(status = 202, inferReturnType = true)
+        fun create(): ResponseEntity<Product> = error("unused")
+
+        @ResponseStatus(404)
+        @ApiResponse(status = 404, inferReturnType = true)
+        fun missing(): Problem = error("unused")
+
+        @ApiResponse(status = 200, inferReturnType = true)
+        fun empty() = Unit
+
+        @ApiResponse(status = 200, type = Problem::class, inferReturnType = true)
+        fun typed(): Product = error("unused")
+
+        @ApiResponse(status = 200, ref = PROBLEM_REF, inferReturnType = true)
+        fun referenced(): Product = error("unused")
+
+        @ApiResponse(status = 200, content = [ApiContent("text/plain", String::class)], inferReturnType = true)
+        fun text(): Product = error("unused")
+
+        @ResponseStatus(204)
+        @ApiResponse(status = 204, headers = [ApiHeader("ETag")], inferReturnType = true)
+        fun replace(): ResponseEntity<Product> = error("unused")
+
+        @ResponseStatus(205)
+        fun reset(): List<Product> = error("unused")
     }
 
     class SettingsController {
@@ -131,6 +168,72 @@ class OpenApiDocumentationTest {
             document.at("paths", "/products", "post", "responses", "409", "content", "application/json", "schema"),
         )
         assertEquals(listOf("200", "400", "409"), (document.at("paths", "/products", "post", "responses") as Map<*, *>).keys.toList())
+    }
+
+    @Test
+    fun `when return type inference is enabled then the description and headers accompany the array schema`() {
+        val router = Router()
+        router.documentedRoute(ResponseController::class, GET, "/products", ResponseController()::list)
+        for (version in listOf("3.1.0", "3.2.1")) {
+            val document = OpenApiGenerator(version).generate(router.routes)
+            val response = document.at("paths", "/products", "get", "responses", "200") as Map<*, *>
+            assertEquals("Product list", response["description"])
+            assertEquals(mapOf("ETag" to mapOf("schema" to mapOf("type" to "string"))), response["headers"])
+            val array = mapOf("type" to "array", "items" to mapOf("\$ref" to "#/components/schemas/Product"))
+            assertEquals(mapOf("application/json" to mapOf("schema" to array)), response["content"])
+            assertEquals("A product", document.at("components", "schemas", "Product", "description"))
+        }
+    }
+
+    @Test
+    fun `only the handler's own success status can infer a body and its declared media type`() {
+        val router = Router()
+        val controller = ResponseController()
+        router.documentedRoute(ResponseController::class, POST, "/products", controller::create)
+        router.documentedRoute(ResponseController::class, GET, "/missing", controller::missing)
+        router.documentedRoute(ResponseController::class, GET, "/empty", controller::empty)
+        val document = OpenApiGenerator().generate(router.routes)
+        val schema = mapOf("\$ref" to "#/components/schemas/Product")
+        assertEquals(
+            mapOf("application/vnd.example+json" to mapOf("schema" to schema)),
+            document.at("paths", "/products", "post", "responses", "201", "content"),
+        )
+        assertNull(document.at("paths", "/products", "post", "responses", "202", "content"))
+        assertNull(document.at("paths", "/missing", "get", "responses", "404", "content"))
+        assertNull(document.at("paths", "/empty", "get", "responses", "200", "content"))
+    }
+
+    @Test
+    fun `explicit response bodies take precedence without registering the return type`() {
+        val router = Router()
+        val controller = ResponseController()
+        router.documentedRoute(ResponseController::class, GET, "/typed", controller::typed)
+        router.documentedRoute(ResponseController::class, GET, "/referenced", controller::referenced)
+        router.documentedRoute(ResponseController::class, GET, "/text", controller::text)
+        val document = OpenApiGenerator().generate(router.routes)
+        fun content(path: String) = document.at("paths", path, "get", "responses", "200", "content")
+
+        assertEquals(mapOf("application/json" to mapOf("schema" to mapOf("\$ref" to "#/components/schemas/Problem"))), content("/typed"))
+        assertEquals(mapOf("application/json" to mapOf("schema" to mapOf("\$ref" to PROBLEM_REF))), content("/referenced"))
+        assertEquals(mapOf("text/plain" to mapOf("schema" to mapOf("type" to "string"))), content("/text"))
+        assertNull(document.at("components", "schemas", "Product"))
+    }
+
+    @Test
+    fun `HEAD operations and 204 or 205 responses keep the description and headers without a body`() {
+        val router = Router()
+        val controller = ResponseController()
+        router.documentedRoute(ResponseController::class, HEAD, "/products", controller::list)
+        router.documentedRoute(ResponseController::class, PUT, "/products", controller::replace)
+        router.documentedRoute(ResponseController::class, POST, "/products", controller::reset)
+        val document = OpenApiGenerator().generate(router.routes)
+        fun response(method: String, status: String) = document.at("paths", "/products", method, "responses", status) as Map<*, *>
+        val etag = mapOf("ETag" to mapOf("schema" to mapOf("type" to "string")))
+
+        assertEquals(mapOf("description" to "Product list", "headers" to etag), response("head", "200"))
+        assertEquals(mapOf("description" to "No Content", "headers" to etag), response("put", "204"))
+        assertEquals(mapOf("description" to "Reset Content"), response("post", "205"))
+        assertNull(document["components"])
     }
 
     @Test
