@@ -457,12 +457,13 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             )
         })
 
-        MailModule().configure(container)
-        GraphQlModule().configure(container)
-        OpenApiModule().configure(container)
+        val builtIns = listOf(MailModule(), GraphQlModule(), OpenApiModule())
+        builtIns.forEach { it.configure(container) }
 
-        // Discover extension modules on the classpath, such as vaxcer-data and vaxcer-data-redis.
-        val modules = VaxcerModule.discover()
+        // A service descriptor on the classpath can also list a built-in module.
+        val modules = VaxcerModule.discover().filterNot { provider ->
+            builtIns.any { it.javaClass == provider.javaClass }
+        }
         modules.forEach { it.configure(container) }
         (container.observer as? ApplicationObserver)?.configured(modules.map { it.name }, buildSet {
             if (host != null) add("vaxcer.server.host")
