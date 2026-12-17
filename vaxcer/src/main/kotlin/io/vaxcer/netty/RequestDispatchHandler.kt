@@ -206,7 +206,7 @@ internal class RequestDispatchHandler(
             runtime.scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
                 // A synchronous write can start the next pipelined request before launch returns.
                 inFlight = coroutineContext.job
-                val response = try {
+                val handled = try {
                     webHandler.handle(request)
                 } catch (e: CancellationException) {
                     throw e
@@ -215,8 +215,10 @@ internal class RequestDispatchHandler(
                     log.error("Failed to handle request {}", request, e)
                     HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 }
-                observation.status = response.status.code
-                runtime.requestIds.setIfAbsent(response.headers, requestId)
+                observation.status = handled.status.code
+                // A handler can reuse one response for many requests. Set the ID on a copy of its headers.
+                val headers = handled.headers.copy().also { runtime.requestIds.setIfAbsent(it, requestId) }
+                val response = HttpResponse(handled.status, headers, handled.body, handled.stream, handled.webSocket)
                 val stream = response.stream
                 val webSocket = response.webSocket
                 val head = request.method == HttpMethod.HEAD
