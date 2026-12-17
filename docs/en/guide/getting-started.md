@@ -10,7 +10,7 @@ Build a controller with JDK 25, then send a request to `/greet/kim`. See [Compat
 
 Start with a Kotlin application that uses JDK 25 and a Gradle Wrapper. Add the following configuration to its `build.gradle.kts`.
 
-For release versions, see the [list on Maven Central](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions). To run the example from `main`, [include your local checkout](#build-from-source).
+For release versions, see the [list on Maven Central](https://central.sonatype.com/artifact/org.vaxcer/vaxcer/versions). To run the example from `main`, [include your local checkout](#build-from-source).
 
 ```kotlin
 // build.gradle.kts
@@ -25,7 +25,7 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0")
+    implementation("org.vaxcer:vaxcer:1.4.1")
 }
 ```
 
@@ -86,21 +86,21 @@ curl localhost:8080/greet/kim
 
 If the snapshot repository has a build with the change you need, replace `<version>-SNAPSHOT` below with its full version. To find the version in development, check `releaseVersion` in [`gradle.properties`](https://github.com/vaxcer/vaxcer/blob/main/gradle.properties) on `main`. Use the same snapshot version for `vaxcer-ksp` and any vaxcer data modules you add.
 
-Add the snapshot repository alongside Maven Central in your application's `build.gradle.kts`. The filter limits it to snapshots in the `io.github.vaxcer` group.
+Add the snapshot repository alongside Maven Central in your application's `build.gradle.kts`. The filter limits it to snapshots in the `org.vaxcer` group.
 
 ```kotlin
 repositories {
     mavenCentral()
     maven("https://central.sonatype.com/repository/maven-snapshots/") {
         mavenContent {
-            includeGroup("io.github.vaxcer")
+            includeGroup("org.vaxcer")
             snapshotsOnly()
         }
     }
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:<version>-SNAPSHOT")
+    implementation("org.vaxcer:vaxcer:<version>-SNAPSHOT")
 }
 ```
 

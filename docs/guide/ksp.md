@@ -22,8 +22,8 @@ plugins {
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.4.0")
-    ksp("io.github.vaxcer:vaxcer-ksp:1.4.0")
+    implementation("org.vaxcer:vaxcer:1.4.1")
+    ksp("org.vaxcer:vaxcer-ksp:1.4.1")
 }
 ```
 
