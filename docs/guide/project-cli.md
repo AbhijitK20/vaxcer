@@ -13,11 +13,11 @@ JDK 25를 설치한 뒤 운영체제에 맞는 명령으로 문서 사이트의 
 ::: code-group
 
 ```bash [macOS · Linux]
-curl -fsSL https://vaxcer.github.io/vaxcer/install.sh -o vaxcer-install.sh && sh vaxcer-install.sh
+curl -fsSL https://vaxcer.org/install.sh -o vaxcer-install.sh && sh vaxcer-install.sh
 ```
 
 ```powershell [Windows PowerShell]
-Invoke-RestMethod -Uri https://vaxcer.github.io/vaxcer/install.ps1 -ErrorAction Stop | Invoke-Expression
+Invoke-RestMethod -Uri https://vaxcer.org/install.ps1 -ErrorAction Stop | Invoke-Expression
 ```
 
 :::

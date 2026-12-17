@@ -11,7 +11,7 @@ image:https://img.shields.io/badge/License-MIT-green[MIT License,link=LICENSE]
 
 vaxcer is a Kotlin web framework for building HTTP services with coroutines. By default, handlers run on a Netty link:docs/en/guide/execution-model.md[event loop]. When a handler suspends, the same thread can serve another request.
 
-https://vaxcer.github.io/vaxcer/en/[English docs] · https://vaxcer.github.io/vaxcer/[한국어 문서] · link:samples/hello[Sample app] · https://vaxcer.github.io/vaxcer/en/reference/changelog[Changelog] · https://discord.gg/4HzGDUJex4[Discord]
+https://vaxcer.org/en/[English docs] · https://vaxcer.org/[한국어 문서] · link:samples/hello[Sample app] · https://vaxcer.org/en/reference/changelog[Changelog] · https://discord.gg/4HzGDUJex4[Discord]
 
 == Handle a request
 
@@ -105,7 +105,7 @@ The server also exposes a link:docs/en/guide/health.md[health endpoint] at `GET 
 |Use a link:docs/en/guide/getting-started.md#development-snapshot[development snapshot] or link:docs/en/guide/getting-started.md#build-from-source[build from source].
 |===
 
-The link:docs/en/guide/getting-started.md[guides in this repository] follow `main`. Read them online in https://vaxcer.github.io/vaxcer/dev/en/[English] or https://vaxcer.github.io/vaxcer/dev/[한국어].
+The link:docs/en/guide/getting-started.md[guides in this repository] follow `main`. Read them online in https://vaxcer.org/dev/en/[English] or https://vaxcer.org/dev/[한국어].
 
 == Support and contributions
 

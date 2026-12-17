@@ -140,9 +140,9 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   ]
 }
 
-const docsOrigin = 'https://vaxcer.github.io'
+const docsOrigin = 'https://vaxcer.org'
 const development = process.env.VAXCER_DOCS_CHANNEL === 'dev'
-const releaseBase = '/vaxcer/'
+const releaseBase = '/'
 const developmentBase = releaseBase + 'dev/'
 const base = development ? developmentBase : releaseBase
 const llmsLink = { text: 'llms.txt', link: docsOrigin + base + 'llms.txt' }

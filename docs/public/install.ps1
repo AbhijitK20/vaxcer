@@ -2,7 +2,7 @@
 & {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
-  $url = 'https://vaxcer.github.io/vaxcer/cli/vaxcer.zip'
+  $url = 'https://vaxcer.org/cli/vaxcer.zip'
   $root = Join-Path $env:LOCALAPPDATA 'vaxcer'
   $tmp = Join-Path $root ([guid]::NewGuid())
 

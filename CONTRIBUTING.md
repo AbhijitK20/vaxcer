@@ -64,7 +64,7 @@ Follow the [Toss Technical Writing Guide](https://technical-writing.dev/) for bo
 
 Describe how each feature works. Use the release notes to explain when a feature was added or how to upgrade. Use the target release version in dependency examples. To run an example against the current source, [include the local checkout](docs/en/guide/getting-started.md#build-from-source).
 
-Each push to `main` updates the development guides in [English](https://vaxcer.github.io/vaxcer/dev/en/) and [한국어](https://vaxcer.github.io/vaxcer/dev/). Use the version menu to open the stable guides in the same language.
+Each push to `main` updates the development guides in [English](https://vaxcer.org/dev/en/) and [한국어](https://vaxcer.org/dev/). Use the version menu to open the stable guides in the same language.
 
 The site root serves the guides from the latest stable release tag. A successful CD publish job makes that tag's guides eligible for deployment. The CLI archives come from the latest stable tag whose library is available on Maven Central. After Maven Central serves the new version, run CD on `main` with the `docs` target to refresh the CLI, or wait for the next push to `main`.
 

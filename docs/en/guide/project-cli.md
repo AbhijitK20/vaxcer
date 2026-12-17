@@ -13,11 +13,11 @@ Install JDK 25, then run the command for your operating system to install the CL
 ::: code-group
 
 ```bash [macOS · Linux]
-curl -fsSL https://vaxcer.github.io/vaxcer/install.sh -o vaxcer-install.sh && sh vaxcer-install.sh
+curl -fsSL https://vaxcer.org/install.sh -o vaxcer-install.sh && sh vaxcer-install.sh
 ```
 
 ```powershell [Windows PowerShell]
-Invoke-RestMethod -Uri https://vaxcer.github.io/vaxcer/install.ps1 -ErrorAction Stop | Invoke-Expression
+Invoke-RestMethod -Uri https://vaxcer.org/install.ps1 -ErrorAction Stop | Invoke-Expression
 ```
 
 :::

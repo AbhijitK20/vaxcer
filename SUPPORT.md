@@ -2,7 +2,7 @@
 
 ## Ask a usage question
 
-Read the guides in [English](https://vaxcer.github.io/vaxcer/en/) or [한국어](https://vaxcer.github.io/vaxcer/). If you need instructions for a specific release, open its [Git tag](https://github.com/vaxcer/vaxcer/tags) and read the documentation in that checkout. The repository guides in [English](docs/en/guide/getting-started.md) and [한국어](docs/guide/getting-started.md) follow `main`.
+Read the guides in [English](https://vaxcer.org/en/) or [한국어](https://vaxcer.org/). If you need instructions for a specific release, open its [Git tag](https://github.com/vaxcer/vaxcer/tags) and read the documentation in that checkout. The repository guides in [English](docs/en/guide/getting-started.md) and [한국어](docs/guide/getting-started.md) follow `main`.
 
 For a quick question or a discussion, join the [vaxcer Discord server](https://discord.gg/4HzGDUJex4).
 

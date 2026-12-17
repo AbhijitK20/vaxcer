@@ -16,7 +16,7 @@ cleanup() {
 }
 
 main() {
-  url="https://vaxcer.github.io/vaxcer/cli/vaxcer.tar"
+  url="https://vaxcer.org/cli/vaxcer.tar"
   root="$HOME/.vaxcer"
   bin="$HOME/.local/bin"
 
