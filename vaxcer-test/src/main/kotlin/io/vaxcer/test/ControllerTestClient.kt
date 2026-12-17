@@ -139,14 +139,16 @@ internal fun TestRequest.toRequest(
     val rawPath = decoder.rawPath()
     val streaming = acceptsStreamingBody(method, rawPath)
     val bytes = bodyBytes()
+    // HTTP clients send a zero length for an empty request whose method defines content (RFC 9110 8.6).
+    val length = bytes?.size ?: if (method in setOf(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH)) 0 else null
     return object : HttpRequest {
         override val method = method
         override val path = rawPath
         override val queryParameters = decoder.parameters()
         override val headers = HttpHeaders().also { target ->
             this@toRequest.headers.forEach { (name, value) -> target.add(name, value) }
-            if (bytes != null && HttpHeaders.CONTENT_LENGTH !in target && "Transfer-Encoding" !in target) {
-                target[HttpHeaders.CONTENT_LENGTH] = bytes.size.toString()
+            if (length != null && HttpHeaders.CONTENT_LENGTH !in target && "Transfer-Encoding" !in target) {
+                target[HttpHeaders.CONTENT_LENGTH] = length.toString()
             }
         }
         override val pathVariables = emptyMap<String, String>()

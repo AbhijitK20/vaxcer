@@ -76,6 +76,16 @@ class TestHelpersTest {
     }
 
     @Test
+    fun `a request without a body declares zero length only for methods that define content`() {
+        for (method in listOf(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH)) {
+            assertEquals("0", TestRequest().toRequest(method, "/").headers["Content-Length"])
+        }
+        assertNull(TestRequest().toRequest(HttpMethod.DELETE, "/").headers["Content-Length"])
+        val chunked = TestRequest().apply { header("Transfer-Encoding", "chunked") }.toRequest(HttpMethod.POST, "/")
+        assertNull(chunked.headers["Content-Length"])
+    }
+
+    @Test
     fun `an explicit empty body has zero length and emits no chunks`() = runBlocking {
         val input = TestRequest().apply { body(byteArrayOf(), "application/octet-stream") }
         val request = input.toRequest(HttpMethod.POST, "/") { _, _ -> true }
