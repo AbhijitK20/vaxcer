@@ -5,6 +5,7 @@ import io.opentelemetry.api.trace.SpanContext
 import io.opentelemetry.api.trace.TraceFlags
 import io.opentelemetry.api.trace.TraceState
 import io.opentelemetry.context.Context
+import io.opentelemetry.extension.kotlin.asContextElement
 import io.vaxcer.messaging.Message
 import io.vaxcer.messaging.MessageObserver
 import io.vaxcer.messaging.MessageSubscription
@@ -13,6 +14,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,14 +23,16 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RabbitMqDeliveryHandlerTest {
-    private val codec = RabbitMqMessageCodec()
+    private val codec = RabbitMqMessageCodec(OpenTelemetryPropagation())
     private val body = byteArrayOf(1)
     private val observer = RecordingObserver()
 
     @Test
     fun `a failed attempt retries the same delivery and acknowledges after success`() = runTest {
         val parent = SpanContext.create("1234567890abcdef1234567890abcdef", "1234567890abcdef", TraceFlags.getSampled(), TraceState.getDefault())
-        val properties = codec.properties(Message(body), Context.root().with(Span.wrap(parent)))
+        val properties = withContext(Context.root().with(Span.wrap(parent)).asContextElement()) {
+            codec.properties(Message(body))
+        }
         val attempts = mutableListOf<Long>()
         val handler = handler(maxRetries = 2) {
             yield()
@@ -44,7 +48,7 @@ class RabbitMqDeliveryHandlerTest {
     @Test
     fun `exhausted retries reject the delivery once`() = runTest {
         val handler = handler(maxRetries = 2) { error("Cannot complete the order") }
-        val properties = codec.properties(Message(body), Context.root())
+        val properties = codec.properties(Message(body))
         handler.process(properties, body, { error("Unexpected acknowledgment") }, { observer.events += "reject" })
         assertEquals(listOf("failed", "failed", "failed", "reject"), observer.events)
         assertEquals(400L, testScheduler.currentTime)
@@ -53,7 +57,7 @@ class RabbitMqDeliveryHandlerTest {
     @Test
     fun `a cancelled handler leaves the delivery unacknowledged`() = runTest {
         val handler = handler(maxRetries = 2) { awaitCancellation() }
-        val properties = codec.properties(Message(body), Context.root())
+        val properties = codec.properties(Message(body))
         val job = launch {
             handler.process(properties, body, { error("Unexpected acknowledgment") }, { error("Unexpected rejection") })
         }

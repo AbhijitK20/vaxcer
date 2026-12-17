@@ -1,7 +1,6 @@
 package io.vaxcer.data.rabbitmq
 
 import com.rabbitmq.client.AMQP
-import io.opentelemetry.extension.kotlin.asContextElement
 import io.vaxcer.messaging.MessageObserver
 import io.vaxcer.messaging.MessageSubscription
 import kotlinx.coroutines.currentCoroutineContext
@@ -18,7 +17,7 @@ internal class RabbitMqDeliveryHandler(
 ) {
     suspend fun process(properties: AMQP.BasicProperties, body: ByteArray, acknowledge: () -> Unit, reject: () -> Unit) {
         val message = codec.decode(properties, body)
-        val context = codec.context(properties).asContextElement()
+        val context = codec.context(properties)
         var retriesLeft = settings.maxRetries
         while (true) {
             currentCoroutineContext().ensureActive()

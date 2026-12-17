@@ -67,7 +67,7 @@ When the block succeeds, `transactional` commits the transaction and returns the
 
 The `mongodb` check on `/health/ready` sends a `ping` to the configured database. If the command fails or exceeds the [health check timeout](../health#configuration), the check reports `DOWN`. If you set `vaxcer.health.readiness-include`, add `mongodb` to the list of required checks.
 
-With [Prometheus metrics](../metrics) enabled, `/metrics` includes the following measurements. The measurements combine the vaxcer-managed client's pools across servers.
+The MongoDB client runs without Prometheus. Add [`vaxcer-metrics`](../metrics) and set `vaxcer.metrics.enabled` to `true` to collect pool metrics. Then `/metrics` includes the following measurements. The measurements combine the vaxcer-managed client's pools across servers.
 
 | Metric | What it measures |
 | --- | --- |

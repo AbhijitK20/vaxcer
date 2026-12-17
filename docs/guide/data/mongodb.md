@@ -67,7 +67,7 @@ class OrderStore(private val client: MongoClient, private val database: MongoDat
 
 `/health/ready`의 `mongodb` 검사는 설정한 데이터베이스에 `ping`을 보냅니다. 명령이 실패하거나 [헬스 체크 제한 시간](../health#설정)을 넘으면 `DOWN`을 반환합니다. `vaxcer.health.readiness-include`로 검사 대상을 지정했다면 필요한 목록에 `mongodb`를 추가하세요.
 
-[Prometheus 메트릭](../metrics)을 활성화하면 `/metrics`에 다음 지표가 나타납니다. 지표는 vaxcer가 생성한 클라이언트의 서버별 풀을 합산합니다.
+MongoDB 클라이언트만 사용하면 Prometheus 라이브러리가 필요하지 않습니다. [`vaxcer-metrics`](../metrics)를 추가하고 `vaxcer.metrics.enabled`를 `true`로 설정하면 `/metrics`에 다음 지표가 나타납니다. 지표는 vaxcer가 생성한 클라이언트의 서버별 풀을 합산합니다.
 
 | 지표 | 측정값 |
 | --- | --- |

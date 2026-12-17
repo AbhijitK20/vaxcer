@@ -14,8 +14,11 @@ dependencies {
     api(project(":vaxcer-core"))
     api(libs.mongodb.kotlin.coroutine)
     implementation(libs.coroutines.core)
-    implementation(platform(libs.prometheus.bom))
-    implementation(libs.prometheus.core)
+    compileOnly(platform(libs.prometheus.bom))
+    compileOnly(libs.prometheus.core)
+
+    testImplementation(platform(libs.prometheus.bom))
+    testImplementation(libs.prometheus.core)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.mockk)
 }
