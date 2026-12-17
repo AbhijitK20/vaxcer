@@ -3,6 +3,7 @@ package io.vaxcer.grpc
 import io.grpc.Metadata
 import io.grpc.Status
 import io.vaxcer.core.container.VaxelContainer
+import io.vaxcer.runtime.BlockingWorkerRejectedException
 import io.vaxcer.security.JwtRouteAccess
 import io.vaxcer.web.error.ResponseStatusException
 import io.vaxcer.web.http.HttpMethod
@@ -21,6 +22,8 @@ internal fun grpcAuthorization(container: VaxelContainer): GrpcAuthorization {
                 HttpStatus.UNAUTHORIZED -> Status.UNAUTHENTICATED
                 else -> Status.PERMISSION_DENIED
             }
+        } catch (_: BlockingWorkerRejectedException) {
+            Status.UNAVAILABLE
         } catch (_: ResponseStatusException) {
             Status.UNAVAILABLE
         }
