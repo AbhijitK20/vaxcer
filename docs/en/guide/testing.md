@@ -14,7 +14,7 @@ Add `vaxcer-test` to the test classpath. To run JUnit tests with Gradle, enable 
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.vaxcer:vaxcer-test:1.5.0")
+    testImplementation("org.vaxcer:vaxcer-test:1.5.0")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

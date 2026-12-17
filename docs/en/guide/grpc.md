@@ -12,7 +12,7 @@ Add the dependency to `build.gradle.kts`.
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-grpc:1.5.0")
+    implementation("org.vaxcer:vaxcer-grpc:1.5.0")
 }
 ```
 

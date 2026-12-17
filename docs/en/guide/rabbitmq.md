@@ -7,7 +7,7 @@ description: Publish and consume AMQP 0-9-1 messages with RabbitMQ
 Add `vaxcer-data-rabbitmq` to publish and consume messages on a RabbitMQ broker. Use `MessagePublisher`, `MessageSubscription`, and `Message` from `io.vaxcer.messaging`.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-rabbitmq:1.5.0")
+implementation("org.vaxcer:vaxcer-data-rabbitmq:1.5.0")
 ```
 
 ## Connect and declare broker resources

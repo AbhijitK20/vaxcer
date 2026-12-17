@@ -23,7 +23,7 @@ password = "${DB_PASSWORD}"
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data:1.5.0")
+    implementation("org.vaxcer:vaxcer-data:1.5.0")
     runtimeOnly("io.r2dbc:r2dbc-mssql:1.0.7.RELEASE")
 }
 ```
@@ -34,7 +34,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-exposed:1.5.0")
+    implementation("org.vaxcer:vaxcer-data-exposed:1.5.0")
     runtimeOnly("io.r2dbc:r2dbc-mssql:1.0.7.RELEASE")
 }
 ```
@@ -51,7 +51,7 @@ plugins {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-komapper:1.5.0")
+    implementation("org.vaxcer:vaxcer-data-komapper:1.5.0")
     ksp("org.komapper:komapper-processor:7.0.0")
     runtimeOnly("org.komapper:komapper-dialect-sqlserver-r2dbc:7.0.0")
 }
@@ -65,7 +65,7 @@ vaxcer의 Flyway 모듈과 `flyway-sqlserver`, SQL Server JDBC 드라이버를 �
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-flyway:1.5.0")
+    implementation("org.vaxcer:vaxcer-data-flyway:1.5.0")
     runtimeOnly("org.flywaydb:flyway-sqlserver:13.14.0")
     runtimeOnly("com.microsoft.sqlserver:mssql-jdbc:13.6.3.jre11")
 }

@@ -8,7 +8,7 @@ description: 로컬 셸에서 라우트, 설정 출처, Vaxel 의존성, 상태 
 
 ```kotlin
 dependencies {
-    runtimeOnly("io.github.vaxcer:vaxcer-shell:1.5.0")
+    runtimeOnly("org.vaxcer:vaxcer-shell:1.5.0")
 }
 ```
 

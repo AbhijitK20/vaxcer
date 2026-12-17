@@ -10,7 +10,7 @@ description: vaxcer 앱에서 SMTP를 설정하고 일반 텍스트와 HTML 이�
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.5.0")
+    implementation("org.vaxcer:vaxcer:1.5.0")
     runtimeOnly("org.eclipse.angus:angus-mail:2.0.5")
 }
 ```

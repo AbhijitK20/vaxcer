@@ -10,7 +10,7 @@ For the default SMTP sender, add Angus Mail to the app’s `build.gradle.kts`. A
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.5.0")
+    implementation("org.vaxcer:vaxcer:1.5.0")
     runtimeOnly("org.eclipse.angus:angus-mail:2.0.5")
 }
 ```

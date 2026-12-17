@@ -16,8 +16,8 @@ plugins {
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.5.0")
-    ksp("io.github.vaxcer:vaxcer-ksp:1.5.0")
+    implementation("org.vaxcer:vaxcer:1.5.0")
+    ksp("org.vaxcer:vaxcer-ksp:1.5.0")
 }
 
 graalvmNative {

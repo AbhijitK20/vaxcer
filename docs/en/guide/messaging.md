@@ -9,7 +9,7 @@ To use the same messaging API with RabbitMQ, see the [RabbitMQ guide](./rabbitmq
 Add `vaxcer-data-kafka` to send and receive Kafka messages. The module includes the Kafka client and the common API from `vaxcer-core`. The `io.vaxcer.messaging` package defines the message format and the publishing and subscription interfaces. The metrics module uses this API to measure processing outcomes and lag.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-kafka:1.5.0")
+implementation("org.vaxcer:vaxcer-data-kafka:1.5.0")
 ```
 
 Libraries that only need the messaging interfaces can depend on `vaxcer-core`.

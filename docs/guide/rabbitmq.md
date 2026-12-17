@@ -7,7 +7,7 @@ description: RabbitMQ에서 AMQP 0-9-1 메시지를 발행하고 구독하는 �
 RabbitMQ 브로커에서 메시지를 주고받으려면 `vaxcer-data-rabbitmq`를 추가하세요. `io.vaxcer.messaging`의 `MessagePublisher`, `MessageSubscription`, `Message`를 사용합니다.
 
 ```kotlin
-implementation("io.github.vaxcer:vaxcer-data-rabbitmq:1.5.0")
+implementation("org.vaxcer:vaxcer-data-rabbitmq:1.5.0")
 ```
 
 ## 브로커에 연결하고 리소스 선언하기

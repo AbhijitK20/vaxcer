@@ -10,7 +10,7 @@ JDK 25로 컨트롤러를 작성하고 `/greet/kim`에 요청을 보냅니다. �
 
 새 프로젝트가 필요하면 [CLI로 Gradle 래퍼가 포함된 앱을 생성하세요](./project-cli). 기존 Kotlin 앱에는 JDK 25와 Gradle 래퍼를 준비하고 `build.gradle.kts`에 아래 설정을 추가하세요.
 
-릴리스 버전은 [Maven Central의 배포 목록](https://central.sonatype.com/artifact/io.github.vaxcer/vaxcer/versions)에서 확인하세요. `main`의 소스로 예제를 실행하려면 [로컬 체크아웃을 연결하세요](#build-from-source).
+릴리스 버전은 [Maven Central의 배포 목록](https://central.sonatype.com/artifact/org.vaxcer/vaxcer/versions)에서 확인하세요. `main`의 소스로 예제를 실행하려면 [로컬 체크아웃을 연결하세요](#build-from-source).
 
 ```kotlin
 // build.gradle.kts
@@ -25,7 +25,7 @@ kotlin { jvmToolchain(25) }
 application { mainClass.set("com.example.AppKt") }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:1.5.0")
+    implementation("org.vaxcer:vaxcer:1.5.0")
 }
 ```
 
@@ -36,10 +36,10 @@ dependencies {
 ```kotlin
 // build.gradle.kts
 dependencies {
-    implementation(platform("io.github.vaxcer:vaxcer-bom:1.5.0"))
-    implementation("io.github.vaxcer:vaxcer")
-    implementation("io.github.vaxcer:vaxcer-data")
-    testImplementation("io.github.vaxcer:vaxcer-test")
+    implementation(platform("org.vaxcer:vaxcer-bom:1.5.0"))
+    implementation("org.vaxcer:vaxcer")
+    implementation("org.vaxcer:vaxcer-data")
+    testImplementation("org.vaxcer:vaxcer-test")
 }
 ```
 
@@ -47,8 +47,8 @@ dependencies {
 
 ```kotlin
 dependencies {
-    ksp(platform("io.github.vaxcer:vaxcer-bom:1.5.0"))
-    ksp("io.github.vaxcer:vaxcer-ksp")
+    ksp(platform("org.vaxcer:vaxcer-bom:1.5.0"))
+    ksp("org.vaxcer:vaxcer-ksp")
 }
 ```
 
@@ -58,7 +58,7 @@ Maven에서는 `dependencyManagement`에서 BOM을 가져오세요.
 <dependencyManagement>
   <dependencies>
     <dependency>
-      <groupId>io.github.vaxcer</groupId>
+      <groupId>org.vaxcer</groupId>
       <artifactId>vaxcer-bom</artifactId>
       <version>1.5.0</version>
       <type>pom</type>
@@ -68,7 +68,7 @@ Maven에서는 `dependencyManagement`에서 BOM을 가져오세요.
 </dependencyManagement>
 <dependencies>
   <dependency>
-    <groupId>io.github.vaxcer</groupId>
+    <groupId>org.vaxcer</groupId>
     <artifactId>vaxcer</artifactId>
   </dependency>
 </dependencies>
@@ -131,21 +131,21 @@ curl localhost:8080/greet/kim
 
 필요한 변경이 스냅샷 저장소에 배포되었다면 그 빌드를 사용할 수 있습니다. 아래의 `<version>-SNAPSHOT`을 배포된 버전 전체로 바꾸세요. 개발 중인 버전은 `main`의 [`gradle.properties`](https://github.com/vaxcer/vaxcer/blob/main/gradle.properties)에서 `releaseVersion`으로 확인할 수 있습니다. `vaxcer-ksp`나 데이터 모듈을 함께 쓰면 해당 의존성에도 같은 스냅샷 버전을 지정하세요.
 
-앱의 `build.gradle.kts`에 Maven Central과 스냅샷 저장소를 함께 등록하세요. 아래 설정은 스냅샷 저장소에서 `io.github.vaxcer` 그룹의 스냅샷만 조회합니다.
+앱의 `build.gradle.kts`에 Maven Central과 스냅샷 저장소를 함께 등록하세요. 아래 설정은 스냅샷 저장소에서 `org.vaxcer` 그룹의 스냅샷만 조회합니다.
 
 ```kotlin
 repositories {
     mavenCentral()
     maven("https://central.sonatype.com/repository/maven-snapshots/") {
         mavenContent {
-            includeGroup("io.github.vaxcer")
+            includeGroup("org.vaxcer")
             snapshotsOnly()
         }
     }
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer:<version>-SNAPSHOT")
+    implementation("org.vaxcer:vaxcer:<version>-SNAPSHOT")
 }
 ```
 

@@ -8,7 +8,7 @@ Add `vaxcer-shell` to check which handler would serve a request and where a sett
 
 ```kotlin
 dependencies {
-    runtimeOnly("io.github.vaxcer:vaxcer-shell:1.5.0")
+    runtimeOnly("org.vaxcer:vaxcer-shell:1.5.0")
 }
 ```
 

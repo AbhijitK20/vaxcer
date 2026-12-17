@@ -23,7 +23,7 @@ The last part of the URL is the service name, not the SID. Set the `DB_PASSWORD`
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data:1.5.0")
+    implementation("org.vaxcer:vaxcer-data:1.5.0")
     runtimeOnly("com.oracle.database.r2dbc:oracle-r2dbc:1.3.0")
 }
 ```
@@ -34,7 +34,7 @@ Use the same `DatabaseClient` API as on other databases. [Table mappings](/en/re
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-exposed:1.5.0")
+    implementation("org.vaxcer:vaxcer-data-exposed:1.5.0")
     runtimeOnly("com.oracle.database.r2dbc:oracle-r2dbc:1.3.0")
 }
 ```
@@ -51,7 +51,7 @@ plugins {
 }
 
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-komapper:1.5.0")
+    implementation("org.vaxcer:vaxcer-data-komapper:1.5.0")
     ksp("org.komapper:komapper-processor:7.0.0")
     runtimeOnly("org.komapper:komapper-dialect-oracle-r2dbc:7.0.0")
 }
@@ -65,7 +65,7 @@ Add the vaxcer Flyway module, `flyway-database-oracle`, and the Oracle JDBC driv
 
 ```kotlin
 dependencies {
-    implementation("io.github.vaxcer:vaxcer-data-flyway:1.5.0")
+    implementation("org.vaxcer:vaxcer-data-flyway:1.5.0")
     runtimeOnly("org.flywaydb:flyway-database-oracle:13.14.0")
     runtimeOnly("com.oracle.database.jdbc:ojdbc11:23.6.0.24.10")
 }
