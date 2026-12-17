@@ -2,6 +2,7 @@ name: CD
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -16,58 +17,12 @@ on:
 permissions:
   contents: read
 
+# Serialize the full Pages build and deployment. Keep tag uploads queued when main receives more pushes.
 concurrency:
-  group: >-
-    ${{ github.ref != 'refs/heads/main' && github.run_id ||
-        inputs.target == 'snapshot' && 'snapshot-main' || 'pages' }}
-  cancel-in-progress: ${{ inputs.target != 'snapshot' }}
+  group: ${{ inputs.target == 'snapshot' && 'snapshot-main' || 'vaxcer-documentation-pages' }}
+  queue: max
 
 jobs:
-  build-docs:
-    # Tags with a suffix, such as v1.4.0-RC1, keep the documentation of the latest release.
-    if: >-
-      (github.event_name == 'push' && !github.event.deleted && !contains(github.ref_name, '-')) ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'docs')
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: docs
-    steps:
-      - name: Check Out Source Code
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # lastUpdated
-      - name: Set Up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: docs/package-lock.json
-      - name: Install Documentation Dependencies
-        run: npm ci
-      - name: Build Documentation
-        run: npm run build
-      - name: Upload GitHub Pages Artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: docs/.vitepress/dist
-
-  deploy-docs:
-    needs: [build-docs, publish]
-    # A manual docs deployment skips publish. A failed release must not deploy its documentation.
-    if: ${{ !cancelled() && needs.build-docs.result == 'success' && needs.publish.result != 'failure' }}
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
-
   publish:
     if: >-
       (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted && !endsWith(github.ref_name, '-SNAPSHOT')) ||
@@ -86,6 +41,23 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Build and Test
         run: ./gradlew build
+      # The previous namespace has a separate publisher. Keep its POMs out of the release upload.
+      - name: Sign Relocation POMs
+        if: github.event_name == 'push' && github.ref == 'refs/tags/v1.4.1'
+        run: ./gradlew publishAllPublicationsToRelocationRepository -PrelocateLegacy -PreleaseVersion=1.4.1 --no-configuration-cache
+        env:
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+      - name: Save Relocation Bundle for the Central Portal
+        if: github.event_name == 'push' && github.ref == 'refs/tags/v1.4.1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: io.github.vaxcer-1.4.1
+          path: |
+            build/relocation/
+            !build/relocation/**/maven-metadata.xml*
+            !build/relocation/**/*.asc.*
+          if-no-files-found: error
       - name: Publish Snapshot to Central Portal
         if: github.event_name == 'workflow_dispatch'
         shell: bash
@@ -108,3 +80,82 @@ jobs:
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+
+  build-docs:
+    needs: publish
+    if: >-
+      ${{ !cancelled() && (
+        (github.event_name == 'push' && !github.event.deleted && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && needs.publish.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'docs')
+      ) }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: Select release sources
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPLOADED_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          git show "$GITHUB_SHA:.github/scripts/pages-releases.sh" > "$RUNNER_TEMP/pages-releases.sh"
+          bash "$RUNNER_TEMP/pages-releases.sh"
+      - uses: actions/setup-java@v6
+        if: steps.release.outputs.cli_tag != ''
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      - name: Build release documentation and CLI
+        env:
+          DOCS_TAG: ${{ steps.release.outputs.docs_tag }}
+          CLI_TAG: ${{ steps.release.outputs.cli_tag }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/release" "$DOCS_TAG"
+          if [[ -n "$CLI_TAG" ]]; then
+            git worktree add --detach "$RUNNER_TEMP/cli" "$CLI_TAG"
+            (
+              cd "$RUNNER_TEMP/cli"
+              ./gradlew :vaxcer-cli:distZip :vaxcer-cli:distTar -PreleaseVersion="${CLI_TAG#v}"
+            )
+            mkdir -p "$RUNNER_TEMP/release/docs/public/cli"
+            cp "$RUNNER_TEMP/cli/vaxcer-cli/build/distributions/"vaxcer.{tar,zip} "$RUNNER_TEMP/release/docs/public/cli/"
+          fi
+          cd "$RUNNER_TEMP/release/docs"
+          npm ci
+          npm run build -- --outDir "$RUNNER_TEMP/pages"
+      - name: Build development documentation
+        working-directory: docs
+        env:
+          VAXCER_DOCS_CHANNEL: dev
+        run: |
+          npm ci
+          npm run build -- --outDir "$RUNNER_TEMP/pages/dev"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/pages
+
+  deploy-docs:
+    needs: build-docs
+    if: ${{ !cancelled() && needs.build-docs.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment

@@ -1,4 +1,4 @@
-// Application dependency: io.github.vaxcer:vaxcer
+// Application dependency: org.vaxcer:vaxcer
 plugins {
     id("vaxcer.kotlin-library")
     id("vaxcer.publish")

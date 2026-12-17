@@ -2,7 +2,7 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
 }
 
-group = "io.github.vaxcer"
+group = "org.vaxcer"
 // The release workflow sets -PreleaseVersion when it builds a tag.
 version = providers.gradleProperty("releaseVersion").get()
 
