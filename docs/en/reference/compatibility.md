@@ -4,7 +4,9 @@ description: Compatibility and deprecation rules for public APIs, configuration,
 
 # Compatibility policy
 
-Before upgrading, check the [supported tool versions](../guide/getting-started#compatibility) and the [changelog](./changelog). This policy applies to public APIs in stable releases. Snapshots can change between builds. See the [security policy](https://github.com/vaxcer/vaxcer/blob/main/SECURITY.md) for versions that receive security support.
+This policy applies only to stable releases published after [its adoption](https://github.com/vaxcer/vaxcer/pull/105). Snapshots can change between builds.
+
+Before upgrading, check the [supported tool versions](../guide/getting-started#compatibility) and the [changelog](./changelog). See the [security policy](https://github.com/vaxcer/vaxcer/blob/main/SECURITY.md) for versions that receive security support.
 
 ## Changes by release type
 

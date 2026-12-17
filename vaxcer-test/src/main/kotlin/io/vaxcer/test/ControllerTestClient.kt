@@ -1,6 +1,7 @@
 package io.vaxcer.test
 
 import io.netty.handler.codec.http.QueryStringDecoder
+import io.vaxcer.runtime.REQUEST_ID_MDC_KEY
 import io.vaxcer.runtime.RequestContext
 import io.vaxcer.web.WebHandler
 import io.vaxcer.web.error.DefaultErrorHandler
@@ -9,6 +10,7 @@ import io.vaxcer.web.http.HttpMethod
 import io.vaxcer.web.http.HttpRequest
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.HttpStatus
+import io.vaxcer.web.http.RequestBodyStream
 import io.vaxcer.web.http.RequestIds
 import io.vaxcer.web.json.JacksonJsonCodec
 import io.vaxcer.web.json.defaultJsonMapper
@@ -17,10 +19,18 @@ import io.vaxcer.web.mvc.validateParametersWith
 import io.vaxcer.web.routing.ApiVersionConfig
 import io.vaxcer.web.routing.Router
 import jakarta.validation.Validator
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.slf4j.MDCContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import tools.jackson.databind.json.JsonMapper
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.toKotlinDuration
 
 /**
@@ -79,6 +89,7 @@ public class ControllerTestClient private constructor(
     /**
      * Returns the response before collecting its stream. [TestRequest.timeout] covers handler execution.
      * Collect [HttpResponse.stream] in the test to control cancellation and the number of chunks read.
+     * Collection throws [IOException] if the stream exceeds its declared length or ends before reaching it.
      */
     public suspend fun exchange(
         method: HttpMethod,
@@ -88,42 +99,82 @@ public class ControllerTestClient private constructor(
     ): HttpResponse {
         val input = testRequest(mapper, body, configure)
         val request = try {
-            input.toRequest(method, path)
+            input.toRequest(method, path, handler::acceptsStreamingBody)
         } catch (_: IllegalArgumentException) {
             return HttpResponse.text("Invalid percent encoding in the query string", HttpStatus.BAD_REQUEST).forMethod(method)
         }
-        val context = RequestContext(requestIds.select(request.headers))
+        val requestId = requestIds.select(request.headers)
+        val context = RequestContext(requestId) + MDCContext(mapOf(REQUEST_ID_MDC_KEY to requestId))
         val response = withTimeout(input.timeout.toKotlinDuration()) {
             withContext(context) { handler.handle(request) }
         }
         check(response.webSocket == null) { "Use TestClient.webSocket() for a WebSocket upgrade" }
-        requestIds.setIfAbsent(response.headers, context.requestId)
-        val stream = response.stream
-        if (stream == null || method == HttpMethod.HEAD) return response.forMethod(method)
-        return HttpResponse(response.status, response.headers, stream = stream.flowOn(context))
+        return response.forMethod(method, context).also { requestIds.setIfAbsent(it.headers, requestId) }
     }
 }
 
-private fun HttpResponse.forMethod(method: HttpMethod): HttpResponse {
-    if (method != HttpMethod.HEAD) return this
-    val length = contentLength(head = true)
+internal fun HttpResponse.forMethod(method: HttpMethod, context: CoroutineContext = EmptyCoroutineContext): HttpResponse {
+    val head = method == HttpMethod.HEAD
+    val length = contentLength(head)
     val fields = headers.copy()
     if (length == null) fields.remove(HttpHeaders.CONTENT_LENGTH) else fields[HttpHeaders.CONTENT_LENGTH] = length
-    return HttpResponse(status, fields)
+    // A 304 declares the length of the 200 response but has no content (RFC 9110 8.6).
+    if (head || status.code == 304) return HttpResponse(status, fields)
+    val chunks = stream ?: return HttpResponse(status, fields, body)
+    return HttpResponse(status, fields, stream = chunks.flowOn(context).checkLength(length?.toLong()))
 }
 
-internal fun TestRequest.toRequest(method: HttpMethod, path: String): HttpRequest {
+private fun Flow<ByteArray>.checkLength(declared: Long?): Flow<ByteArray> = flow {
+    var written = 0L
+    collect { bytes ->
+        if (bytes.isEmpty()) return@collect
+        written += bytes.size
+        if (declared != null && written > declared) throw IOException("Response stream exceeds Content-Length $declared")
+        emit(bytes)
+    }
+    // A consumer that stops early never reaches this check.
+    if (declared != null && written != declared) throw IOException("Response stream ended after $written of $declared bytes")
+}
+
+internal fun TestRequest.toRequest(
+    method: HttpMethod,
+    path: String,
+    acceptsStreamingBody: (HttpMethod, String) -> Boolean = { _, _ -> false },
+): HttpRequest {
     val query = queryString()
     val uri = if ('?' in path && query.isNotEmpty()) path + "&" + query.drop(1) else path + query
     val decoder = QueryStringDecoder(uri)
+    val rawPath = decoder.rawPath()
+    val streaming = acceptsStreamingBody(method, rawPath)
+    val bytes = bodyBytes()
+    // HTTP clients send a zero length for an empty request whose method defines content (RFC 9110 8.6).
+    val length = bytes?.size ?: if (method in setOf(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH)) 0 else null
     return object : HttpRequest {
         override val method = method
-        override val path = decoder.rawPath()
+        override val path = rawPath
         override val queryParameters = decoder.parameters()
         override val headers = HttpHeaders().also { target ->
             this@toRequest.headers.forEach { (name, value) -> target.add(name, value) }
+            if (length != null && HttpHeaders.CONTENT_LENGTH !in target && "Transfer-Encoding" !in target) {
+                target[HttpHeaders.CONTENT_LENGTH] = length.toString()
+            }
         }
         override val pathVariables = emptyMap<String, String>()
-        override val body = bodyBytes() ?: byteArrayOf()
+        override val body = if (streaming || bytes == null) byteArrayOf() else bytes
+        override val bodyStream = if (streaming) {
+            TestBodyStream(bytes, headers[HttpHeaders.CONTENT_LENGTH]?.toLongOrNull()?.takeIf { it >= 0 })
+        } else null
+    }
+}
+
+private class TestBodyStream(
+    private val bytes: ByteArray?,
+    override val contentLength: Long?,
+) : RequestBodyStream {
+    private val collected = AtomicBoolean()
+
+    override suspend fun collect(collector: FlowCollector<ByteArray>) {
+        check(collected.compareAndSet(false, true)) { "The request body stream can be collected only once" }
+        if (bytes != null && bytes.isNotEmpty()) collector.emit(bytes)
     }
 }
