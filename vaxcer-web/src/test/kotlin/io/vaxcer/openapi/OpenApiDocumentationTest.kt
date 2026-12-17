@@ -9,7 +9,9 @@ import io.vaxcer.web.annotation.RequestBody
 import io.vaxcer.web.annotation.RequestParam
 import io.vaxcer.web.annotation.ResponseStatus
 import io.vaxcer.web.http.HttpMethod.GET
+import io.vaxcer.web.http.HttpMethod.HEAD
 import io.vaxcer.web.http.HttpMethod.POST
+import io.vaxcer.web.http.HttpMethod.PUT
 import io.vaxcer.web.http.HttpResponse
 import io.vaxcer.web.http.ResponseEntity
 import io.vaxcer.web.json.defaultJsonMapper
@@ -91,6 +93,13 @@ class OpenApiDocumentationTest {
 
         @ApiResponse(status = 200, content = [ApiContent("text/plain", String::class)], inferReturnType = true)
         fun text(): Product = error("unused")
+
+        @ResponseStatus(204)
+        @ApiResponse(status = 204, headers = [ApiHeader("ETag")], inferReturnType = true)
+        fun replace(): ResponseEntity<Product> = error("unused")
+
+        @ResponseStatus(205)
+        fun reset(): List<Product> = error("unused")
     }
 
     class SettingsController {
@@ -208,6 +217,23 @@ class OpenApiDocumentationTest {
         assertEquals(mapOf("application/json" to mapOf("schema" to mapOf("\$ref" to PROBLEM_REF))), content("/referenced"))
         assertEquals(mapOf("text/plain" to mapOf("schema" to mapOf("type" to "string"))), content("/text"))
         assertNull(document.at("components", "schemas", "Product"))
+    }
+
+    @Test
+    fun `HEAD operations and 204 or 205 responses keep the description and headers without a body`() {
+        val router = Router()
+        val controller = ResponseController()
+        router.documentedRoute(ResponseController::class, HEAD, "/products", controller::list)
+        router.documentedRoute(ResponseController::class, PUT, "/products", controller::replace)
+        router.documentedRoute(ResponseController::class, POST, "/products", controller::reset)
+        val document = OpenApiGenerator().generate(router.routes)
+        fun response(method: String, status: String) = document.at("paths", "/products", method, "responses", status) as Map<*, *>
+        val etag = mapOf("ETag" to mapOf("schema" to mapOf("type" to "string")))
+
+        assertEquals(mapOf("description" to "Product list", "headers" to etag), response("head", "200"))
+        assertEquals(mapOf("description" to "No Content", "headers" to etag), response("put", "204"))
+        assertEquals(mapOf("description" to "Reset Content"), response("post", "205"))
+        assertNull(document["components"])
     }
 
     @Test

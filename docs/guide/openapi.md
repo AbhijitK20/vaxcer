@@ -50,7 +50,7 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 | `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, 어노테이션 없는 단순 타입 | 경로 변수는 항상 필수입니다. 단일 값을 받는 다른 파라미터는 기본값이 없고 `null`을 허용하지 않을 때 필수입니다. |
 | `@RequestBody` | 객체는 JSON, 문자열은 텍스트, 바이트 배열은 바이너리로 표시합니다. 객체를 담은 `Flow<T>`는 NDJSON으로 표시합니다. [`@Consumes`](./formats#request-body)가 있으면 지정한 각 형식에 요청 본문 스키마를 표시합니다. |
 | `@FormField` | 파일이 있으면 `multipart/form-data`, 없으면 `application/x-www-form-urlencoded` 스키마 |
-| 반환 타입 | 응답 스키마. `ResponseEntity<T>`, `Flow<T>` 등은 `T`를 씁니다. `@ResponseStatus`가 있으면 그 상태 코드를 씁니다. |
+| 반환 타입 | 응답 스키마. `ResponseEntity<T>`, `Flow<T>` 등은 `T`를 씁니다. `@ResponseStatus`가 있으면 그 상태 코드를 씁니다. HEAD 작업과 204·205 응답에는 본문 스키마를 기록하지 않습니다. |
 | 데이터 클래스 | `components.schemas`. Jackson의 `@JsonProperty`, `@JsonIgnore`, nullable, enum, 제네릭 타입 인자를 반영합니다. |
 
 쿼리·헤더에서 `List`나 `Set`을 받는 파라미터와 컬렉션 폼 필드는 기본적으로 선택 항목입니다. 예를 들어 `@RequestParam tags: List<String>`은 생략하면 빈 목록을 받습니다. 이 파라미터에 기본 검증 그룹의 `@Size(min = 1)`을 붙이면 문서에서 필수로 표시합니다. `List<String>?`처럼 생략하면 `null`을 받는 쿼리 파라미터에는 `@Size`만으로 필수 표시가 붙지 않습니다.

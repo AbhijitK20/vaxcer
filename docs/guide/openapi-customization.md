@@ -70,6 +70,7 @@ fun list(): List<Order> = listOf(Order("A-1001", 3))
 `GET /orders`의 200 응답 설명은 `Order list`입니다. `application/json` 스키마의 `type`은 `array`이고 `items.$ref`는 `#/components/schemas/Order`입니다.
 
 - `status`가 핸들러의 응답 코드와 같고 2xx일 때만 본문을 추론합니다. 기본 응답 코드는 200입니다. `@ResponseStatus`를 사용했다면 해당 코드를 지정하세요.
+- HEAD 작업과 204·205 응답에는 `content`를 생성하지 않습니다. 설명과 헤더는 유지합니다.
 - `@Produces`를 지정하면 해당 미디어 타입을 사용합니다. 반환 타입이 `Unit`이면 `content`를 생성하지 않습니다.
 - `Unit::class` 외의 `type`, 비어 있지 않은 `ref` 또는 `content` 항목을 하나라도 지정하면 직접 지정한 본문만 사용합니다. 추론한 미디어 타입은 추가하지 않습니다.
 

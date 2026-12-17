@@ -70,6 +70,7 @@ fun list(): List<Order> = listOf(Order("A-1001", 3))
 The 200 response for `GET /orders` has the description `Order list`. In the `application/json` schema, `type` is `array` and `items.$ref` is `#/components/schemas/Order`.
 
 - The generator infers the body only if `status` matches the handler's response code and that code is in the 2xx range. The default is 200. If the handler uses `@ResponseStatus`, specify that code.
+- HEAD operations and 204 and 205 responses get no `content`. The description and headers remain.
 - The generator uses the media types in `@Produces` if present. If the handler returns `Unit`, the generator omits `content`.
 - If you specify a `type` other than `Unit::class`, a nonempty `ref`, or any `content` entry, the generator uses only the explicit body settings. It does not add inferred media types.
 
