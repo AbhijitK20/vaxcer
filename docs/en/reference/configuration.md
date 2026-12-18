@@ -20,7 +20,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 
 | Key | Default | Description |
 |---|---|---|
-| `vaxcer.startup.enabled` | `true` | Print [startup logs](../guide/startup) at INFO |
+| `vaxcer.startup.enabled` | `true` | Print [startup logs](../guide/startup), including the namespace migration warning |
 | `vaxcer.startup.exclude` | `[]` | [Entry IDs](../guide/startup#entries) to omit, including custom entries |
 
 ## vaxcer.server {#server}

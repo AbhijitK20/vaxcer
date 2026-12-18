@@ -4,14 +4,14 @@ description: Choose which startup messages to log and add a message when the app
 
 # Startup logs
 
-Use `vaxcer.startup.exclude` in `application.toml` to hide individual INFO messages. For example, omit active profiles and the route count with this setting.
+Use `vaxcer.startup.exclude` in `application.toml` to hide individual startup messages. For example, omit active profiles and the route count with this setting.
 
 ```toml
 [vaxcer.startup]
 exclude = ["profiles", "routes"]
 ```
 
-Set `enabled = false` in the same section to turn off all startup entries. Warnings, errors, access logs, and shutdown messages keep their own logging settings.
+Set `enabled = false` in the same section to turn off all startup entries, including the migration warning. Other warnings, errors, access logs, and shutdown messages keep their own logging settings.
 
 ## Choose entries {#entries}
 
@@ -20,6 +20,7 @@ Set `enabled = false` in the same section to turn off all startup entries. Warni
 | ID | Information |
 |---|---|
 | `application`, `profiles`, `configuration` | Application class and Java version, active profiles, and configuration file names |
+| `namespace-migration` | A temporary WARN message about [updating dependencies and imports](../reference/releases/v1-5-0). It appears once per launch, even after you migrate. |
 | `modules`, `discovery` | Discovered extension modules and the number of [KSP definitions](./ksp) when available |
 | `vaxels`, `handlers`, `routes` | Vaxel count after initialization, handler counts when generated invokers are in use, and HTTP route count |
 | `server`, `grpc` | HTTP listener address, transport and protocols, and the dedicated or shared gRPC port |

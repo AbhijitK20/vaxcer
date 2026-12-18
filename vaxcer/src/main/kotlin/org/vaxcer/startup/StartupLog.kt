@@ -2,7 +2,7 @@ package org.vaxcer.startup
 
 import org.vaxcer.web.routing.VaxcerDsl
 
-/** Controls the framework's startup INFO messages for a single application. */
+/** Controls the framework's startup messages for a single application. */
 @VaxcerDsl
 public class StartupLog internal constructor() {
     /** Overrides `vaxcer.startup.enabled` when set. */

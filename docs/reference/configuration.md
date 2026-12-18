@@ -20,7 +20,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.startup.enabled` | `true` | INFO 수준으로 [시작 로그](../guide/startup) 출력 |
+| `vaxcer.startup.enabled` | `true` | 네임스페이스 변경 안내를 포함한 [시작 로그](../guide/startup) 출력 |
 | `vaxcer.startup.exclude` | `[]` | 사용자 항목을 포함해 생략할 [항목 ID](../guide/startup#entries) 목록 |
 
 ## vaxcer.server {#server}

@@ -205,7 +205,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     private val activeProfiles = mutableListOf<String>()
     private val startupLog = StartupLog()
 
-    /** Select startup INFO messages and add application-specific entries. */
+    /** Select startup messages and add application-specific entries. */
     public fun startup(configure: StartupLog.() -> Unit) {
         startupLog.configure()
     }

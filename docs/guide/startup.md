@@ -4,14 +4,14 @@ description: 시작 로그에서 필요한 항목을 선택하고 앱이 준비�
 
 # 시작 로그
 
-`application.toml`에서 `vaxcer.startup.exclude`에 숨길 INFO 로그의 ID를 지정하세요. 예를 들어 다음 설정은 활성 프로필과 라우트 수를 숨깁니다.
+`application.toml`에서 `vaxcer.startup.exclude`에 숨길 시작 로그의 ID를 지정하세요. 예를 들어 다음 설정은 활성 프로필과 라우트 수를 숨깁니다.
 
 ```toml
 [vaxcer.startup]
 exclude = ["profiles", "routes"]
 ```
 
-같은 섹션에 `enabled = false`를 지정하면 시작 로그를 모두 끕니다. 경고, 오류, 액세스 로그, 종료 메시지에는 각각의 로그 설정이 적용됩니다.
+같은 섹션에 `enabled = false`를 지정하면 이전 안내 경고를 포함해 시작 로그를 모두 끕니다. 그 밖의 경고, 오류, 액세스 로그, 종료 메시지에는 각각의 로그 설정이 적용됩니다.
 
 ## 출력 항목 선택하기 {#entries}
 
@@ -20,6 +20,7 @@ exclude = ["profiles", "routes"]
 | ID | 출력 정보 |
 |---|---|
 | `application`, `profiles`, `configuration` | 앱 클래스와 Java 버전, 활성 프로필, 설정 파일 이름 |
+| `namespace-migration` | [의존성과 import 변경](../reference/releases/v1-5-0)을 안내하는 임시 WARN 로그. 이미 변경한 앱에서도 시작할 때마다 한 번 표시됩니다. |
 | `modules`, `discovery` | 자동으로 찾은 확장 모듈과 [KSP 생성 정의](./ksp)를 사용할 때 불러온 정의 수 |
 | `vaxels`, `handlers`, `routes` | 초기화 후 Vaxel 수, 생성된 호출 코드를 사용할 때 핸들러 수, HTTP 라우트 수 |
 | `server`, `grpc` | HTTP 서버 주소와 전송 방식, 프로토콜, gRPC 전용 포트 또는 공유 포트 |

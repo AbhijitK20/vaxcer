@@ -11,9 +11,37 @@ class StartupLoggerTest {
     private val lines = mutableListOf<String>()
 
     @Test
+    fun `the namespace warning appears once at startup`() {
+        val warnings = mutableListOf<String>()
+        val logger = StartupLogger(Environment.empty(), "Orders", StartupLog(), lines::add, warnings::add)
+        logger.starting()
+        logger.ready(10)
+        assertEquals(1, warnings.size)
+        assertTrue(warnings.single().contains("io.github.vaxcer"))
+    }
+
+    @Test
+    fun `the migration entry respects startup exclusions and replacements`() {
+        val warnings = mutableListOf<String>()
+        val excluded = Environment.of("vaxcer.startup.exclude" to "namespace-migration")
+        StartupLogger(excluded, "Orders", StartupLog(), lines::add, warnings::add).starting()
+        for (options in listOf(
+            StartupLog().apply { remove("namespace-migration") },
+            StartupLog().apply { enabled = false },
+            StartupLog().apply { entry("namespace-migration") { "Check the build" } },
+        )) {
+            val logger = StartupLogger(Environment.empty(), "Orders", options, lines::add, warnings::add)
+            logger.starting()
+            logger.ready(10)
+        }
+        assertTrue(warnings.isEmpty())
+        assertEquals(1, lines.count { it == "Check the build" })
+    }
+
+    @Test
     fun `exclusions apply to built-in and custom entries before rendering`() {
         val evaluated = mutableListOf<String>()
-        val environment = Environment.of("vaxcer.startup.exclude" to "profiles,region")
+        val environment = Environment.of("vaxcer.startup.exclude" to "profiles,region,namespace-migration")
         val options = StartupLog().apply {
             remove("configuration")
             remove("application")
