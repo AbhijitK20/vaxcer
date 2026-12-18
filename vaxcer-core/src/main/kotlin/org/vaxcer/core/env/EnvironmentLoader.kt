@@ -56,7 +56,7 @@ public class EnvironmentLoader(
             val fallback = if (bindings.isEmpty()) environmentVariables else {
                 environmentVariables.filterKeys { PropertyKeys.canonical(it) !in bindings }
             }
-            return Environment(sources, active, fallback).also {
+            return Environment(sources, active, fallback, files.map { it.source.name }).also {
                 if (final && traceSources(it)) it.recordOrigins(sources)
             }
         }
@@ -66,8 +66,6 @@ public class EnvironmentLoader(
 
         val profileFiles = active.flatMap { configFiles("application-$it.toml") }
         val files = base + profileFiles
-        val loaded = files.map { it.source.name }
-        log.info("Configuration files: {}, active profiles: {}", loaded.ifEmpty { listOf("none") }, active.ifEmpty { listOf("none") })
         return environment(files, active, final = true)
     }
 

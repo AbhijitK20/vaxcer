@@ -110,7 +110,7 @@ key-store-password = "${TLS_KEYSTORE_PASSWORD}"
 PEM 파일과 키 저장소 중 하나만 지정해야 합니다. 파일을 읽지 못하면 서버가 포트를 열기 전에 시작이 실패합니다. 기본 프로토콜은 `TLSv1.3`과 `TLSv1.2`이며 `protocols`로 바꿀 수 있습니다. 시작 로그에 `https`가 표시되는지 확인하세요.
 
 ```text
-Vaxcer started on 0.0.0.0:8080 (12 routes, kqueue, https)
+Netty listening on 0.0.0.0:8080 (kqueue, https)
 ```
 
 ## HTTP/2

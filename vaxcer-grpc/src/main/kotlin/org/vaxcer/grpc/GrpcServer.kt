@@ -20,6 +20,8 @@ import org.vaxcer.NettyServerExtension
 import org.vaxcer.core.health.Health
 import org.vaxcer.core.health.HealthIndicator
 import org.vaxcer.runtime.RequestContext
+import org.vaxcer.startup.StartupInfo
+import org.vaxcer.startup.StartupLogContributor
 import org.vaxcer.web.server.ServerConfig
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -35,7 +37,7 @@ public class GrpcServer internal constructor(
     private val services: List<BindableService>,
     private val interceptors: List<ServerInterceptor>,
     private val authorize: GrpcAuthorization?,
-) : NettyServerExtension, HealthIndicator {
+) : NettyServerExtension, HealthIndicator, StartupLogContributor {
     override val name: String = "grpc"
     private val health = HealthStatusManager()
     private var healthServices = emptyList<String>()
@@ -77,6 +79,14 @@ public class GrpcServer internal constructor(
         val instance = builder.build()
         server = instance
         instance.start()
+    }
+
+    override val id: String get() = name
+
+    override fun message(info: StartupInfo): String? = when {
+        info.port == null -> null
+        settings.sharePort -> "gRPC sharing HTTP/2 port ${info.port}"
+        else -> "gRPC listening on ${settings.host}:$port"
     }
 
     override fun applicationReady() {
