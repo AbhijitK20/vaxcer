@@ -115,6 +115,13 @@ class ReturnValueWriterTest {
     }
 
     @Test
+    fun `SSE adds a separator only when a field value starts with an ASCII space`() = runTest {
+        val event = ServerSentEvent(" first\n  second\n \n\tthird\n", event = " update", id = "\n42")
+        val response = write(flowOf(event))
+        assertEquals("id:  42\nevent:  update\ndata:  first\ndata:   second\ndata:  \ndata:\tthird\ndata:\n\n", response.text())
+    }
+
+    @Test
     fun `an offloaded byte stream copies each chunk before the producer reuses its buffer`() = runTest {
         val buffer = ByteArray(1)
         val source = flow {

@@ -29,7 +29,7 @@ fun prices(): Flow<ServerSentEvent<Price>> =
     priceFeed.map { ServerSentEvent(it, event = "price", id = it.seq.toString()) }
 ```
 
-`ServerSentEvent(data, event, id, retry, comment)`로 이벤트를 만듭니다. `data`가 문자열이면 그대로 보내고, 다른 타입이면 JSON으로 변환합니다. `comment`만 담은 이벤트로 연결을 유지할 수 있습니다.
+`ServerSentEvent(data, event, id, retry, comment)`로 이벤트를 만듭니다. `data`가 문자열이면 서버는 각 줄의 앞쪽 공백을 유지해 텍스트로 보냅니다. 다른 타입은 JSON으로 변환합니다. `comment`만 담은 이벤트로 연결을 유지할 수 있습니다.
 
 - 클라이언트가 데이터를 읽는 속도가 느려 쓰기 버퍼가 차면 `Flow` 수집을 잠시 멈춥니다.
 - 클라이언트가 연결을 끊으면 수집을 취소합니다.
