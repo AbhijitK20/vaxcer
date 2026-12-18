@@ -185,6 +185,16 @@ class ApplicationEventsTest {
         assertFailsWith<VaxelCreationException> { ApplicationEvents().bind(listOf(Invalid()), generated = false) }
     }
 
+    class FactoryConfig {
+        @Order(1)
+        fun auth(): String = "auth"
+    }
+
+    @Test
+    fun `when a method without a listener declares an order then registration fails`() {
+        assertFailsWith<VaxelCreationException> { ApplicationEvents().bind(listOf(FactoryConfig()), generated = false) }
+    }
+
     class PublisherOwner(val events: EventPublisher) {
         var received = false
 

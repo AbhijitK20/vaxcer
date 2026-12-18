@@ -219,6 +219,10 @@ internal class ComponentGenerator(
     private fun listenerCalls(type: KSClassDeclaration): String? {
         val methods = type.getAllFunctions().filter { it.annotation("org.vaxcer.core.EventListener") != null }.toList()
         if (methods.isEmpty()) return null
+        // Reflection reports the misplaced @Order at startup.
+        if (type.getAllFunctions().any { it.annotation("org.vaxcer.core.Order") != null && it.annotation("org.vaxcer.core.EventListener") == null }) {
+            throw Fallback("@Order on a method without @EventListener")
+        }
         checkAccessible(type)
         if (type.typeParameters.isNotEmpty()) throw Fallback("generic listener class")
         val owner = reference(type)

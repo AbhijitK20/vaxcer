@@ -4,7 +4,7 @@ package org.vaxcer.core
  * Sets the execution order among Vaxels of the same kind, such as filters or interceptors. Lower values run first. The default is zero.
  * Annotate the class with [Order] or implement [Ordered]. [Ordered] takes precedence when both are present.
  * On an [EventListener] function, [Order] sets that listener's order and takes precedence over the class order.
- * It has no effect on other functions.
+ * On any other function, container startup fails.
  */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
