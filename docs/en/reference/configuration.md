@@ -16,6 +16,13 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `literal` | `false` | Read the variable verbatim, including `${...}` |
 | `ignore-blank` | `false` | Treat an empty or whitespace-only variable as absent |
 
+## vaxcer.startup {#startup}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.startup.enabled` | `true` | Print [startup logs](../guide/startup), including the namespace migration warning |
+| `vaxcer.startup.exclude` | `[]` | [Entry IDs](../guide/startup#entries) to omit, including custom entries |
+
 ## vaxcer.server {#server}
 
 | Key | Default | Description |

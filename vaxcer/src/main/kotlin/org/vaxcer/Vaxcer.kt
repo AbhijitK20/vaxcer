@@ -15,6 +15,9 @@ import org.vaxcer.netty.NettyHttpServer
 import org.vaxcer.openapi.OpenApiModule
 import org.vaxcer.runtime.BlockingDispatcher
 import org.vaxcer.runtime.BlockingWorkerObserver
+import org.vaxcer.startup.StartupLog
+import org.vaxcer.startup.StartupLogContributor
+import org.vaxcer.startup.StartupLogger
 import org.vaxcer.web.HttpExchangeObserver
 import org.vaxcer.web.WebHandler
 import org.vaxcer.web.annotation.Controller
@@ -55,7 +58,6 @@ import org.vaxcer.web.server.Transport
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import org.slf4j.LoggerFactory
 import org.vaxcer.web.template.TemplateEngine
 import tools.jackson.databind.json.JsonMapper
 import kotlin.reflect.KClass
@@ -128,7 +130,7 @@ public inline fun <reified T : Any> runVaxcer(noinline configure: VaxcerBuilder.
     runVaxcer(T::class, configure)
 
 public fun runVaxcer(application: KClass<*>, configure: VaxcerBuilder.() -> Unit = {}): VaxcerApplication =
-    applicationBuilder(application, configure).launch()
+    applicationBuilder(application, configure).launch(application.java.simpleName)
 
 /**
  * Configures a server with lambda routes and no container, for small services and tests.
@@ -154,7 +156,10 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
         multipart = settings.multipart,
         apiVersion = settings.apiVersion(router),
     )
-    return NettyHttpServer(settings.serverConfig(builder.installShutdownHook), webHandler, hookGracePeriod = settings.shutdownGracePeriod)
+    return NettyHttpServer(
+        settings.serverConfig(builder.installShutdownHook), webHandler, hookGracePeriod = settings.shutdownGracePeriod,
+        startup = builder.startupLogger(settings.environment, null),
+    )
 }
 
 /**
@@ -198,6 +203,15 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     private val overrides = LinkedHashMap<String, String>()
     private val literalOverrideKeys = mutableSetOf<String>()
     private val activeProfiles = mutableListOf<String>()
+    private val startupLog = StartupLog()
+
+    /** Select startup messages and add application-specific entries. */
+    public fun startup(configure: StartupLog.() -> Unit) {
+        startupLog.configure()
+    }
+
+    internal fun startupLogger(environment: Environment, applicationName: String?): StartupLogger =
+        StartupLogger(environment, applicationName, startupLog)
 
     /** Overrides all other property sources. Values can contain configuration placeholders. */
     public fun properties(vararg entries: Pair<String, Any>) {
@@ -328,13 +342,14 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         BlockingDispatcher.configure(blockingThreads ?: blocking.threads, blocking.maxPending, blocking.queueTimeout)
     }
 
-    internal fun prepare(environment: Environment, settings: Settings? = null): VaxelContainer {
+    internal fun prepare(environment: Environment, settings: Settings? = null, startup: StartupLogger? = null): VaxelContainer {
         configureBlocking(settings?.blocking ?: environment.bind<VaxcerProperties>("vaxcer").blocking)
         val container = VaxelContainer(environment)
         try {
             routeAccess?.let { container.registerInstance("builderRouteAccess", it) }
-            registerFrameworkDefaults(container)
+            registerFrameworkDefaults(container, startup)
             container.scan(*scanPackages.toTypedArray())
+            container.generatedDefinitionCount?.let { startup?.generated(it) }
             registerHttpClients(container)
             vaxelRegistrations.forEach { container.it() }
             return container
@@ -344,19 +359,22 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         }
     }
 
-    internal fun launch(): VaxcerApplication {
+    internal fun launch(applicationName: String): VaxcerApplication {
         val startedAt = System.nanoTime()
         val environment = loadEnvironment()
+        val startup = startupLogger(environment, applicationName)
+        startup.starting()
         val settings = if (mode == ApplicationMode.WEB) resolveSettings(environment) else null
-        val container = prepare(environment, settings)
+        val container = prepare(environment, settings, startup)
         val readiness = ApplicationReadiness()
         val server: NettyHttpServer?
         val workers: List<ApplicationWorker>
         try {
             container.refresh()
+            startup.vaxels(container.vaxelNames.size)
             container.getOrNull<BlockingWorkerObserver>()?.let(BlockingDispatcher::observe)
             workers = container.getAll<ApplicationWorker>().sortedByOrder()
-            server = settings?.let { startServer(container, it, readiness) }
+            server = settings?.let { startServer(container, it, readiness, startup) }
         } catch (e: Throwable) {
             container.close()
             throw e
@@ -367,18 +385,26 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         try {
             if (installShutdownHook) app.installShutdownHook()
             readiness.started = true
-            if (readiness.ready) server?.applicationReady()
+            if (readiness.ready) {
+                server?.applicationReady()
+                if (startup.enabled) {
+                    val elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000
+                    startup.ready(elapsedMillis, container.getAll<StartupLogContributor>().sortedByOrder())
+                }
+            }
         } catch (e: Throwable) {
             runCatching { app.stop() }.onFailure { e.addSuppressed(it) }
             throw e
         }
-        val millis = (System.nanoTime() - startedAt) / 1_000_000
-        if (server == null) log.info("Vaxcer workers started in {} ms", millis)
-        else log.info("Vaxcer application started in {} ms (port {})", millis, server.port)
         return app
     }
 
-    private fun startServer(container: VaxelContainer, settings: Settings, readiness: ApplicationReadiness): NettyHttpServer {
+    private fun startServer(
+        container: VaxelContainer,
+        settings: Settings,
+        readiness: ApplicationReadiness,
+        startup: StartupLogger,
+    ): NettyHttpServer {
         val codec = container.get<JsonCodec>()
         val router = Router()
         val registrar = ControllerRegistrar(
@@ -416,9 +442,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         (container.observer as? ApplicationObserver)?.routesRegistered(
             router.routes, router::match, registrar.handlerCount, registrar.generatedHandlerCount,
         )
-        if (registrar.generatedHandlerCount > 0) {
-            log.info("Registered {} handlers, {} with generated invokers", registrar.handlerCount, registrar.generatedHandlerCount)
-        }
+        startup.handlers(registrar.handlerCount, registrar.generatedHandlerCount)
 
         val webHandler = WebHandler(
             router = router,
@@ -433,12 +457,12 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val observer = container.getOrNull<HttpExchangeObserver>()
         return NettyHttpServer(
             settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping,
-            extensions = container.getAll<NettyServerExtension>(),
+            extensions = container.getAll<NettyServerExtension>(), startup = startup,
         ).start()
     }
 
     /** Fallback Vaxels used unless the application registers a matching type. */
-    private fun registerFrameworkDefaults(container: VaxelContainer) {
+    private fun registerFrameworkDefaults(container: VaxelContainer, startup: StartupLogger?) {
         container.register(VaxelDefinition("jsonMapper", JsonMapper::class, fallback = true, source = "Vaxcer default") { defaultJsonMapper() })
         container.register(VaxelDefinition("jsonCodec", JacksonJsonCodec::class, fallbackFor = JsonCodec::class, source = "Vaxcer default") { resolver ->
             JacksonJsonCodec(resolver.resolve(InjectionPoint(JsonMapper::class))!!)
@@ -467,7 +491,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             builtIns.any { it.javaClass == provider.javaClass }
         }
         modules.forEach { it.configure(container) }
-        (container.observer as? ApplicationObserver)?.configured(modules.map { it.name }, buildSet {
+        val names = modules.map { it.name }
+        startup?.modules(names)
+        (container.observer as? ApplicationObserver)?.configured(names, buildSet {
             if (host != null) add("vaxcer.server.host")
             if (port != null) add("vaxcer.server.port")
             if (ioThreads != null) add("vaxcer.server.io-threads")
@@ -478,7 +504,6 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             if (blockingDetection != null) add("vaxcer.blocking.detection")
             if (blockedThreadThreshold != null) add("vaxcer.blocking.warn-threshold")
         })
-        if (modules.isNotEmpty()) log.info("Vaxcer modules: {}", modules.joinToString { it.name })
     }
 
     /** Registers proxy Vaxels for `@HttpClient` interfaces in the scanned packages. They share the default [WebClient] connection pool. */
@@ -493,10 +518,6 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
                 HttpInterfaceClients.create(type, client.withBaseUrl(url))
             })
         }
-    }
-
-    private companion object {
-        private val log = LoggerFactory.getLogger(VaxcerBuilder::class.java)
     }
 }
 

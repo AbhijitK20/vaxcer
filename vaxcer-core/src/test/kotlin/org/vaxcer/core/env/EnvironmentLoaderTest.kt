@@ -53,6 +53,10 @@ class EnvironmentLoaderTest {
         )
 
         assertEquals(listOf("prod", "local"), env.activeProfiles)
+        assertEquals(
+            listOf("classpath:application.toml", "classpath:application-prod.toml", "classpath:application-local.toml"),
+            env.configurationFiles,
+        )
         assertEquals("local", env["stage"])
         assertEquals(emptyList(), env.property<List<String>>("names"))
         assertEquals(emptyList(), env.property<List<Endpoint>>("endpoints"))

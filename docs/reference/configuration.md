@@ -16,6 +16,13 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `literal` | `false` | 환경 변수 값에 포함된 `${...}`까지 원문 그대로 읽음 |
 | `ignore-blank` | `false` | 빈 문자열과 공백뿐인 값을 미설정으로 처리 |
 
+## vaxcer.startup {#startup}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.startup.enabled` | `true` | 네임스페이스 변경 안내를 포함한 [시작 로그](../guide/startup) 출력 |
+| `vaxcer.startup.exclude` | `[]` | 사용자 항목을 포함해 생략할 [항목 ID](../guide/startup#entries) 목록 |
+
 ## vaxcer.server {#server}
 
 | 키 | 기본값 | 설명 |

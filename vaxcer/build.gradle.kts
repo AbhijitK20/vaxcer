@@ -5,6 +5,8 @@ plugins {
 }
 
 ksp {
+    arg("vaxcer.key.vaxcer.startup.enabled", "kotlin.Boolean")
+    arg("vaxcer.key.vaxcer.startup.exclude", "kotlin.collections.Set<kotlin.String>")
     arg("vaxcer.bind.org.vaxcer.ServerProperties", "vaxcer.server")
     arg("vaxcer.bind.org.vaxcer.VaxcerProperties", "vaxcer")
     arg("vaxcer.bind.org.vaxcer.StaticProperties", "vaxcer.static")

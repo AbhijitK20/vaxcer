@@ -110,7 +110,7 @@ key-store-password = "${TLS_KEYSTORE_PASSWORD}"
 Specify either the PEM files or a key store, not both. If the server cannot read them, startup fails before it opens the port. The default protocols are `TLSv1.3` and `TLSv1.2`. Change them with `protocols`. Check that the startup log shows `https`.
 
 ```text
-Vaxcer started on 0.0.0.0:8080 (12 routes, kqueue, https)
+Netty listening on 0.0.0.0:8080 (kqueue, https)
 ```
 
 ## HTTP/2
