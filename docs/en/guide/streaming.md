@@ -29,7 +29,7 @@ fun prices(): Flow<ServerSentEvent<Price>> =
     priceFeed.map { ServerSentEvent(it, event = "price", id = it.seq.toString()) }
 ```
 
-Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The server sends string `data` values as they are and encodes other types as JSON. Send an event containing only a `comment` to keep the connection open.
+Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The server sends string `data` values as text and preserves leading spaces on each line. It encodes other types as JSON. Send an event containing only a `comment` to keep the connection open.
 
 - If the client reads slowly enough to fill the write buffer, the server pauses `Flow` collection.
 - If the client disconnects, the server cancels collection.

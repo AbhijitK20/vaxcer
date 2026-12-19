@@ -293,16 +293,23 @@ internal class ReturnValueWriter(
         emit(if (first) EMPTY_ARRAY else CLOSE)
     }
 
+    private fun StringBuilder.appendSseField(name: String, value: String) {
+        append(name).append(':')
+        // SSE readers discard one ASCII space immediately after the colon.
+        if (value.startsWith(' ')) append(' ')
+        append(value).append('\n')
+    }
+
     private fun sse(item: Any?): ByteArray {
         val event = item as? ServerSentEvent<*> ?: ServerSentEvent(item)
         val out = StringBuilder()
         event.comment?.lines()?.forEach { out.append(':').append(it).append('\n') }
-        event.id?.let { out.append("id:").append(it.singleLine()).append('\n') }
-        event.event?.let { out.append("event:").append(it.singleLine()).append('\n') }
+        event.id?.let { out.appendSseField("id", it.singleLine()) }
+        event.event?.let { out.appendSseField("event", it.singleLine()) }
         event.retry?.let { out.append("retry:").append(it.inWholeMilliseconds).append('\n') }
         event.data?.let { data ->
             val text = if (data is String) data else String(codec.write(data), Charsets.UTF_8)
-            text.lines().forEach { out.append("data:").append(it).append('\n') }
+            text.lines().forEach { out.appendSseField("data", it) }
         }
         out.append('\n')
         return out.toString().toByteArray(Charsets.UTF_8)
