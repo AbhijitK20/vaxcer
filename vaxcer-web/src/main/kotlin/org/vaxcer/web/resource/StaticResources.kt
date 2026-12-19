@@ -291,7 +291,7 @@ public class StaticResources(
             return header.split(',').mapNotNull { item ->
                 val name = item.substringBefore(';').trim().lowercase()
                 val q = item.substringAfter(";", "").split(';').firstNotNullOfOrNull {
-                    it.trim().takeIf { p -> p.startsWith("q=") }?.substring(2)?.toDoubleOrNull()
+                    it.trim().takeIf { p -> p.startsWith("q=", ignoreCase = true) }?.substring(2)?.toDoubleOrNull()
                 } ?: 1.0
                 if (name in ENCODING_EXTENSIONS && q > 0) name to q else null
             }.sortedByDescending { it.second }.map { it.first }

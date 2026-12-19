@@ -98,6 +98,7 @@ class StaticResourcesTest {
     fun `when encoding preferences differ then only accepted variants remain in priority order`() {
         assertEquals(listOf("br", "gzip"), StaticResources.acceptedEncodings("gzip;q=0.5, br, deflate"))
         assertEquals(listOf("gzip"), StaticResources.acceptedEncodings("br;q=0, gzip"))
+        assertEquals(listOf("br"), StaticResources.acceptedEncodings("gzip;Q=0, br;q=0.5"))
     }
 
     private fun request(vararg values: Pair<String, String>) = mockk<HttpRequest> {
