@@ -213,6 +213,12 @@ internal object MediaTypes {
     fun charset(contentType: String?): Charset =
         parameter(contentType.orEmpty(), "charset")?.let(Charset::forName) ?: Charsets.UTF_8
 
+    /** Declare the default encoding for text. SSE always uses UTF-8 without a charset parameter. */
+    fun withDefaultCharset(type: String): String {
+        if (!type.startsWith("text/", ignoreCase = true) || baseType(type) == MediaType.TEXT_EVENT_STREAM) return type
+        return if (parameter(type, "charset") == null) "$type; charset=UTF-8" else type
+    }
+
     /**
      * Returns a parameter of a header value such as `multipart/form-data; boundary="abc"` or `form-data; filename="a;b.txt"`.
      * A quoted value can contain `;` and backslash escapes (RFC 9110 5.6.4).

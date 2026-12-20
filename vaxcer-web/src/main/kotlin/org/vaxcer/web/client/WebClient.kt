@@ -249,10 +249,11 @@ public class ClientRequest internal constructor(
 
     /**
      * Encodes [text] with the charset in [contentType], or UTF-8 if omitted.
+     * Adds `charset=UTF-8` to text media types that omit it, except `text/event-stream`.
      * Throws [IllegalArgumentException] if the charset name is invalid or unsupported.
      */
     public fun textBody(text: String, contentType: String = "text/plain; charset=utf-8"): ClientRequest =
-        body(text.toByteArray(MediaTypes.charset(contentType)), contentType)
+        body(text.toByteArray(MediaTypes.charset(contentType)), MediaTypes.withDefaultCharset(contentType))
 
     /** Overrides the response timeout for this request. */
     public fun timeout(timeout: Duration): ClientRequest = apply { this.timeout = timeout }

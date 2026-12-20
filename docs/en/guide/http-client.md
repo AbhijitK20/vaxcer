@@ -72,7 +72,7 @@ class PaymentGateway(webClient: WebClient) {
 
 - Pass one argument for each URI placeholder, such as `{name}`. The client URL-encodes each argument and fills the placeholders in order.
 - Use `body(value)` for JSON, `body(bytes, contentType)` for bytes, and `textBody(text)` for text.
-- `textBody(text, contentType)` encodes the text using the `charset` in `contentType`. If you omit `charset`, the client uses UTF-8. An invalid or unsupported charset name causes `textBody` to throw `IllegalArgumentException` before the client sends the request.
+- `textBody(text, contentType)` encodes the text using the `charset` in `contentType`. If you omit `charset`, the client uses UTF-8 and adds `charset=UTF-8` to `text/*` headers except `text/event-stream`. An invalid or unsupported charset name causes `textBody` to throw `IllegalArgumentException` before the client sends the request.
 - `retrieve<T>()` reads the body of a successful response. For a non-2xx response, it throws `WebClientResponseException`. Inspect the exception's `status`, `headers`, and `body` properties for details.
 - `exchange()` returns a `ClientResponse` for any status. Use `body<T>()` or `bodyAsString()` to read the body and `requireSuccess()` to check the status.
 - Connection failures and timeouts throw `WebClientRequestException`.

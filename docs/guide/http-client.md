@@ -72,7 +72,7 @@ class PaymentGateway(webClient: WebClient) {
 
 - URI의 `{name}`에는 인자를 전달한 순서대로 인코딩해 넣습니다.
 - JSON 본문은 `body(value)`, 바이트 본문은 `body(bytes, contentType)`, 텍스트 본문은 `textBody(text)`로 지정합니다.
-- `textBody(text, contentType)`은 `contentType`의 `charset`으로 문자열을 인코딩합니다. 생략하면 UTF-8을 사용합니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 요청을 보내기 전에 `IllegalArgumentException`이 발생합니다.
+- `textBody(text, contentType)`은 `contentType`의 `charset`으로 문자열을 인코딩합니다. `charset`을 생략하면 UTF-8을 사용합니다. 이때 `text/event-stream`을 제외한 `text/*` 타입에는 `charset=UTF-8`을 추가합니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 요청을 보내기 전에 `IllegalArgumentException`이 발생합니다.
 - `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 2xx 이외의 응답을 받으면 `WebClientResponseException`이 발생합니다. 예외의 `status`, `headers`, `body`에서 응답을 확인할 수 있습니다.
 - `exchange()`는 상태 코드와 관계없이 `ClientResponse`를 반환합니다. 본문은 `body<T>()`나 `bodyAsString()`으로 읽고, 성공 여부는 `requireSuccess()`로 검사합니다.
 - 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.

@@ -54,7 +54,7 @@ internal class ReturnValueWriter(
     private val offload: Boolean = false,
 ) {
     private val returnsUnit = returnType.classifier == Unit::class
-    private val producesWithCharset = produces.map(::withCharset)
+    private val producesWithCharset = produces.map(MediaTypes::withDefaultCharset)
 
     /** The type T in `ResponseEntity<T>`, or the return type itself. Null for a star projection. */
     private val bodyType: KType? = if (returnType.classifier == ResponseEntity::class) returnType.arguments.firstOrNull()?.type else returnType
@@ -163,12 +163,6 @@ internal class ReturnValueWriter(
     }
 
     private fun isRaw(value: Any) = value is ByteArray || value is Path || value is File || defaultStreamType == OCTET
-
-    /** Text bodies default to UTF-8. Without the parameter, a browser can guess another charset. SSE has a fixed charset. */
-    private fun withCharset(type: String): String =
-        if (type.startsWith("text/", ignoreCase = true) && baseType(type) != SSE && MediaTypes.parameter(type, "charset") == null) {
-            "$type; charset=UTF-8"
-        } else type
 
     /**
      * Selects a type from [produces]. The most specific matching range in Accept sets the quality of each type (RFC 9110 12.5.1).
