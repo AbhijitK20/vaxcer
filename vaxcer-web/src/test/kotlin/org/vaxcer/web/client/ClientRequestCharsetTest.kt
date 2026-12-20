@@ -5,7 +5,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-class ClientRequestTest {
+class ClientRequestCharsetTest {
     @Test
     fun `text uses the declared charset and defaults to UTF-8`() {
         WebClient.create().use { client ->
