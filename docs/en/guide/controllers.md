@@ -102,7 +102,8 @@ A request without a version asks for `default-version`. If `default-version` is 
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
 | `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. Use [`@Consumes`](./formats#request-body) to accept XML or YAML as well. |
-| `@RequestBody body: String` or `ByteArray` | The body as text or bytes, respectively. |
+| `@RequestBody body: String` | The server decodes the body using the `charset` in `Content-Type`, or UTF-8 if omitted. It returns 415 if the charset is invalid or unsupported. |
+| `@RequestBody body: ByteArray` | The raw request bytes. |
 | `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
 | `@FormField name: String` | <span id="forms-and-file-uploads"></span>A form field. See [Forms and file uploads](./forms-and-uploads). |
 | `@FormField file: FilePart` | An uploaded file. Declare `List<FilePart>` to receive all files with that name. |
