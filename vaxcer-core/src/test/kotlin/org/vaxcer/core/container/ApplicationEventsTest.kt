@@ -185,14 +185,20 @@ class ApplicationEventsTest {
         assertFailsWith<VaxelCreationException> { ApplicationEvents().bind(listOf(Invalid()), generated = false) }
     }
 
-    class FactoryConfig {
+    @Order(10)
+    class MisplacedOrder(private val calls: MutableList<String>) {
+        @EventListener
+        fun listen(event: Created) { calls += "listener" }
+
         @Order(1)
-        fun auth(): String = "auth"
+        fun factory(): String = "factory"
     }
 
     @Test
-    fun `when a method without a listener declares an order then registration fails`() {
-        assertFailsWith<VaxelCreationException> { ApplicationEvents().bind(listOf(FactoryConfig()), generated = false) }
+    fun `when a method without a listener declares an order then registration succeeds and the order is ignored`() = runTest {
+        val publisher = ApplicationEvents().apply { bind(listOf(MisplacedOrder(calls), AllChanges(calls)), generated = false) }
+        publisher.publish(Created)
+        assertEquals(listOf("all", "listener"), calls)
     }
 
     class PublisherOwner(val events: EventPublisher) {

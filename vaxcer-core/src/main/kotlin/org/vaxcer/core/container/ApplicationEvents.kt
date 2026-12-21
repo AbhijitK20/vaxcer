@@ -60,11 +60,6 @@ internal class ApplicationEvents : EventPublisher {
     private fun reflectiveListeners(type: KClass<*>): List<GeneratedEventListener> {
         // Use the same lookup as lifecycle methods. This includes inherited protected functions.
         val functions = runCatching { type.memberFunctions }.getOrDefault(emptyList())
-        functions.firstOrNull { it.hasAnnotation<Order>() && !it.hasAnnotation<EventListener>() }?.let {
-            throw VaxelCreationException(
-                "@Order on ${type.qualifiedName}.${it.name} has no effect. Put @Order on the class or on an @EventListener method",
-            )
-        }
         return functions.filter { it.hasAnnotation<EventListener>() }.map { listener(type, it) }
     }
 
