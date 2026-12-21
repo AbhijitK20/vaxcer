@@ -1,6 +1,7 @@
 package org.vaxcer.web.mvc
 
 import org.vaxcer.web.http.MediaType
+import org.vaxcer.web.http.MediaTypes
 import tools.jackson.databind.BeanProperty
 import tools.jackson.databind.JavaType
 import tools.jackson.databind.JsonNode
@@ -13,6 +14,7 @@ import tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.dataformat.csv.CsvMapper
 import tools.jackson.dataformat.csv.CsvSchema
+import java.io.ByteArrayOutputStream
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KType
@@ -20,6 +22,7 @@ import kotlin.reflect.jvm.javaType
 
 /**
  * Writes an object or a collection of objects as CSV rows below a header line.
+ * Uses the charset in `Content-Type` or UTF-8 if the header omits the charset.
  * The columns come from the declared type. A nested object becomes columns such as `address.city`,
  * and a list of plain values becomes one cell separated by semicolons.
  *
@@ -39,11 +42,17 @@ public class CsvBodyWriter(private val escapeFormulas: Boolean = false) : Messag
 
     override fun write(value: Any, type: KType, contentType: String): ByteArray {
         val schema = checkNotNull(schema(type)) { "Cannot write $type as CSV. $SUPPORTED_ROWS" }
+        val charset = MediaTypes.charset(contentType)
         val tree = mapper.valueToTree<JsonNode>(value)
         val rows = (if (tree.isArray) tree.toList() else listOf(tree)).map { row ->
             mapper.createObjectNode().also { flatten(row, "", it, schema) }
         }
-        return mapper.writer(schema).writeValueAsBytes(rows)
+        val writer = mapper.writer(schema)
+        if (charset == Charsets.UTF_8) return writer.writeValueAsBytes(rows)
+
+        val output = ByteArrayOutputStream()
+        output.writer(charset).use { writer.writeValue(it, rows) }
+        return output.toByteArray()
     }
 
     private fun flatten(node: JsonNode, name: String, row: ObjectNode, schema: CsvSchema) {

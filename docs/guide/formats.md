@@ -60,6 +60,8 @@ XML, YAML, CSV, CBOR, Smile을 사용하려면 앱에 Jackson 모듈을 추가�
 
 ## CSV {#csv}
 
+기본 CSV 변환기는 UTF-8로 응답을 인코딩합니다. 다른 문자셋을 사용하려면 `@Produces("text/csv; charset=EUC-KR")`처럼 `charset`을 지정하세요.
+
 첫 줄은 열 이름입니다. 열은 반환 타입의 프로퍼티에서 정하므로 빈 목록도 열 이름을 보냅니다. 중첩 객체는 `address.city`처럼 열을 나누고, 값의 목록은 한 칸에 세미콜론으로 이어 씁니다.
 
 ```kotlin

@@ -60,6 +60,8 @@ The application fails to start if the declared return type cannot be written in 
 
 ## CSV {#csv}
 
+The built-in CSV writer uses UTF-8 by default. To use another charset, set the `charset` parameter in `@Produces`, for example `@Produces("text/csv; charset=EUC-KR")`.
+
 The first line contains the column names. Columns come from the properties of the return type, so an empty list still sends the header line. A nested object becomes columns such as `address.city`. A list of plain values becomes one cell separated by semicolons.
 
 ```kotlin
