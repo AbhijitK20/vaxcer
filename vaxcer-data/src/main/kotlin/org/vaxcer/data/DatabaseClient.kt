@@ -91,6 +91,7 @@ public class DatabaseClient(public val database: Database) {
     /**
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
      * Joins the current transaction if it belongs to the same database.
+     * Cancellation during the commit does not interrupt it. The call waits for the commit to finish.
      *
      * Run queries sequentially inside the block. A transaction uses one connection.
      */
@@ -147,7 +148,8 @@ public class DatabaseClient(public val database: Database) {
             withContext(driverContext) { connection.beginTransaction(definition(level, readOnly)).awaitFirstOrNull() }
             val result = withTransactionConnection(connection, block)
             currentCoroutineContext().ensureActive()
-            withContext(driverContext) { connection.commitTransaction().awaitFirstOrNull() }
+            // Cancelling the wait does not undo a commit that the database already received.
+            withContext(NonCancellable) { connection.commitTransaction().awaitFirstOrNull() }
             result
         }
         val failure = outcome.exceptionOrNull()
