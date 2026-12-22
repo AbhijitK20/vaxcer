@@ -21,13 +21,16 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
-import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class WebSocketSessionHandlerTest {
     private val runtime = ServerRuntime(null)
@@ -48,8 +51,8 @@ class WebSocketSessionHandlerTest {
         channel.finishAndReleaseAll()
     }
 
-    private fun start(handler: WebSocketHandler) {
-        val session = WebSocketSessionHandler(request, runtime, handler, channel.eventLoop().asCoroutineDispatcher())
+    private fun start(context: CoroutineContext = channel.eventLoop().asCoroutineDispatcher(), handler: WebSocketHandler) {
+        val session = WebSocketSessionHandler(request, runtime, handler, context)
         channel.pipeline().addLast(session)
         session.start()
         channel.runPendingTasks()
@@ -164,51 +167,50 @@ class WebSocketSessionHandlerTest {
         }
         repeat(20) { inbound(TextWebSocketFrame("m$it")) }
         inbound(CloseWebSocketFrame(4000, "bye"))
-        assertTrue(channel.isActive)
+        assertEquals(4000, closeCode())
+        assertFalse(channel.isActive)
+        assertEquals(emptyList(), received)
 
         release.complete(Unit)
         channel.runPendingTasks()
         assertEquals((0 until 20).map { "m$it" }, received)
-        assertEquals(4000, closeCode())
-        assertFalse(channel.isActive)
     }
 
     @Test
-    fun `when the peer disconnects after its close frame then the handler still finishes`() {
-        val release = CompletableDeferred<Unit>()
-        val received = mutableListOf<String>()
+    fun `when the server closes first then the client's reply cancels the handler at once`() {
+        var job: Job? = null
         start { session ->
-            for (message in session.incoming) {
-                release.await()
-                received += (message as WebSocketMessage.Text).text
-            }
+            job = currentCoroutineContext()[Job]
+            session.incoming.receive()
+            session.close(1000, "done")
+            awaitCancellation()
         }
-        repeat(20) { inbound(TextWebSocketFrame("m$it")) }
-        inbound(CloseWebSocketFrame(1000, ""))
-        channel.close()
-        release.complete(Unit)
-        channel.runPendingTasks()
-        assertEquals((0 until 20).map { "m$it" }, received)
+        inbound(TextWebSocketFrame("hi"))
+        assertEquals(1000, closeCode())
+        assertTrue(job!!.isActive)
+
+        inbound(CloseWebSocketFrame(1000, "done"))
+        assertFalse(channel.isActive)
+        assertTrue(job!!.isCancelled)
     }
 
     @Test
     fun `when the handler does not finish after the peer closes then it is cancelled after the grace period`() {
-        channel.freezeTime()
+        // A closed EmbeddedChannel drops the timers of its event loop, so the session needs its own clock.
+        val scheduler = TestCoroutineScheduler()
         var job: Job? = null
-        start { session ->
+        start(StandardTestDispatcher(scheduler)) { session ->
             job = currentCoroutineContext()[Job]
             session.incoming.receive()
             awaitCancellation()
         }
         inbound(TextWebSocketFrame("hi"))
         inbound(CloseWebSocketFrame(4000, "bye"))
-        channel.advanceTimeBy(4, TimeUnit.SECONDS)
-        channel.runPendingTasks()
+        assertEquals(4000, closeCode())
+        scheduler.advanceTimeBy(5.seconds)
         assertTrue(job!!.isActive)
 
-        channel.advanceTimeBy(1, TimeUnit.SECONDS)
-        repeat(2) { channel.runPendingTasks() } // The timer fires first. It then queues the coroutine.
-        assertEquals(4000, closeCode())
+        scheduler.runCurrent()
         assertTrue(job!!.isCancelled)
     }
 

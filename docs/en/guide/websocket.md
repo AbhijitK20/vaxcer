@@ -44,7 +44,9 @@ The server joins fragmented frames into one message. It answers pings with pongs
 | A message exceeds a size limit | `1009` |
 | A frame is malformed | `1002` |
 
-When the client sends a close frame, the handler can still read the messages that arrived before it. The server sends its close frame when the `for` loop over `session.incoming` ends or the handler returns. If the handler is still running after five seconds, the server cancels it. If the connection drops without a close frame, the server cancels the handler at once and discards unread messages.
+When the client closes first, the server replies at once and closes the connection. The handler can still read the messages that arrived before the close frame. If it is still running after five seconds, the server cancels it. During this time, `session.send` throws `IOException`. If the handler replies to each message, check `session.isOpen` before sending so that it can process the rest.
+
+If the server closes first or the connection drops without a close frame, the server cancels the handler as soon as the connection ends and discards unread messages.
 
 If a connection receives nothing for `vaxcer.server.idle-timeout`, the server sends a ping. If nothing arrives during the next period either, the server closes the connection.
 
