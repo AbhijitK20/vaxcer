@@ -6,6 +6,7 @@ import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.http.MediaTypes
+import org.vaxcer.web.http.NDJSON_TYPES
 import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.baseType
@@ -70,6 +71,9 @@ internal class ReturnValueWriter(
         ByteArray::class -> OCTET
         else -> JsonCodec.CONTENT_TYPE
     }
+
+    /** Formats that Accept can select for a stream. The default comes first, so it wins a tie under a wildcard. */
+    private val streamTypes = listOf(defaultStreamType, JsonCodec.CONTENT_TYPE, SSE) + NDJSON_TYPES
 
     /** True if a response without Content-Type selects its media type from Accept. */
     private val variesByAccept = produces.size > 1 || produces.isEmpty() && bodyClass == Flow::class && defaultStreamType != SSE
@@ -165,8 +169,8 @@ internal class ReturnValueWriter(
     private fun isRaw(value: Any) = value is ByteArray || value is Path || value is File || defaultStreamType == OCTET
 
     /**
-     * Selects a type from [produces]. The most specific matching range in Accept sets the quality of each type (RFC 9110 12.5.1).
-     * Ties follow the order of the ranges, then the order in [produces]. Without an acceptable type, the first one applies.
+     * Selects a type from [offered]. The most specific matching range in Accept sets the quality of each type (RFC 9110 12.5.1).
+     * Ties follow the order of the ranges, then the order in [offered]. Without an acceptable type, the first one applies.
      */
     private fun negotiate(accept: List<String>, offered: List<String>): String {
         if (accept.isEmpty()) return offered.first()
@@ -199,7 +203,8 @@ internal class ReturnValueWriter(
 
     private class AcceptRange(val type: String, val parameters: Map<String, String>, val quality: Double) {
         fun matches(offered: Map<String, String>): Boolean = parameters.all { (key, value) ->
-            value.equals(offered[key], ignoreCase = key == "charset")
+            // Formats without a charset parameter, such as JSON, are sent as UTF-8.
+            if (key == "charset") value.equals(offered[key] ?: "UTF-8", ignoreCase = true) else value == offered[key]
         }
     }
 
@@ -219,7 +224,7 @@ internal class ReturnValueWriter(
     private fun stream(source: Flow<*>, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
         val contentType = headers[HttpHeaders.CONTENT_TYPE] ?: if (defaultStreamType == SSE) SSE else {
             headers.varyBy(HttpHeaders.ACCEPT)
-            preferredStreamType(request.headers.getAll(HttpHeaders.ACCEPT))
+            negotiate(request.headers.getAll(HttpHeaders.ACCEPT), streamTypes)
         }
         val format = checkNotNull(streamFormat(contentType)) { unsupported(contentType) }
         val chunks = when (format) {
@@ -235,27 +240,6 @@ internal class ReturnValueWriter(
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
         return HttpResponse(status, headers, stream = chunks)
-    }
-
-    private fun preferredStreamType(accept: List<String>): String {
-        var chosen = defaultStreamType
-        var highest = 0.0
-        for (line in accept) {
-            for (range in mediaRanges(line)) {
-                val type = baseType(range)
-                val supported = when {
-                    type == defaultStreamType.substringBefore(';') -> defaultStreamType
-                    type == SSE || type == JsonCodec.CONTENT_TYPE || isNdjson(type) -> type
-                    else -> continue
-                }
-                val quality = quality(MediaTypes.parameter(range, "q")) ?: continue
-                if (quality > highest) {
-                    highest = quality
-                    chosen = supported
-                }
-            }
-        }
-        return chosen
     }
 
     /** A comma inside a quoted media parameter belongs to that parameter. */

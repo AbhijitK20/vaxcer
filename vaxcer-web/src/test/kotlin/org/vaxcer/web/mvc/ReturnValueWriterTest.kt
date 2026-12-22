@@ -59,6 +59,8 @@ class ReturnValueWriterTest {
             listOf("text/event-stream;q=0.1", "APPLICATION/X-NDJSON;Q=0.9") to "application/x-ndjson",
             listOf("application/x-ndjson, text/event-stream") to "application/x-ndjson",
             listOf("text/event-stream, application/x-ndjson") to "text/event-stream",
+            listOf("*/*, application/x-ndjson;q=0.1") to "application/json",
+            listOf("application/jsonl; charset=utf-8, */*;q=0.1") to "application/jsonl",
         )
         for ((accept, expected) in cases) {
             val response = write(flowOf(1, 2), HttpHeaders(), *accept.toTypedArray())
