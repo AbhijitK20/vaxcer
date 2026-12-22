@@ -62,6 +62,16 @@ The application fails to start if the declared return type cannot be written in 
 
 The built-in CSV writer uses UTF-8 by default. To use another charset, set the `charset` parameter in `@Produces`, for example `@Produces("text/csv; charset=EUC-KR")`.
 
+By default, a [native image](./native-image) includes only UTF-8, UTF-16, US-ASCII, ISO-8859-1, and the default charset of the build environment. If you set a charset that the image does not include, such as EUC-KR, the server returns 500. To use such a charset, add this build option to `build.gradle.kts`. It includes every charset in the JDK, so the executable can be larger.
+
+```kotlin
+graalvmNative {
+    binaries.named("main") {
+        buildArgs.add("-H:+AddAllCharsets")
+    }
+}
+```
+
 The first line contains the column names. Columns come from the properties of the return type, so an empty list still sends the header line. A nested object becomes columns such as `address.city`. A list of plain values becomes one cell separated by semicolons.
 
 ```kotlin
