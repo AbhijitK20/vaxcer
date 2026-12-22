@@ -87,6 +87,11 @@ class OpenApiGeneratorTest {
         fun importUsers(@RequestBody users: Flow<CreateUser>): Flow<ServerSentEvent<String>> = emptyFlow()
     }
 
+    class NumberedController {
+        fun read() = Unit
+        fun read_1() = Unit
+    }
+
     private val document: Map<String, Any?> = run {
         val router = Router()
         val user = UserController()
@@ -135,6 +140,19 @@ class OpenApiGeneratorTest {
                 .map { (path, method) -> at("paths", path, method, "operationId", source = doc) }
             assertEquals(listOf<Any?>("UserController.list", "UserController.list_1", "UserController.list_2"), ids)
         }
+    }
+
+    @Test
+    fun `when a numbered ID is the name of another function then that function keeps its ID`() {
+        val router = Router()
+        val controller = NumberedController()
+        router.documentedRoute(NumberedController::class, GET, "/a", controller::read)
+        router.documentedRoute(NumberedController::class, POST, "/a", controller::read)
+        router.documentedRoute(NumberedController::class, GET, "/b", controller::read_1)
+        val doc = OpenApiGenerator().generate(router.routes)
+        val ids = listOf("/a" to "get", "/a" to "post", "/b" to "get")
+            .map { (path, method) -> at("paths", path, method, "operationId", source = doc) }
+        assertEquals(listOf<Any?>("NumberedController.read", "NumberedController.read_2", "NumberedController.read_1"), ids)
     }
 
     @Test
