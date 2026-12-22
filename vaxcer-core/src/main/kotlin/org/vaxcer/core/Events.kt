@@ -51,6 +51,7 @@ public class PendingEvents : AbstractCoroutineContextElement(PendingEvents) {
     /**
      * Starts the recorded listeners in publish order without suspending.
      * They run with [context] minus its [Job] and minus this element. Remove your transaction elements from [context] first.
+     * [context] also selects the dispatcher. With `Dispatchers.Unconfined`, listeners start on the current thread before this returns.
      * The returned job completes after every listener finishes. It never fails, because each listener failure is logged.
      * Later calls return a completed job.
      */
