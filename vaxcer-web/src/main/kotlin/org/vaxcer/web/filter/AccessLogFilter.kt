@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory
  * `client "METHOD /path" status bytes durationms`.
  *
  * The line omits the query string, which can contain secrets. For a streaming response,
- * the filter logs when the stream ends and reports the bytes the stream produced. A HEAD request logs at once.
+ * the filter logs when the stream ends and reports the bytes the stream produced. A HEAD request logs at once with 0 bytes.
  * The request ID is in the MDC, so a log pattern with `%X{requestId}` includes it.
  */
 public class AccessLogFilter(private val log: Logger = LoggerFactory.getLogger("org.vaxcer.access")) : WebFilter, Ordered {
@@ -24,9 +24,10 @@ public class AccessLogFilter(private val log: Logger = LoggerFactory.getLogger("
         val start = System.nanoTime()
         val response = chain.proceed(request)
         val stream = response.stream
-        // The server never collects the stream of a HEAD response.
-        if (stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
-            write(request, response.status.code, response.body.size.toLong(), start, failed = false)
+        // The server sends no body for a HEAD request and never collects its stream.
+        val head = request.method == HttpMethod.HEAD
+        if (stream == null || response.webSocket != null || head) {
+            write(request, response.status.code, if (head) 0 else response.body.size.toLong(), start, failed = false)
             return response
         }
         var bytes = 0L

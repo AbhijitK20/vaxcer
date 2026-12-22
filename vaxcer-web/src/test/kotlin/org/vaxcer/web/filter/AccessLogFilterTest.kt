@@ -57,8 +57,10 @@ class AccessLogFilterTest {
     }
 
     @Test
-    fun `when a HEAD response has a stream then the log does not wait for its collection`() = runBlocking {
-        filter.filter(request(HttpMethod.HEAD)) { HttpResponse(HttpStatus.OK, stream = flow { error("collected") }) }
-        assertTrue(lines().single().contains("\"HEAD /orders/1\" 200 0 "), lines().single())
+    fun `when a request uses HEAD then the log records no body bytes and does not wait for a stream`() = runBlocking {
+        filter.filter(request(HttpMethod.HEAD)) { HttpResponse.ok("hello") }
+        filter.filter(request(HttpMethod.HEAD)) { HttpResponse(body = ByteArray(5), stream = flow { error("collected") }) }
+        assertEquals(2, lines().size)
+        assertTrue(lines().all { it.contains("\"HEAD /orders/1\" 200 0 ") }, lines().toString())
     }
 }
