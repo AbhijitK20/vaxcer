@@ -1,12 +1,14 @@
 package org.vaxcer.cache
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -209,13 +211,35 @@ class LocalCacheTest {
     }
 
     @Test
-    fun `cancelling the loading caller cancels the shared result and allows retry`() = runTest {
-        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
-        val waiter = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+    fun `cancelling the loading caller lets one waiter load for the others`() = runTest {
+        val limited = LocalCache<String, Int>(1, 5.seconds, maxConcurrentLoads = 1)
+        var loads = 0
+        val first = async(start = UNDISPATCHED) { limited.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(3) {
+            async(start = UNDISPATCHED) {
+                limited.getOrLoad("item") {
+                    delay(1.seconds)
+                    ++loads
+                }
+            }
+        }
         first.cancelAndJoin()
-        assertFailsWith<CancellationException> { waiter.await() }
-        assertNull(cache.get("item"))
-        assertEquals(2, cache.getOrLoad("item") { 2 })
+        assertEquals(listOf(1, 1, 1), waiters.map { it.await() })
+        assertEquals(1, limited.get("item"))
+    }
+
+    @Test
+    fun `a timeout inside the loader reaches the waiters as a failure`() = runTest {
+        val first = async(start = UNDISPATCHED) {
+            assertFailsWith<TimeoutCancellationException> {
+                cache.getOrLoad("item") { withTimeout(1.seconds) { awaitCancellation() } }
+            }
+        }
+        val waiter = async(start = UNDISPATCHED) {
+            assertFailsWith<TimeoutCancellationException> { cache.getOrLoad("item") { error("Unexpected load") } }
+        }
+        first.await()
+        waiter.await()
     }
 
     @Test

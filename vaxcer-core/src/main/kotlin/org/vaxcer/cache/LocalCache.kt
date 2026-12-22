@@ -3,6 +3,7 @@ package org.vaxcer.cache
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import java.util.concurrent.RejectedExecutionException
 import kotlin.time.Duration
 import kotlin.time.TimeMark
@@ -41,7 +42,8 @@ public class LocalCache<K : Any, V : Any> internal constructor(
     private class Entry<V>(val value: V, val writtenAt: TimeMark)
 
     private val entries = LinkedHashMap<K, Entry<V>>()
-    private val pendingLoads = HashMap<K, CompletableDeferred<V>>()
+    // A null result means that the loading caller was cancelled.
+    private val pendingLoads = HashMap<K, CompletableDeferred<V?>>()
     // Invalidation detaches the result but does not stop the loader.
     private var activeLoads = 0
 
@@ -60,10 +62,16 @@ public class LocalCache<K : Any, V : Any> internal constructor(
     /**
      * Returns the current value or runs [load] in the first caller's coroutine.
      * Other callers for the same key await its value or failure. Cancelling a waiter affects only that waiter.
+     * If the first caller is cancelled, one of the waiters runs its own [load].
      * The loader must not wait for its own result through another call to this cache.
      * @throws CacheLoadRejectedException if a new load would exceed the limit. The cache does not queue loads.
      */
     public suspend fun getOrLoad(key: K, load: suspend () -> V): V {
+        while (true) loadOrAwait(key, load)?.let { return it }
+    }
+
+    /** Returns null if the caller that was loading the value was cancelled. */
+    private suspend fun loadOrAwait(key: K, load: suspend () -> V): V? {
         var startsLoad = false
         val result = synchronized(entries) {
             liveValue(key)?.let { return it }
@@ -94,7 +102,7 @@ public class LocalCache<K : Any, V : Any> internal constructor(
                 activeLoads--
                 pendingLoads.remove(key, result)
             }
-            result.completeExceptionally(failure)
+            if (currentCoroutineContext().isActive) result.completeExceptionally(failure) else result.complete(null)
             throw failure
         }
         result.complete(loaded)
