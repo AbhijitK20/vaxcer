@@ -10,11 +10,11 @@ import org.vaxcer.web.client.ClientInterceptor
 import org.vaxcer.web.client.ClientRequest
 import org.vaxcer.web.client.ClientResponse
 import kotlinx.coroutines.currentCoroutineContext
-import java.net.URI
 
 /**
  * Starts a CLIENT span for each [org.vaxcer.web.client.WebClient] request and sends the trace context in request headers.
- * The `url.full` attribute omits the query string, which can contain secrets. Responses with status 400 or higher mark the span as an error.
+ * The `url.full` attribute omits user information, the query, and the fragment.
+ * Responses with status 400 or higher mark the span as an error.
  */
 public class TracingClientInterceptor(openTelemetry: OpenTelemetry) : ClientInterceptor {
     private val tracer = openTelemetry.getTracer(TracingFilter.INSTRUMENTATION)
@@ -27,8 +27,12 @@ public class TracingClientInterceptor(openTelemetry: OpenTelemetry) : ClientInte
             .setParent(parent)
             .setSpanKind(SpanKind.CLIENT)
             .setAttribute("http.request.method", request.method.name)
-            .setAttribute("url.full", URI(url.scheme, url.rawAuthority, url.rawPath, null, null).toString())
-        url.host?.let { builder.setAttribute("server.address", it) }
+        url.host?.let { host ->
+            // Keep the original escapes in the path. Rebuilding a URI from raw components would encode '%' again.
+            val authority = url.rawAuthority.substringAfterLast('@')
+            builder.setAttribute("url.full", "${url.scheme}://$authority${url.rawPath}")
+            builder.setAttribute("server.address", host)
+        }
         if (url.port > 0) builder.setAttribute("server.port", url.port.toLong())
         val span = builder.startSpan()
         try {
