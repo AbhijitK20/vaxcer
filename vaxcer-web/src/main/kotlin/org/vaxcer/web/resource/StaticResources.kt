@@ -9,6 +9,7 @@ import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
+import org.vaxcer.web.http.IMF_FIXDATE
 import org.vaxcer.web.routing.PathDecoder
 import org.vaxcer.web.routing.PathPattern
 import kotlinx.coroutines.currentCoroutineContext
@@ -22,7 +23,6 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -157,7 +157,6 @@ public class StaticResources(
         private val ENCODING_EXTENSIONS = mapOf("br" to ".br", "gzip" to ".gz")
         private const val BUFFERED_LIMIT = 1024L * 1024
         private const val CHUNK = 64 * 1024
-        private val HTTP_DATE: DateTimeFormatter = DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC)
 
         private val TYPES = mapOf(
             "html" to "text/html; charset=UTF-8", "htm" to "text/html; charset=UTF-8",
@@ -173,7 +172,7 @@ public class StaticResources(
         /** Applies conditional and range requests. Headers already set by the caller are kept. */
         private suspend fun serve(resource: Resource, request: HttpRequest, headers: HttpHeaders, encoding: String?): HttpResponse {
             val modified = resource.lastModified
-            if (modified != null && "Last-Modified" !in headers) headers["Last-Modified"] = HTTP_DATE.format(modified)
+            if (modified != null && "Last-Modified" !in headers) headers["Last-Modified"] = IMF_FIXDATE.format(modified)
             val etag = headers["ETag"] ?: if (modified != null && resource.length >= 0) etag(resource.length, modified, encoding) else null
             etag?.let { headers["ETag"] = it }
 
@@ -280,7 +279,7 @@ public class StaticResources(
             return start..minOf(end, length - 1)
         }
 
-        private fun parseDate(value: String): Instant? = runCatching { ZonedDateTime.parse(value.trim(), HTTP_DATE).toInstant() }.getOrNull()
+        private fun parseDate(value: String): Instant? = runCatching { ZonedDateTime.parse(value.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant() }.getOrNull()
 
         private fun etag(length: Long, modified: Instant, encoding: String?): String =
             "\"" + modified.toEpochMilli().toString(16) + "-" + length.toString(16) + (encoding?.let { "-$it" } ?: "") + "\""
