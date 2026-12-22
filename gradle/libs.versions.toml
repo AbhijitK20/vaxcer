@@ -56,6 +56,7 @@ komapper-r2dbc = { module = "org.komapper:komapper-r2dbc", version.ref = "komapp
 komapper-annotation = { module = "org.komapper:komapper-annotation", version.ref = "komapper" }
 komapper-tx-r2dbc = { module = "org.komapper:komapper-tx-r2dbc", version.ref = "komapper" }
 komapper-slf4j = { module = "org.komapper:komapper-slf4j", version.ref = "komapper" }
+komapper-dialect-h2-r2dbc = { module = "org.komapper:komapper-dialect-h2-r2dbc", version.ref = "komapper" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
 rabbitmq-client = { module = "com.rabbitmq:amqp-client", version.ref = "rabbitmq" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }

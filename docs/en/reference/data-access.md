@@ -366,3 +366,5 @@ With Exposed, events follow the scope that actually rolls back.
 
 - Events published in a block that calls `rollback()` or ends in a rollback are discarded. With `useNestedTransactions = true`, only the inner block's events are discarded. With the default `false`, the inner block shares the outer transaction, so the outer block's events published so far are discarded too.
 - Events published before an explicit `commit()` run once, even if the block then fails or Exposed runs the block again.
+
+With Komapper, events from a `komapper.transaction` call that joins the outer transaction also run when the outer transaction commits. A transaction marked rollback-only returns the block's result but rolls back, so all of its events are discarded.
