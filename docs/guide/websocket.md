@@ -26,7 +26,7 @@ runVaxcer<App> {
 
 | API | 동작 |
 |---|---|
-| `session.incoming` | 받은 메시지 채널. `WebSocketMessage.Text`나 `WebSocketMessage.Binary`가 들어옵니다. 클라이언트가 연결을 닫으면 채널도 닫힙니다. |
+| `session.incoming` | 받은 메시지 채널. `WebSocketMessage.Text`나 `WebSocketMessage.Binary`가 들어옵니다. 클라이언트가 연결을 닫으면 마지막 메시지까지 전달한 뒤 채널도 닫힙니다. |
 | `session.send(text)`, `session.send(bytes)` | 텍스트나 바이너리 메시지를 보냅니다. 연결이 닫혔으면 `IOException`이 발생합니다. |
 | `session.close(code, reason)` | 닫기 프레임을 보내고 연결을 닫습니다. |
 | `session.request` | 업그레이드 요청. 경로 변수, 헤더, 쿠키를 읽을 수 있습니다. |
@@ -43,6 +43,8 @@ runVaxcer<App> {
 | 핸들러가 그 밖의 예외로 실패함 | `1011` |
 | 메시지가 크기 제한을 넘음 | `1009` |
 | 잘못된 프레임 | `1002` |
+
+클라이언트가 닫기 프레임을 보내도 핸들러는 그전에 도착한 메시지를 모두 읽을 수 있습니다. `session.incoming`을 읽는 `for` 문이 끝나거나 핸들러가 반환되면 서버도 닫기 프레임을 보냅니다. 5초가 지나도 핸들러가 끝나지 않으면 서버가 핸들러를 취소합니다. 닫기 프레임 없이 연결이 끊기면 핸들러를 바로 취소하고 읽지 않은 메시지를 버립니다.
 
 연결에 `vaxcer.server.idle-timeout` 동안 수신이 없으면 서버가 핑을 보냅니다. 다음 한 주기 동안에도 응답이 없으면 연결을 닫습니다.
 

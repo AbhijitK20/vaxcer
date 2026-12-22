@@ -25,21 +25,26 @@ import org.vaxcer.web.websocket.WebSocketSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ChannelIterator
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Connects a WebSocket channel to a [WebSocketHandler] coroutine.
  *
  * - Incoming messages go to a bounded channel. When it is full, socket reads pause until the handler catches up.
  * - Answers pings. After a reader-idle event it sends a ping, and it closes the connection after a second idle period without traffic.
+ * - After the peer closes, the handler can finish the messages it already received. The close reply waits for the end of [incoming],
+ *   and [CLOSE_GRACE] limits both the reply and the handler.
  * - Closes with 1001 when the server starts a graceful shutdown.
  * - Event-loop state (overflow, flags) is touched only on the channel's event loop. [context] dispatches to that loop.
  */
@@ -53,12 +58,24 @@ internal class WebSocketSessionHandler(
     private val messages = Channel<WebSocketMessage>(CAPACITY)
     private val overflow = ArrayDeque<WebSocketMessage>()
     private var draining = false
+    private var received = false
     private var pingSent = false
     private var job: Job? = null
 
     @Volatile private var closeSent = false
 
-    override val incoming: ReceiveChannel<WebSocketMessage> get() = messages
+    /** The status of the peer's close frame, which the reply repeats. */
+    @Volatile private var peerCloseCode: Int? = null
+
+    override val incoming: ReceiveChannel<WebSocketMessage> = object : ReceiveChannel<WebSocketMessage> by messages {
+        override fun iterator(): ChannelIterator<WebSocketMessage> {
+            val source = messages.iterator()
+            return object : ChannelIterator<WebSocketMessage> by source {
+                // A loop asks for another message only after it has processed the previous one.
+                override suspend fun hasNext(): Boolean = source.hasNext().also { if (!it) closeQuietly(NORMAL, "") }
+            }
+        }
+    }
 
     override val isOpen: Boolean get() = ctx.channel().isActive && !closeSent
 
@@ -79,10 +96,15 @@ internal class WebSocketSessionHandler(
                 closeQuietly(GOING_AWAY, "Server shutting down")
                 throw e
             } catch (e: Throwable) {
-                log.warn("WebSocket handler failed for {}", request, e)
+                // A reply to a message can fail because the peer has already gone.
+                if (e is IOException && peerCloseCode != null) log.debug("WebSocket peer closed before the handler finished: {}", e.message)
+                else log.warn("WebSocket handler failed for {}", request, e)
                 closeQuietly(INTERNAL_ERROR, "Internal error")
+            } finally {
+                messages.cancel() // Release a delivery that still waits for the handler.
             }
         }
+        if (peerCloseCode != null) finishAfterPeerClose() // The peer closed before the handshake write completed.
     }
 
     override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
@@ -93,13 +115,10 @@ internal class WebSocketSessionHandler(
                 is BinaryWebSocketFrame -> deliver(WebSocketMessage.Binary(ByteBufUtil.getBytes(msg.content())))
                 is PingWebSocketFrame -> ctx.writeAndFlush(PongWebSocketFrame(msg.content().retain()))
                 is CloseWebSocketFrame -> {
-                    messages.close()
-                    if (closeSent) {
-                        ctx.close()
-                    } else {
-                        closeSent = true
-                        ctx.writeAndFlush(CloseWebSocketFrame(msg.statusCode().takeIf { it > 0 } ?: NORMAL, "")).addListener(ChannelFutureListener.CLOSE)
-                    }
+                    peerCloseCode = msg.statusCode().takeIf { it > 0 } ?: NORMAL
+                    if (!draining) messages.close()
+                    if (received) finishAfterPeerClose()
+                    if (closeSent) ctx.close() else if (!received) closeQuietly(NORMAL, "")
                 }
                 is WebSocketFrame -> Unit // Pong and unexpected continuation frames.
                 else -> {
@@ -112,7 +131,18 @@ internal class WebSocketSessionHandler(
         }
     }
 
+    /** Lets the handler process the messages that arrived before the close frame, then ends the session. */
+    private fun finishAfterPeerClose() {
+        val running = job ?: return
+        runtime.scope.launch(context) {
+            withTimeoutOrNull(CLOSE_GRACE) { running.join() }
+            closeQuietly(NORMAL, "")
+            running.cancel(CancellationException("WebSocket connection closed"))
+        }
+    }
+
     private fun deliver(message: WebSocketMessage) {
+        received = true
         if (overflow.isEmpty() && messages.trySend(message).isSuccess) return
         overflow.addLast(message)
         if (draining) return
@@ -126,6 +156,7 @@ internal class WebSocketSessionHandler(
                 overflow.clear() // The session closed while messages were waiting.
             } finally {
                 draining = false
+                if (peerCloseCode != null) messages.close()
                 gate.resume(ReadGate.Reason.WEBSOCKET)
             }
         }
@@ -150,11 +181,18 @@ internal class WebSocketSessionHandler(
         closeQuietly(code, reason)
     }
 
-    /** Sends a close frame and closes the connection after the client answers or after one second. */
+    /**
+     * Sends a close frame and closes the connection after the client answers or after one second.
+     * If the peer closed first, replies with its status and closes the connection.
+     */
     private fun closeQuietly(code: Int, reason: String) {
         val channel = ctx.channel()
         if (closeSent || !channel.isActive) return
         closeSent = true
+        peerCloseCode?.let {
+            ctx.writeAndFlush(CloseWebSocketFrame(it, "")).addListener(ChannelFutureListener.CLOSE)
+            return
+        }
         ctx.writeAndFlush(CloseWebSocketFrame(code, truncate(reason))).addListener(ChannelFutureListener { future ->
             if (!future.isSuccess) channel.close() else channel.eventLoop().schedule({ channel.close() }, 1, TimeUnit.SECONDS)
         })
@@ -173,9 +211,12 @@ internal class WebSocketSessionHandler(
     }
 
     override fun channelInactive(ctx: ChannelHandlerContext) {
-        messages.close()
-        overflow.clear()
-        job?.cancel(CancellationException("WebSocket connection closed"))
+        // After a close frame, finishAfterPeerClose owns the remaining messages and the handler.
+        if (peerCloseCode == null || !received) {
+            messages.close()
+            overflow.clear()
+            job?.cancel(CancellationException("WebSocket connection closed"))
+        }
         ctx.fireChannelInactive()
     }
 
@@ -218,6 +259,7 @@ internal class WebSocketSessionHandler(
     private companion object {
         private val log = LoggerFactory.getLogger(WebSocketSessionHandler::class.java)
         private const val CAPACITY = 16
+        private val CLOSE_GRACE = 5.seconds
         private const val MAX_REASON_BYTES = 123
         private const val NORMAL = 1000
         private const val GOING_AWAY = 1001

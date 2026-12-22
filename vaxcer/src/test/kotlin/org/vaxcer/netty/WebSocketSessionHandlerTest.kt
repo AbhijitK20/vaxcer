@@ -16,11 +16,14 @@ import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.websocket.WebSocketHandler
 import org.vaxcer.web.websocket.WebSocketMessage
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -147,5 +150,79 @@ class WebSocketSessionHandlerTest {
         channel.runPendingTasks()
         assertTrue(channel.config().isAutoRead)
         assertEquals((0 until 20).map { "m$it" }, received)
+    }
+
+    @Test
+    fun `when the peer closes then the handler finishes the messages it already received`() {
+        val release = CompletableDeferred<Unit>()
+        val received = mutableListOf<String>()
+        start { session ->
+            for (message in session.incoming) {
+                release.await()
+                received += (message as WebSocketMessage.Text).text
+            }
+        }
+        repeat(20) { inbound(TextWebSocketFrame("m$it")) }
+        inbound(CloseWebSocketFrame(4000, "bye"))
+        assertTrue(channel.isActive)
+
+        release.complete(Unit)
+        channel.runPendingTasks()
+        assertEquals((0 until 20).map { "m$it" }, received)
+        assertEquals(4000, closeCode())
+        assertFalse(channel.isActive)
+    }
+
+    @Test
+    fun `when the peer disconnects after its close frame then the handler still finishes`() {
+        val release = CompletableDeferred<Unit>()
+        val received = mutableListOf<String>()
+        start { session ->
+            for (message in session.incoming) {
+                release.await()
+                received += (message as WebSocketMessage.Text).text
+            }
+        }
+        repeat(20) { inbound(TextWebSocketFrame("m$it")) }
+        inbound(CloseWebSocketFrame(1000, ""))
+        channel.close()
+        release.complete(Unit)
+        channel.runPendingTasks()
+        assertEquals((0 until 20).map { "m$it" }, received)
+    }
+
+    @Test
+    fun `when the handler does not finish after the peer closes then it is cancelled after the grace period`() {
+        channel.freezeTime()
+        var job: Job? = null
+        start { session ->
+            job = currentCoroutineContext()[Job]
+            session.incoming.receive()
+            awaitCancellation()
+        }
+        inbound(TextWebSocketFrame("hi"))
+        inbound(CloseWebSocketFrame(4000, "bye"))
+        channel.advanceTimeBy(4, TimeUnit.SECONDS)
+        channel.runPendingTasks()
+        assertTrue(job!!.isActive)
+
+        channel.advanceTimeBy(1, TimeUnit.SECONDS)
+        repeat(2) { channel.runPendingTasks() } // The timer fires first. It then queues the coroutine.
+        assertEquals(4000, closeCode())
+        assertTrue(job!!.isCancelled)
+    }
+
+    @Test
+    fun `when the connection is lost without a close frame then the handler is cancelled at once`() {
+        var job: Job? = null
+        start { session ->
+            job = currentCoroutineContext()[Job]
+            session.incoming.receive()
+            awaitCancellation()
+        }
+        inbound(TextWebSocketFrame("hi"))
+        channel.close()
+        channel.runPendingTasks()
+        assertTrue(job!!.isCancelled)
     }
 }

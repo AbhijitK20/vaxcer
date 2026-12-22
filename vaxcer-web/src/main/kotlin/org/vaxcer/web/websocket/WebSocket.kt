@@ -19,6 +19,8 @@ public sealed interface WebSocketMessage {
  * An open WebSocket connection.
  *
  * - [incoming] closes when the client closes the connection or the connection fails.
+ * - After a close frame from the client, the handler has five seconds to finish the messages that arrived before it.
+ *   If the connection fails without a close frame, the handler is cancelled at once.
  * - If the handler reads [incoming] slowly, the server stops reading from the socket until the handler catches up.
  * - [send] suspends while the socket cannot accept more data.
  * - When the handler returns, the server closes the session with status 1000. If the handler throws, the status is 1011.
