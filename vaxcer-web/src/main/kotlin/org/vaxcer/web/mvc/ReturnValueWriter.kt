@@ -64,15 +64,17 @@ internal class ReturnValueWriter(
 
     private val bodyClass: KClass<*> = bodyType?.classifier as? KClass<*> ?: Any::class
 
-    /** The element type X in `Flow<X>` or `ResponseEntity<Flow<X>>`. */
-    private val elementType: KClass<*>? =
-        if (bodyClass == Flow::class) bodyType?.arguments?.firstOrNull()?.type?.classifier as? KClass<*> else null
+    /** The declared type of the body or of one stream element. */
+    private val valueType: KType? = if (bodyClass == Flow::class) bodyType?.arguments?.firstOrNull()?.type else bodyType
 
-    /** The declared type of one JSON value: the body, a stream element, or the data of a [ServerSentEvent] element. */
-    private val jsonType: Type? = run {
-        val element = if (bodyClass == Flow::class) bodyType?.arguments?.firstOrNull()?.type else bodyType
-        (if (element?.classifier == ServerSentEvent::class) element.arguments.firstOrNull()?.type else element)?.javaType
-    }
+    /** The element type X in `Flow<X>` or `ResponseEntity<Flow<X>>`. */
+    private val elementType: KClass<*>? = if (bodyClass == Flow::class) valueType?.classifier as? KClass<*> else null
+
+    private val jsonType: Type? = valueType?.javaType
+
+    /** The declared type of the data in one SSE event. Elements other than [ServerSentEvent] are the data. */
+    private val sseDataType: Type? =
+        if (valueType?.classifier == ServerSentEvent::class) valueType.arguments.firstOrNull()?.type?.javaType else jsonType
 
     private val defaultStreamType = when (elementType) {
         ServerSentEvent::class -> SSE
@@ -157,8 +159,8 @@ internal class ReturnValueWriter(
     }
 
     /** A custom codec receives only the value. */
-    private fun json(value: Any?): ByteArray =
-        if (jsonType != null && codec is JacksonJsonCodec) codec.write(value, jsonType) else codec.write(value)
+    private fun json(value: Any?, type: Type? = jsonType): ByteArray =
+        if (type != null && codec is JacksonJsonCodec) codec.write(value, type) else codec.write(value)
 
     private fun writerFor(contentType: String, type: KType): MessageBodyWriter? =
         bodyWriters.firstOrNull { it.mediaTypes.cover(contentType) && it.supports(type) }
@@ -315,7 +317,7 @@ internal class ReturnValueWriter(
         event.event?.let { out.appendSseField("event", it.singleLine()) }
         event.retry?.let { out.append("retry:").append(it.inWholeMilliseconds).append('\n') }
         event.data?.let { data ->
-            val text = if (data is String) data else String(json(data), Charsets.UTF_8)
+            val text = if (data is String) data else String(json(data, sseDataType), Charsets.UTF_8)
             text.lines().forEach { out.appendSseField("data", it) }
         }
         out.append('\n')

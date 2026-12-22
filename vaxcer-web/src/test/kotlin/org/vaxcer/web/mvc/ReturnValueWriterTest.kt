@@ -167,6 +167,18 @@ class ReturnValueWriterTest {
     }
 
     @Test
+    fun `events written as JSON keep the event object`() = runTest {
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        val event = ServerSentEvent(listOf<Pet>(Cat("Coco")), id = "7")
+        val expected = codec.write(event).decodeToString()
+        val single = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ServerSentEvent<List<Pet>>>()).write(event, request)
+        assertEquals(expected, single.body.decodeToString())
+        for ((type, body) in mapOf("application/json" to "[$expected]", "application/x-ndjson" to "$expected\n")) {
+            assertEquals(body, write(flowOf(event), HttpHeaders.of("Content-Type" to type)).text())
+        }
+    }
+
+    @Test
     fun `an explicit SSE response keeps the handler's cache and buffering headers`() = runTest {
         val headers = HttpHeaders.of("Content-Type" to "text/event-stream", "Cache-Control" to "no-store", "X-Accel-Buffering" to "yes")
         val response = write(flowOf("ready"), headers)
