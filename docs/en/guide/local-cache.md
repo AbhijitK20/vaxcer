@@ -84,4 +84,4 @@ This cache stores up to 1,000 product names and runs up to 10 loaders at a time.
 
 If an HTTP handler lets this exception propagate, the default error handler returns `503 Service Unavailable`. It omits the load limit from the response and skips logging the stack trace.
 
-A load frees its slot when it succeeds, fails, or is cancelled. Calling `invalidate` leaves the loader running. It counts toward the limit until it finishes.
+A load frees its slot when it succeeds or fails, or when its last caller is cancelled. A waiting caller that takes over a cancelled load keeps the same slot. Calling `invalidate` leaves the loader running. It counts toward the limit until it finishes.

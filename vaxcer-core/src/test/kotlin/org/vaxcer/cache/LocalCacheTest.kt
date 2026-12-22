@@ -229,6 +229,46 @@ class LocalCacheTest {
     }
 
     @Test
+    fun `an immediate failure after a takeover reaches every waiter`() = runTest {
+        var loads = 0
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(3) {
+            async(start = UNDISPATCHED) {
+                assertFailsWith<IllegalStateException> { cache.getOrLoad("item") { error("Load ${++loads} failed") } }
+            }
+        }
+        first.cancelAndJoin()
+        assertEquals(List(3) { "Load 1 failed" }, waiters.map { it.await().message })
+        assertEquals(2, cache.getOrLoad("item") { 2 })
+    }
+
+    @Test
+    fun `a takeover of an invalidated load does not store its value`() = runTest {
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(2) { async(start = UNDISPATCHED) { cache.getOrLoad("item") { 1 } } }
+        cache.invalidate("item")
+        first.cancelAndJoin()
+        assertEquals(listOf(1, 1), waiters.map { it.await() })
+        assertNull(cache.get("item"))
+        assertEquals(2, cache.getOrLoad("item") { 2 })
+    }
+
+    @Test
+    fun `a takeover keeps the slot until the last caller leaves`() = runTest {
+        val limited = LocalCache<String, Int>(1, 5.seconds, maxConcurrentLoads = 1)
+        val first = async(start = UNDISPATCHED) { limited.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(2) { async(start = UNDISPATCHED) { limited.getOrLoad("item") { awaitCancellation() } } }
+        first.cancel()
+        testScheduler.runCurrent()
+        assertFailsWith<CacheLoadRejectedException> { limited.getOrLoad("other") { error("Unexpected load") } }
+        // One waiter leads the load now. Both leave before the last one can take over.
+        waiters.forEach { it.cancel() }
+        testScheduler.runCurrent()
+        assertEquals(1, limited.getOrLoad("other") { 1 })
+        assertEquals(2, limited.getOrLoad("item") { 2 })
+    }
+
+    @Test
     fun `a timeout inside the loader reaches the waiters as a failure`() = runTest {
         val first = async(start = UNDISPATCHED) {
             assertFailsWith<TimeoutCancellationException> {
