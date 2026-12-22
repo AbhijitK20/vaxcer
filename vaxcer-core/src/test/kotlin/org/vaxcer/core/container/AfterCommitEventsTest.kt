@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test
 import java.util.Collections
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class AfterCommitEventsTest {
     class UserCreated(val id: Int)
@@ -170,5 +171,38 @@ class AfterCommitEventsTest {
         publisher.awaitAfterCommit()
         jobs.forEach { it.join() }
         assertEquals(setOf("quick", "cancelled"), calls.toSet())
+    }
+
+    class Sequenced(private val calls: MutableList<String>, private val gate: CompletableDeferred<Unit>) {
+        @EventListener(phase = AFTER_COMMIT)
+        suspend fun first(event: UserCreated) {
+            gate.await()
+            calls += "first"
+        }
+
+        @EventListener(phase = AFTER_COMMIT)
+        suspend fun second(event: UserUpdated) {
+            delay(50)
+            calls += "second"
+        }
+    }
+
+    @Test
+    fun `when a listener starts while shutdown waits then shutdown also waits for it`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val publisher = ApplicationEvents(shutdownTimeout = 5.seconds).apply { bind(listOf(Sequenced(calls, gate)), generated = false) }
+        suspend fun commit(event: Any): Job {
+            val pending = PendingEvents()
+            withContext(pending) { publisher.publish(event) }
+            return pending.start(Dispatchers.Default)
+        }
+        commit(UserCreated(1))
+        val shutdown = launch(Dispatchers.IO) { publisher.awaitAfterCommit() }
+        delay(50)
+        val second = commit(UserUpdated(1))
+        gate.complete(Unit)
+        shutdown.join()
+        second.join()
+        assertEquals(listOf("first", "second"), calls)
     }
 }

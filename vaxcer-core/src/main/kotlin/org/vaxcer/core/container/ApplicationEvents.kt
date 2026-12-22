@@ -73,9 +73,17 @@ internal class ApplicationEvents(private val shutdownTimeout: Duration = 10.seco
 
     /** Waits up to the shutdown timeout for running after-commit listeners, then cancels the rest. */
     fun awaitAfterCommit() {
-        val running = afterCommit.coroutineContext.job.children.toList()
-        if (running.isEmpty()) return
-        val finished = runBlocking { withTimeoutOrNull(shutdownTimeout) { running.joinAll() } } != null
+        val job = afterCommit.coroutineContext.job
+        if (job.children.none()) return
+        val finished = runBlocking {
+            withTimeoutOrNull(shutdownTimeout) {
+                // A worker can still commit while the server waits, so wait for listeners that start meanwhile.
+                do {
+                    val running = job.children.toList()
+                    running.joinAll()
+                } while (running.isNotEmpty())
+            }
+        } != null
         if (!finished) log.warn("Cancelling after-commit listeners that exceeded the shutdown timeout {}", shutdownTimeout)
         afterCommit.coroutineContext.job.cancelChildren()
     }
