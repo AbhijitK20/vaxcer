@@ -136,13 +136,15 @@ build:
           - '**/Dockerfile.dockerignore'
 
 dependencies:
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'gradle/libs.versions.toml'
-          - 'gradle/wrapper/gradle-wrapper.properties'
-          - 'docs/package.json'
-          - 'docs/package-lock.json'
-          - '.github/dependabot.yml'
+  - any:
+      - head-branch: '^dependabot/'
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'gradle/libs.versions.toml'
+              - 'gradle/wrapper/gradle-wrapper.properties'
+              - 'docs/package.json'
+              - 'docs/package-lock.json'
+              - '.github/dependabot.yml'
 
 ci:
   - changed-files:
