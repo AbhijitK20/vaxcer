@@ -62,7 +62,7 @@ internal abstract class ScheduledWorker(
                 } else if (!lock.runLocked(name) { coroutineScope { task() } }) {
                     log.debug("Skipped worker '{}' because another instance holds its lock", name)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // An Error must not end the schedule.
                 ensureActive()
                 log.error(failureMessage, name, e)
             }
