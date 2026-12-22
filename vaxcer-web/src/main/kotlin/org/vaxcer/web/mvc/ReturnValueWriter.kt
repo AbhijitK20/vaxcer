@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.nio.charset.Charset
 import java.nio.file.Path
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
@@ -55,7 +54,7 @@ internal class ReturnValueWriter(
     private val offload: Boolean = false,
 ) {
     private val returnsUnit = returnType.classifier == Unit::class
-    private val producesWithCharset = produces.map(::withCharset)
+    private val producesWithCharset = produces.map(MediaTypes::withDefaultCharset)
 
     /** The type T in `ResponseEntity<T>`, or the return type itself. Null for a star projection. */
     private val bodyType: KType? = if (returnType.classifier == ResponseEntity::class) returnType.arguments.firstOrNull()?.type else returnType
@@ -125,9 +124,9 @@ internal class ReturnValueWriter(
             else -> JsonCodec.CONTENT_TYPE
         }
         val bytes = when (value) {
-            is String -> value.toByteArray(charset(contentType))
+            is String -> value.toByteArray(MediaTypes.charset(contentType))
             is ByteArray -> value
-            is View -> render(value).toByteArray(charset(contentType))
+            is View -> render(value).toByteArray(MediaTypes.charset(contentType))
             else -> encode(value, contentType)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
@@ -164,12 +163,6 @@ internal class ReturnValueWriter(
     }
 
     private fun isRaw(value: Any) = value is ByteArray || value is Path || value is File || defaultStreamType == OCTET
-
-    /** Text bodies default to UTF-8. Without the parameter, a browser can guess another charset. SSE has a fixed charset. */
-    private fun withCharset(type: String): String =
-        if (type.startsWith("text/", ignoreCase = true) && baseType(type) != SSE && MediaTypes.parameter(type, "charset") == null) {
-            "$type; charset=UTF-8"
-        } else type
 
     /**
      * Selects a type from [produces]. The most specific matching range in Accept sets the quality of each type (RFC 9110 12.5.1).
@@ -236,7 +229,7 @@ internal class ReturnValueWriter(
                 source.map { sse(it) }
             }
             NDJSON -> source.map { codec.write(it) + NEWLINE }
-            TEXT -> charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
+            TEXT -> MediaTypes.charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
             OCTET -> if (offload) source.map { (it as ByteArray).copyOf() } else source.map { it as ByteArray }
             else -> jsonArray(source)
         }
@@ -314,9 +307,6 @@ internal class ReturnValueWriter(
         out.append('\n')
         return out.toString().toByteArray(Charsets.UTF_8)
     }
-
-    /** Encodes text in the charset that the Content-Type names, or in UTF-8. */
-    private fun charset(contentType: String): Charset = MediaTypes.parameter(contentType, "charset")?.let(Charset::forName) ?: Charsets.UTF_8
 
     private fun String.singleLine() = replace('\n', ' ').replace('\r', ' ')
 

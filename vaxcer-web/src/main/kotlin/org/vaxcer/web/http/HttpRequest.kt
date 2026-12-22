@@ -1,5 +1,7 @@
 package org.vaxcer.web.http
 
+import org.vaxcer.web.error.ResponseStatusException
+
 /**
  * The request passed to a handler, independent of the underlying HTTP transport.
  *
@@ -44,5 +46,16 @@ public interface HttpRequest {
 
     public fun queryParameter(name: String): String? = queryParameters[name]?.firstOrNull()
 
-    public fun bodyAsText(): String = body.toString(Charsets.UTF_8)
+    /**
+     * Decodes the buffered body with the charset in `Content-Type`, or UTF-8 if omitted.
+     * Throws [ResponseStatusException] with status 415 for an invalid or unsupported charset.
+     */
+    public fun bodyAsText(): String {
+        val charset = try {
+            MediaTypes.charset(headers[HttpHeaders.CONTENT_TYPE])
+        } catch (e: IllegalArgumentException) {
+            throw ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported request charset", e)
+        }
+        return body.toString(charset)
+    }
 }

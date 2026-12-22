@@ -12,6 +12,7 @@ import java.io.InputStream
 import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -208,6 +209,16 @@ public suspend fun HttpRequest.form(): Form = Form.cached(this)
 internal fun baseType(contentType: String): String = contentType.substringBefore(';').trim().lowercase()
 
 internal object MediaTypes {
+    /** Use UTF-8 when the content type omits the charset. Reject invalid or unsupported names. */
+    fun charset(contentType: String?): Charset =
+        parameter(contentType.orEmpty(), "charset")?.let(Charset::forName) ?: Charsets.UTF_8
+
+    /** Declare the default encoding for text. SSE always uses UTF-8 without a charset parameter. */
+    fun withDefaultCharset(type: String): String {
+        if (!type.startsWith("text/", ignoreCase = true) || baseType(type) == MediaType.TEXT_EVENT_STREAM) return type
+        return if (parameter(type, "charset") == null) "$type; charset=UTF-8" else type
+    }
+
     /**
      * Returns a parameter of a header value such as `multipart/form-data; boundary="abc"` or `form-data; filename="a;b.txt"`.
      * A quoted value can contain `;` and backslash escapes (RFC 9110 5.6.4).

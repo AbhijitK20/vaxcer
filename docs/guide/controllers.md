@@ -102,7 +102,8 @@ default-version = "1"         # Optional. Used when a request names no version.
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
 | `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |
 | `@RequestBody body: CreateOrder` | Jackson이 JSON을 DTO로 변환합니다. 필드를 검증하려면 `@Valid`를 붙이세요. XML이나 YAML도 받으려면 [`@Consumes`](./formats#request-body)를 사용합니다. |
-| `@RequestBody body: String` 또는 `ByteArray` | 본문을 각각 텍스트 또는 바이트로 읽습니다. |
+| `@RequestBody body: String` | 서버는 `Content-Type`의 `charset`으로 본문을 읽습니다. 생략하면 UTF-8을 사용합니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 415로 응답합니다. |
+| `@RequestBody body: ByteArray` | 요청 본문을 원본 바이트로 읽습니다. |
 | `@CookieValue session: String` | 쿠키 `session`. 이름을 바꾸려면 `@CookieValue("sid")` |
 | `@FormField name: String` | <span id="폼과-파일-업로드"></span>폼 필드. [폼과 파일 업로드](./forms-and-uploads) 참고 |
 | `@FormField file: FilePart` | 업로드한 파일. `List<FilePart>`로 선언하면 같은 이름의 파일을 모두 받습니다 |
