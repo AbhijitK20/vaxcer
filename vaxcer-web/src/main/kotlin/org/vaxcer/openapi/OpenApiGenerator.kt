@@ -16,13 +16,14 @@ import org.vaxcer.web.annotation.RequestBody
 import org.vaxcer.web.annotation.RequestHeader
 import org.vaxcer.web.annotation.RequestParam
 import org.vaxcer.web.annotation.ResponseStatus
+import org.vaxcer.web.annotation.resolveName
+import org.vaxcer.web.annotation.resolveStatus
 import org.vaxcer.web.http.FilePart
 import org.vaxcer.web.http.HttpHeader
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
-import org.vaxcer.web.http.StandardHttpStatus
 import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.defaultJsonMapper
@@ -206,8 +207,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 } ?: parameter.findAnnotation<RequestParam>()?.let {
                     parameters += parameter(it.name.ifBlank { name }, "query", requiredQueryOrHeader(), parameterSchema(), doc)
                 } ?: parameter.findAnnotation<RequestHeader>()?.let {
-                    val header = if (it.header == HttpHeader.PARAMETER_NAME) it.name.ifBlank { headerName(name) } else it.header.fieldName
-                    parameters += parameter(header, "header", requiredQueryOrHeader(), parameterSchema(), doc)
+                    parameters += parameter(it.resolveName(name), "header", requiredQueryOrHeader(), parameterSchema(), doc)
                 } ?: parameter.findAnnotation<CookieValue>()?.let {
                     parameters += parameter(it.name.ifBlank { name }, "cookie", required, parameterSchema(), doc)
                 } ?: parameter.findAnnotation<FormField>()?.let {
@@ -334,9 +334,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             if (secured) addSecurityResponses(responses)
             return responses
         }
-        val status = handler.function.findAnnotation<ResponseStatus>()?.let {
-            if (it.status != StandardHttpStatus.FROM_CODE) it.status.httpStatus.code else it.code
-        } ?: 200
+        val status = handler.function.findAnnotation<ResponseStatus>()?.resolveStatus()?.code ?: 200
         if (hasInput) responses["400"] = mapOf("description" to "Invalid request")
         if (secured) addSecurityResponses(responses)
         val documented = handler.function.findAnnotations<ApiResponse>().associateBy { it.status.toString() }
@@ -646,7 +644,5 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         )
         const val BEARER_SCHEME = "bearerAuth"
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
-
-        fun headerName(name: String): String = name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
     }
 }
