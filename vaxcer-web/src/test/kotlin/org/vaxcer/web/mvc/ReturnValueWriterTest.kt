@@ -70,6 +70,17 @@ class ReturnValueWriterTest {
     }
 
     @Test
+    fun `an accepted UTF-8 charset matches raw bytes only in formats that always use UTF-8`() = runTest {
+        for ((type, expected) in listOf("text/plain" to "application/octet-stream", "application/json" to "application/json")) {
+            val accept = HttpHeaders.of("Accept" to "$type; charset=UTF-8, application/octet-stream;q=0.5")
+            val request = mockk<HttpRequest> { every { headers } returns accept }
+            val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ByteArray>(), listOf(type, "application/octet-stream"))
+            val response = writer.write(byteArrayOf(0xE9.toByte()), request)
+            assertEquals(expected, response.headers["Content-Type"])
+        }
+    }
+
+    @Test
     fun `a negotiated stream preserves existing Vary fields on the default response`() = runTest {
         for ((vary, expected) in listOf("Origin" to listOf("Origin", "Accept"), "*" to listOf("*"), "Origin, accept" to listOf("Origin, accept"))) {
             val headers = HttpHeaders.of("Vary" to vary)

@@ -184,7 +184,9 @@ internal class ReturnValueWriter(
         var position = Int.MAX_VALUE
         for (type in offered) {
             val exact = baseType(type)
-            val parameters = MediaTypes.parameters(type)
+            // These formats always use UTF-8 and usually omit the charset. Raw bytes in another format can have any encoding.
+            val implied = if (exact == SSE || isNdjson(type) || JsonCodec.isJson(type)) mapOf("charset" to "UTF-8") else emptyMap()
+            val parameters = implied + MediaTypes.parameters(type)
             val match = sequenceOf(exact, exact.substringBefore('/') + "/*", "*/*").firstNotNullOfOrNull { pattern ->
                 ranges.withIndex().asSequence()
                     .filter { (_, range) -> range.type == pattern && range.matches(parameters) }
@@ -203,8 +205,7 @@ internal class ReturnValueWriter(
 
     private class AcceptRange(val type: String, val parameters: Map<String, String>, val quality: Double) {
         fun matches(offered: Map<String, String>): Boolean = parameters.all { (key, value) ->
-            // Formats without a charset parameter, such as JSON, are sent as UTF-8.
-            if (key == "charset") value.equals(offered[key] ?: "UTF-8", ignoreCase = true) else value == offered[key]
+            value.equals(offered[key], ignoreCase = key == "charset")
         }
     }
 
