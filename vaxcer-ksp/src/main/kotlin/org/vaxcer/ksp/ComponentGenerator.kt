@@ -12,6 +12,7 @@ import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFile
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
@@ -250,7 +251,12 @@ internal class ComponentGenerator(
             }
             val argument = if (event.declaration.qualifiedName?.asString() == "kotlin.Any") "event" else "event as ${renderType(event)}"
             val order = function.annotation("org.vaxcer.core.Order")?.argument("value")?.let { ", order = $it" }.orEmpty()
-            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}$order) { target, event -> " +
+            val phase = when (val value = function.annotation("org.vaxcer.core.EventListener")?.argument("phase")) {
+                is KSType -> value.declaration.simpleName.asString()
+                is KSClassDeclaration -> value.simpleName.asString()
+                else -> null
+            }?.takeIf { it != "IMMEDIATE" }?.let { ", phase = org.vaxcer.core.EventPhase.$it" }.orEmpty()
+            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}$order$phase) { target, event -> " +
                 "$receiver.${escape(name)}($argument) }"
         }
         return "$owner::class to listOf(\n            ${calls.joinToString(",\n            ")},\n        )"
