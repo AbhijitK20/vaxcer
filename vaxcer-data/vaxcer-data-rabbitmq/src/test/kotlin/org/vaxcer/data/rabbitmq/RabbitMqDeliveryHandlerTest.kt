@@ -55,6 +55,14 @@ class RabbitMqDeliveryHandlerTest {
     }
 
     @Test
+    fun `an Error in the handler counts as a failed attempt`() = runTest {
+        val handler = handler(maxRetries = 0) { throw NoClassDefFoundError("Missing") }
+        val properties = codec.properties(Message(body))
+        handler.process(properties, body, { error("Unexpected acknowledgment") }, { observer.events += "reject" })
+        assertEquals(listOf("failed", "reject"), observer.events)
+    }
+
+    @Test
     fun `a cancelled handler leaves the delivery unacknowledged`() = runTest {
         val handler = handler(maxRetries = 2) { awaitCancellation() }
         val properties = codec.properties(Message(body))

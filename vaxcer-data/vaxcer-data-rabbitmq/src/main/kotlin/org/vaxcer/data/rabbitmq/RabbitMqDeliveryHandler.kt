@@ -24,7 +24,7 @@ internal class RabbitMqDeliveryHandler(
             val failure = try {
                 withContext(context) { subscription.handle(message) }
                 null
-            } catch (failure: Exception) {
+            } catch (failure: Throwable) { // An Error must not end the subscription.
                 currentCoroutineContext().ensureActive()
                 failure
             }
