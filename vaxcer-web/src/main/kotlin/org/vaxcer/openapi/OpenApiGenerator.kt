@@ -115,6 +115,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     private val binarySchema = if (isOpenApi32) emptyMap() else mapOf("type" to "string", "format" to "binary")
     private val schemas = sortedMapOf<String, Map<String, Any?>>()
     private val componentNames = HashMap<String, String>()
+    private val operationIds = HashSet<String>()
 
     /** Returns the document as maps and lists, ready for JSON serialization. [exclude] lists paths to leave out. */
     public fun generate(routes: List<Route>, exclude: Set<String> = emptySet()): Map<String, Any?> =
@@ -140,6 +141,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     private fun baseDocument(routes: List<Route>, exclude: Set<String>): Map<String, Any?> {
         schemas.clear()
         componentNames.clear()
+        operationIds.clear()
         val paths = sortedMapOf<String, MutableMap<String, Any?>>()
         for (route in routes) {
             val path = route.pattern.raw
@@ -181,7 +183,9 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             val requestBodyRef = documented?.requestBodyRef.orEmpty()
             documented?.summary?.takeIf { it.isNotEmpty() }?.let { operation["summary"] = it }
             documented?.description?.takeIf { it.isNotEmpty() }?.let { operation["description"] = it }
-            operation["operationId"] = "${handler.controllerType.simpleName}.${handler.function.name}"
+            // An overloaded function or one mapped to several HTTP methods needs a different ID for each operation.
+            val id = "${handler.controllerType.simpleName}.${handler.function.name}"
+            operation["operationId"] = if (operationIds.add(id)) id else generateSequence(1) { it + 1 }.map { "${id}_$it" }.first(operationIds::add)
             operation["tags"] = documented?.tags?.takeIf { it.isNotEmpty() }?.toList() ?: listOf(handler.controllerType.simpleName)
             if (handler.function.annotations.any { it is Deprecated || it is java.lang.Deprecated }) operation["deprecated"] = true
             val form = linkedMapOf<String, Any?>()

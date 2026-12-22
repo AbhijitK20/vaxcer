@@ -122,6 +122,22 @@ class OpenApiGeneratorTest {
     }
 
     @Test
+    fun `when a function handles several operations then each operation ID is unique`() {
+        val router = Router()
+        val user = UserController()
+        router.documentedRoute(UserController::class, GET, "/users", user::list)
+        router.documentedRoute(UserController::class, POST, "/users", user::list)
+        router.documentedRoute(UserController::class, GET, "/members", user::list)
+        val generator = OpenApiGenerator()
+        repeat(2) {
+            val doc = generator.generate(router.routes)
+            val ids = listOf("/users" to "get", "/users" to "post", "/members" to "get")
+                .map { (path, method) -> at("paths", path, method, "operationId", source = doc) }
+            assertEquals(listOf<Any?>("UserController.list", "UserController.list_1", "UserController.list_2"), ids)
+        }
+    }
+
+    @Test
     fun `a page request exposes two optional query parameters with configured limits`() {
         val router = Router()
         router.documentedRoute(UserController::class, GET, "/page", UserController()::page)
