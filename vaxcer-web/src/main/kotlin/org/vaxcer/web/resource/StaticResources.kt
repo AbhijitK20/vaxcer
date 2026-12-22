@@ -14,6 +14,7 @@ import org.vaxcer.web.routing.PathDecoder
 import org.vaxcer.web.routing.PathPattern
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -234,7 +235,7 @@ public class StaticResources(
                         remaining -= read
                     }
                 }
-            }.flowOn(BlockingDispatcher.dispatcher)
+            }.flowOn(BlockingDispatcher.dispatcher).buffer(0) // The default buffer reads 64 chunks ahead of a slow client.
             return HttpResponse(status, headers, stream = chunks)
         }
 
