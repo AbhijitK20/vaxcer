@@ -141,7 +141,9 @@ internal class KafkaPollLoop(
             try {
                 subscription.handle(record)
                 null
-            } catch (e: Throwable) { // An Error must not end the subscription.
+            } catch (e: Throwable) { // An Error in the handler must not end the subscription.
+                // A JVM failure says nothing about this record. KafkaConsumers stops the subscription.
+                if (e is VirtualMachineError && e !is StackOverflowError) throw e
                 currentCoroutineContext().ensureActive()
                 e
             }
