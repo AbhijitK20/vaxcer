@@ -11,6 +11,7 @@ import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.isNdjson
 import org.vaxcer.web.http.varyBy
+import org.vaxcer.web.json.JacksonJsonCodec
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.resource.StaticResources
 import org.vaxcer.web.template.TemplateEngine
@@ -25,10 +26,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.lang.reflect.Type
 import java.nio.file.Path
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.full.starProjectedType
+import kotlin.reflect.jvm.javaType
 
 /**
  * Converts a handler return value into an HTTP response.
@@ -61,9 +64,18 @@ internal class ReturnValueWriter(
 
     private val bodyClass: KClass<*> = bodyType?.classifier as? KClass<*> ?: Any::class
 
+    /** The declared type of the body or of one stream element. */
+    private val valueType: KType? = if (bodyClass == Flow::class) bodyType?.arguments?.firstOrNull()?.type else bodyType
+
     /** The element type X in `Flow<X>` or `ResponseEntity<Flow<X>>`. */
-    private val elementType: KClass<*>? =
-        if (bodyClass == Flow::class) bodyType?.arguments?.firstOrNull()?.type?.classifier as? KClass<*> else null
+    private val elementType: KClass<*>? = if (bodyClass == Flow::class) valueType?.classifier as? KClass<*> else null
+
+    private val jsonType: Type? = valueType?.javaType
+
+    /** The declared type of the data in one SSE event. Elements other than [ServerSentEvent] are the data. */
+    private val sseDataType: Type? =
+        if (valueType?.classifier == ServerSentEvent::class) valueType.arguments.firstOrNull()?.type?.javaType else jsonType
+
     private val defaultStreamType = when (elementType) {
         ServerSentEvent::class -> SSE
         String::class -> TEXT
@@ -140,11 +152,15 @@ internal class ReturnValueWriter(
     }
 
     private fun encode(value: Any, contentType: String): ByteArray {
-        if (JsonCodec.isJson(contentType)) return codec.write(value)
+        if (JsonCodec.isJson(contentType)) return json(value)
         // A handler declared as Any or ResponseEntity<*> provides only the runtime class.
         val type = bodyType?.takeIf { bodyClass != Any::class } ?: value::class.starProjectedType
         return checkNotNull(writerFor(contentType, type)) { unsupported(contentType) }.write(value, type, contentType)
     }
+
+    /** A custom codec receives only the value. */
+    private fun json(value: Any?, type: Type? = jsonType): ByteArray =
+        if (type != null && codec is JacksonJsonCodec) codec.write(value, type) else codec.write(value)
 
     private fun writerFor(contentType: String, type: KType): MessageBodyWriter? =
         bodyWriters.firstOrNull { it.mediaTypes.cover(contentType) && it.supports(type) }
@@ -228,7 +244,7 @@ internal class ReturnValueWriter(
                 if ("X-Accel-Buffering" !in headers) headers["X-Accel-Buffering"] = "no"
                 source.map { sse(it) }
             }
-            NDJSON -> source.map { codec.write(it) + NEWLINE }
+            NDJSON -> source.map { json(it) + NEWLINE }
             TEXT -> MediaTypes.charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
             OCTET -> if (offload) source.map { (it as ByteArray).copyOf() } else source.map { it as ByteArray }
             else -> jsonArray(source)
@@ -280,7 +296,7 @@ internal class ReturnValueWriter(
     private fun jsonArray(source: Flow<*>): Flow<ByteArray> = flow {
         var first = true
         source.collect { item ->
-            emit((if (first) OPEN else COMMA) + codec.write(item))
+            emit((if (first) OPEN else COMMA) + json(item))
             first = false
         }
         emit(if (first) EMPTY_ARRAY else CLOSE)
@@ -301,7 +317,7 @@ internal class ReturnValueWriter(
         event.event?.let { out.appendSseField("event", it.singleLine()) }
         event.retry?.let { out.append("retry:").append(it.inWholeMilliseconds).append('\n') }
         event.data?.let { data ->
-            val text = if (data is String) data else String(codec.write(data), Charsets.UTF_8)
+            val text = if (data is String) data else String(json(data, sseDataType), Charsets.UTF_8)
             text.lines().forEach { out.appendSseField("data", it) }
         }
         out.append('\n')
