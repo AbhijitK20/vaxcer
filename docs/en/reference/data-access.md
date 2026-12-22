@@ -357,3 +357,12 @@ exposed.transaction {
 ```
 
 Starting an adapter transaction with a different owner inside `db.transactional` throws an exception. Each adapter also exposes the original ORM API through `database`. If you open a separate transaction through that API, vaxcer queries do not automatically join it.
+
+#### After-commit listeners in adapter transactions {#orm-after-commit}
+
+[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in an adapter transaction block run after the outermost adapter transaction commits. `adapter.transaction` returns its result after the listeners finish. The ORM performs the commit, so if the calling coroutine is cancelled during the commit, the outcome is unknown and the listeners do not run.
+
+With Exposed, events follow the scope that actually rolls back.
+
+- Events published in a block that calls `rollback()` or ends in a rollback are discarded. With `useNestedTransactions = true`, only the inner block's events are discarded. With the default `false`, the inner block shares the outer transaction, so the outer block's events published so far are discarded too.
+- Events published before an explicit `commit()` run once, even if the block then fails or Exposed runs the block again.

@@ -1,5 +1,6 @@
 package org.vaxcer.data.exposed
 
+import org.vaxcer.core.PendingEvents
 import org.vaxcer.data.DatabaseClient
 import org.vaxcer.data.Dialect
 import org.jetbrains.exposed.v1.core.vendors.H2Dialect
@@ -11,10 +12,14 @@ import org.jetbrains.exposed.v1.core.vendors.SQLServerDialect
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabaseConfig
 import org.jetbrains.exposed.v1.r2dbc.R2dbcTransaction
+import org.jetbrains.exposed.v1.r2dbc.statements.SuspendStatementInterceptor
 import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.r2dbc.transactions.currentOrNull
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.r2dbc.transactions.transactionManager
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** Exposed on the application's R2DBC pool. Use [transaction] to include Vaxcer queries. */
 public class ExposedAdapter(
@@ -37,16 +42,49 @@ public class ExposedAdapter(
         },
     )
 
-    /** Starts an Exposed transaction and binds its active driver connection to the client. */
+    /**
+     * Starts an Exposed transaction and binds its active driver connection to the client.
+     *
+     * `AFTER_COMMIT` event listeners run after the outermost Exposed commit, and this call waits for them.
+     * Events published before a rollback, including a rollback to a savepoint, are discarded.
+     * Events covered by an explicit `commit()` run even if the block then fails.
+     */
     public suspend fun <T> transaction(block: suspend R2dbcTransaction.() -> T): T {
         check(client.currentTransactionConnection() == null || database.transactionManager.currentOrNull() != null) {
             "Start ExposedAdapter.transaction before opening a transaction with another owner"
         }
-        return suspendTransaction(db = database) {
-            // Preparing a statement exposes the active driver connection without executing SQL or subscribing to the pool again.
-            val connection = connection().prepareStatement("SELECT 1", returnKeys = false).connection
-            client.withTransactionConnection(connection) { block(this@suspendTransaction) }
+        val outer = database.transactionManager.currentOrNull()
+        val parent = currentCoroutineContext()[PendingEvents]
+        val committed = PendingEvents()
+        val outcome = runCatching {
+            suspendTransaction(db = database) {
+                // Without nested transactions, Exposed reuses the outer transaction object and its events.
+                val events = if (this === outer) null else recordEvents(this, parent, committed)
+                // Preparing a statement exposes the active driver connection without executing SQL or subscribing to the pool again.
+                val connection = connection().prepareStatement("SELECT 1", returnKeys = false).connection
+                withContext(events ?: EmptyCoroutineContext) {
+                    client.withTransactionConnection(connection) { block(this@suspendTransaction) }
+                }
+            }
         }
+        val listeners = committed.start(currentCoroutineContext())
+        outcome.onSuccess { listeners.join() }
+        return outcome.getOrThrow()
+    }
+
+    /** Exposed reports commits and rollbacks per transaction object, so each object keeps its own events. */
+    private fun recordEvents(transaction: R2dbcTransaction, parent: PendingEvents?, committed: PendingEvents): PendingEvents {
+        val events = PendingEvents()
+        transaction.registerInterceptor(object : SuspendStatementInterceptor {
+            // A nested commit only releases a savepoint, so its events wait for the outer commit.
+            override suspend fun afterCommit(transaction: R2dbcTransaction) {
+                val target = if (transaction.outerTransaction == null) committed else parent
+                if (target == null) events.discard() else events.moveTo(target)
+            }
+
+            override suspend fun afterRollback(transaction: R2dbcTransaction) = events.discard()
+        })
+        return events
     }
 
     override fun close() {
