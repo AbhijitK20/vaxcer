@@ -319,6 +319,18 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 - Set the isolation level and read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. On H2 and SQL Server, the read-only flag does not prevent writes.
 - Run queries sequentially on the transaction's connection. Avoid running them concurrently from multiple coroutines.
 
+### After-commit event listeners {#after-commit-listeners}
+
+[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in a `db.transactional` block run after the commit and after the connection returns to the pool. `transactional` returns its result after the listeners finish.
+
+- After a rollback or a failed commit, the listeners do not run.
+- Events published in a `transactional` call that joins an outer transaction run when the outer transaction commits.
+- If you open a transaction on another pool inside the block, events published in it run when that inner transaction commits.
+- Listeners get no transaction connection. `db.transactional` in a listener opens a new transaction.
+- Once the commit succeeds, the listeners run even if releasing the connection fails or the calling coroutine is cancelled. In that case, `transactional` throws without waiting for them.
+- `db.transactional(connection)` waits for the listeners while the caller still holds the connection. If every pooled connection is in use, a listener that borrows a connection can wait up to the pool's acquire timeout.
+- `db.withTransactionConnection` records no events. Publishing only inside it skips `AFTER_COMMIT` listeners.
+
 ### Use an R2DBC connection directly {#connections}
 
 Borrow an R2DBC connection with `db.withConnection { connection -> … }` for driver statements or session locks. Inside a transaction, you receive that transaction's connection. Let the outer `transactional` block handle commits and rollbacks.
