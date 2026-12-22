@@ -23,6 +23,7 @@ import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.StandardHttpStatus
+import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.defaultJsonMapper
 import org.vaxcer.web.mvc.HandlerInfo
@@ -417,8 +418,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
 
     /** Returns response content by media type, or null for an empty body. */
     private fun responseContent(handler: HandlerInfo, method: HttpMethod, status: Int): Map<String, Any?>? {
-        // RFC 9110 sends no content in a HEAD response or a 204 or 205 response.
-        if (method == HttpMethod.HEAD || status == 204 || status == 205) return null
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status)) return null
         val type = handler.function.returnType
         val inferred = responseContent(type) ?: return null
         val produces = handler.findAnnotation<Produces>()?.value.orEmpty()
