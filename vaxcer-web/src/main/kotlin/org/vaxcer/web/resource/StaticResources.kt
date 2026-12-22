@@ -134,14 +134,11 @@ public class StaticResources(
     private class ClasspathSource(private val base: String, private val loader: ClassLoader) : Source {
         override fun find(relative: String): Resource? {
             val url: URL = loader.getResource(if (base.isEmpty()) relative else "$base/$relative") ?: return null
-            val connection = url.openConnection()
             // A classpath directory also resolves to a URL. Serve regular files only.
-            val isFile = when {
-                url.protocol == "file" -> Files.isRegularFile(Path.of(url.toURI()))
-                connection is JarURLConnection -> connection.jarEntry?.isDirectory == false
-                else -> true
-            }
-            if (!isFile) return null
+            // Reading the length of a file: connection can open the file, and a 304 response never closes it.
+            if (url.protocol == "file") return Path.of(url.toURI()).takeIf { Files.isRegularFile(it) }?.let(::FileResource)
+            val connection = url.openConnection()
+            if (connection is JarURLConnection && connection.jarEntry?.isDirectory != false) return null
             return object : Resource {
                 override val length = connection.contentLengthLong
                 override val lastModified: Instant? = connection.lastModified.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
