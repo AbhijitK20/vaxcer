@@ -372,6 +372,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 if (header.required) put("required", true)
             }
         })
+        if (!statusAllowsBody(response.status)) return@buildMap
         val mediaTypes = linkedMapOf<String, ApiContent>()
         if (response.type != Unit::class || response.ref.isNotEmpty()) {
             mediaTypes["application/json"] = ApiContent("application/json", response.type, ref = response.ref)
