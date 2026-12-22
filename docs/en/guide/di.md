@@ -174,6 +174,8 @@ class WelcomeListener(private val mail: MailService) {
 
 Events are not stored, so delivery is at most once. If delivery must survive a process exit, use the [Kafka outbox](./kafka-outbox), which stores events with the business data.
 
+`db.transactional`, `ExposedAdapter.transaction`, `KomapperAdapter.transaction`, and MongoDB's `transactional` record events. For how each one behaves, see [After-commit event listeners](/en/reference/data-access#after-commit-listeners), [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit), and [MongoDB transactions](./data/mongodb). APIs that only bind a transaction someone else started, such as `db.withTransactionConnection`, record no events.
+
 `AFTER_COMMIT` listeners are recorded only when the code that manages the transaction puts `PendingEvents` in the coroutine context. If you manage a transaction yourself, follow this order.
 
 ```kotlin
