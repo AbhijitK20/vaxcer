@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.slf4j.LoggerFactory
+import reactor.core.publisher.Mono
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -92,6 +95,7 @@ public class DatabaseClient(public val database: Database) {
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
      * Joins the current transaction if it belongs to the same database.
      * Cancellation during the commit does not interrupt it. The call waits for the commit to finish.
+     * If `commit-timeout` ends this wait, throws [UnknownCommitOutcomeException] without a rollback.
      *
      * Run queries sequentially inside the block. A transaction uses one connection.
      */
@@ -109,6 +113,9 @@ public class DatabaseClient(public val database: Database) {
      * Supply an idle connection in auto-commit mode and use it sequentially. After commit or rollback,
      * this method restores auto-commit mode. Nested calls join the transaction on the same connection.
      * Use [withTransactionConnection] when the caller already began a transaction.
+     *
+     * After an [UnknownCommitOutcomeException], the commit may still be in flight on [connection]. The caller must discard it.
+     * If the connection comes from [withConnection], stop using it. The client discards it when that block returns.
      */
     public suspend fun <T> transactional(
         connection: Connection,
@@ -148,10 +155,11 @@ public class DatabaseClient(public val database: Database) {
             withContext(driverContext) { connection.beginTransaction(definition(level, readOnly)).awaitFirstOrNull() }
             val result = withTransactionConnection(connection, block)
             currentCoroutineContext().ensureActive()
-            // Cancelling the wait does not undo a commit that the database already received.
-            withContext(NonCancellable) { connection.commitTransaction().awaitFirstOrNull() }
+            commit(connection)
             result
         }
+        // The commit may still be in flight. A rollback or session reset could wait without a limit.
+        if (connection.isAbandoned()) return outcome.getOrThrow()
         val failure = outcome.exceptionOrNull()
         try {
             withContext(connectionCleanup) {
@@ -164,6 +172,19 @@ public class DatabaseClient(public val database: Database) {
             if (failure !== cleanup) failure.addSuppressed(cleanup)
         }
         return outcome.getOrThrow()
+    }
+
+    /** Cancelling the wait does not undo a commit that the database already received, so only the deadline can end it. */
+    private suspend fun commit(connection: Connection): Unit = withContext(NonCancellable) {
+        val timeout = database.commitTimeout
+        if (timeout == null) {
+            connection.commitTransaction().awaitFirstOrNull()
+        } else {
+            withTimeoutOrNull(timeout) { connection.commitTransaction().awaitFirstOrNull(); true } ?: run {
+                connection.abandon()
+                throw UnknownCommitOutcomeException(timeout)
+            }
+        }
     }
 
     /** The H2 driver does not apply isolation levels to the session. Set the level with SQL and return the one it replaced. */
@@ -188,6 +209,13 @@ public class DatabaseClient(public val database: Database) {
         currentTransactionConnection()?.let { return block(it) }
         val connection = database.connectionFactory.borrowConnection()
         val outcome = runCatching { block(connection) }
+        if (connection.isAbandoned()) {
+            // The pool discards this connection. Closing it can wait for the unresponsive database.
+            Mono.defer { Mono.from(connection.close()) }.subscribe({}, { failure ->
+                LoggerFactory.getLogger(DatabaseClient::class.java).warn("Failed to discard a connection after a commit timeout", failure)
+            })
+            return outcome.getOrThrow()
+        }
         try {
             withContext(connectionCleanup) { connection.close().awaitFirstOrNull() }
         } catch (cleanup: Throwable) {

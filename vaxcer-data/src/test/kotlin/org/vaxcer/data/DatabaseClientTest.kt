@@ -24,6 +24,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import reactor.core.publisher.Mono
+import reactor.core.publisher.MonoSink
 import java.sql.SQLException
 import java.util.function.BiFunction
 import kotlin.test.assertEquals
@@ -32,6 +35,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 class DatabaseClientTest {
     private val connection = mockk<Connection>()
@@ -39,6 +44,7 @@ class DatabaseClientTest {
     private val database = mockk<Database> {
         every { connectionFactory } returns factory
         every { dialect } returns Dialect.POSTGRESQL
+        every { commitTimeout } returns null
     }
     private val client = DatabaseClient(database)
 
@@ -213,6 +219,58 @@ class DatabaseClientTest {
         }
 
         @Test
+        @Timeout(10)
+        fun `it reports an unknown outcome and only discards the connection when the commit times out`() = runBlocking {
+            lateinit var acknowledgment: MonoSink<Void>
+            var runs = 0
+            val result = mockk<Result> {
+                every { rowsUpdated } returns flowOf(0L).asPublisher()
+                every { map(any<BiFunction<io.r2dbc.spi.Row, RowMetadata, String>>()) } returns flowOf("READ COMMITTED").asPublisher()
+            }
+            every { connection.createStatement(any()) } returns mockk { every { execute() } returns flowOf(result).asPublisher() }
+            every { database.dialect } returns Dialect.H2
+            every { database.commitTimeout } returns 10.milliseconds
+            every { connection.commitTransaction() } returns Mono.create { acknowledgment = it }
+            every { connection.close() } returns Mono.never()
+
+            assertFailsWith<UnknownCommitOutcomeException> { client.transactional(IsolationLevel.SERIALIZABLE) { runs++ } }
+            acknowledgment.success()
+
+            assertEquals(1, runs)
+            verifySequence {
+                connection.createStatement(match { it.startsWith("SELECT ISOLATION_LEVEL") })
+                connection.createStatement(match { it.endsWith("SERIALIZABLE") })
+                connection.beginTransaction(any<TransactionDefinition>())
+                connection.commitTransaction()
+                connection.close()
+            }
+        }
+
+        @Test
+        fun `it keeps the commit result and the driver failure when the database answers before the timeout`() = runBlocking {
+            every { database.commitTimeout } returns 1.minutes
+            assertEquals("saved", client.transactional { "saved" })
+
+            val commitFailure = SQLException("Commit failed", "40001")
+            every { connection.commitTransaction() } returns Mono.error(commitFailure)
+            assertSame(commitFailure, assertFailsWith<SQLException> { client.transactional { } })
+            verify(exactly = 1) { connection.rollbackTransaction() }
+        }
+
+        @Test
+        fun `it still rolls back when the block reports an unknown commit on another database`() = runBlocking {
+            assertFailsWith<UnknownCommitOutcomeException> {
+                client.transactional { throw UnknownCommitOutcomeException(10.milliseconds) }
+            }
+
+            verifySequence {
+                connection.beginTransaction(any<TransactionDefinition>())
+                connection.rollbackTransaction()
+                connection.close()
+            }
+        }
+
+        @Test
         fun `it reports both failures when commit and rollback fail`() = runBlocking {
             val commitFailure = SQLException("Commit failed", "40001")
             val rollbackFailure = SQLException("Rollback failed", "08003")
@@ -308,6 +366,22 @@ class DatabaseClientTest {
                     connection.beginTransaction(any<TransactionDefinition>())
                     connection.commitTransaction()
                     connection.isAutoCommit
+                }
+            }
+
+            @Test
+            @Timeout(10)
+            fun `it leaves the connection untouched after a commit timeout`() = runBlocking {
+                every { connection.isAutoCommit } returns true
+                every { database.commitTimeout } returns 10.milliseconds
+                every { connection.commitTransaction() } returns Mono.never()
+
+                assertFailsWith<UnknownCommitOutcomeException> { client.transactional(connection) { } }
+
+                verifySequence {
+                    connection.isAutoCommit
+                    connection.beginTransaction(any<TransactionDefinition>())
+                    connection.commitTransaction()
                 }
             }
 
