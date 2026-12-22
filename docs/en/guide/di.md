@@ -180,11 +180,13 @@ Events are not stored, so delivery is at most once. If delivery must survive a p
 val events = PendingEvents()
 withContext(events) { block() }
 connection.commit()
-// Start right after the commit, before releasing the connection. Pass a context without your transaction elements.
+// Start right after the commit, before releasing the connection.
 val listeners = events.start(currentCoroutineContext())
 connection.close()
 listeners.join()
 ```
+
+Mark the coroutine context element that binds your transaction with `TransactionElement`. Listeners run without it, so they never join the committed transaction or an outer one.
 
 ## Register Vaxels in code
 

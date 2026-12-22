@@ -115,6 +115,8 @@ public final class org/vaxcer/core/Ordered$Companion {
 public final class org/vaxcer/core/PendingEvents : kotlin/coroutines/AbstractCoroutineContextElement {
 	public static final field Key Lorg/vaxcer/core/PendingEvents$Key;
 	public fun <init> ()V
+	public final fun discard ()V
+	public final fun moveTo (Lorg/vaxcer/core/PendingEvents;)V
 	public final fun start (Lkotlin/coroutines/CoroutineContext;)Lkotlinx/coroutines/Job;
 }
 
@@ -144,6 +146,16 @@ public abstract interface annotation class org/vaxcer/core/Repository : java/lan
 
 public abstract interface annotation class org/vaxcer/core/Service : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
+}
+
+public abstract interface class org/vaxcer/core/TransactionElement : kotlin/coroutines/CoroutineContext$Element {
+}
+
+public final class org/vaxcer/core/TransactionElement$DefaultImpls {
+	public static fun fold (Lorg/vaxcer/core/TransactionElement;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
+	public static fun get (Lorg/vaxcer/core/TransactionElement;Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext$Element;
+	public static fun minusKey (Lorg/vaxcer/core/TransactionElement;Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext;
+	public static fun plus (Lorg/vaxcer/core/TransactionElement;Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;
 }
 
 public abstract interface annotation class org/vaxcer/core/Value : java/lang/annotation/Annotation {

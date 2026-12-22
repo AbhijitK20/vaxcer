@@ -4,6 +4,7 @@ import org.vaxcer.core.container.RecordedEvent
 import kotlinx.coroutines.Job
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** Publishes in-process events in the caller's coroutine. An [EventPhase.IMMEDIATE] listener failure stops dispatch and reaches the caller. */
 public fun interface EventPublisher {
@@ -33,11 +34,15 @@ public enum class EventPhase {
     AFTER_COMMIT,
 }
 
+/** Marks a coroutine context element that binds an active transaction. After-commit listeners run without these elements. */
+public interface TransactionElement : CoroutineContext.Element
+
 /**
  * Records [EventPhase.AFTER_COMMIT] listeners for one transaction. Only transaction owners use this element.
  *
  * Install a new instance in the coroutine context before the transaction block runs. After the commit succeeds,
  * call [start] before you release the connection, and then join the returned job. On rollback, drop the instance.
+ * Mark the element that binds your transaction with [TransactionElement] so that listeners cannot join it.
  */
 public class PendingEvents : AbstractCoroutineContextElement(PendingEvents) {
     public companion object Key : CoroutineContext.Key<PendingEvents>
@@ -48,9 +53,23 @@ public class PendingEvents : AbstractCoroutineContextElement(PendingEvents) {
     /** `blocking { }` blocks can publish from several threads. */
     internal fun record(event: RecordedEvent): Boolean = synchronized(this) { recorded?.add(event) ?: false }
 
+    /** Drops the listeners recorded so far, for example after a rollback. Later publishes are still recorded. */
+    public fun discard() {
+        synchronized(this) { recorded?.clear() }
+    }
+
+    /**
+     * Moves the listeners recorded so far to [target], for example when a nested transaction completes inside [target]'s transaction.
+     * Later publishes are still recorded here. If [target] has already started, the moved listeners are dropped.
+     */
+    public fun moveTo(target: PendingEvents) {
+        val events = synchronized(this) { recorded?.toList()?.also { recorded?.clear() } } ?: return
+        synchronized(target) { target.recorded?.addAll(events) }
+    }
+
     /**
      * Starts the recorded listeners in publish order without suspending.
-     * They run with [context] minus its [Job] and minus this element. Remove your transaction elements from [context] first.
+     * They run with [context] minus its [Job], [PendingEvents], and [TransactionElement] elements.
      * [context] also selects the dispatcher. With `Dispatchers.Unconfined`, listeners start on the current thread before this returns.
      * The returned job completes after every listener finishes. It never fails, because each listener failure is logged.
      * Later calls return a completed job.
@@ -58,6 +77,9 @@ public class PendingEvents : AbstractCoroutineContextElement(PendingEvents) {
     public fun start(context: CoroutineContext): Job {
         val events = synchronized(this) { recorded.also { recorded = null } }
         if (events.isNullOrEmpty()) return Job().apply { complete() }
-        return events.first().publisher.runAfterCommit(context.minusKey(Job).minusKey(PendingEvents), events)
+        val listenerContext = context.fold<CoroutineContext>(EmptyCoroutineContext) { kept, element ->
+            if (element is Job || element is PendingEvents || element is TransactionElement) kept else kept + element
+        }
+        return events.first().publisher.runAfterCommit(listenerContext, events)
     }
 }

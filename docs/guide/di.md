@@ -180,11 +180,13 @@ class WelcomeListener(private val mail: MailService) {
 val events = PendingEvents()
 withContext(events) { block() }
 connection.commit()
-// Start right after the commit, before releasing the connection. Pass a context without your transaction elements.
+// Start right after the commit, before releasing the connection.
 val listeners = events.start(currentCoroutineContext())
 connection.close()
 listeners.join()
 ```
+
+트랜잭션을 연결하는 코루틴 컨텍스트 요소는 `TransactionElement`로 표시하세요. 리스너는 이 요소 없이 실행되므로 이미 커밋된 트랜잭션이나 바깥 트랜잭션에 합류하지 않습니다.
 
 ## 코드로 등록
 

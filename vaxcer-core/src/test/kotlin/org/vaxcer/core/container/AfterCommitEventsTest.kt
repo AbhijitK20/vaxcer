@@ -4,6 +4,7 @@ import org.vaxcer.core.EventListener
 import org.vaxcer.core.EventPhase.AFTER_COMMIT
 import org.vaxcer.core.Order
 import org.vaxcer.core.PendingEvents
+import org.vaxcer.core.TransactionElement
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +22,8 @@ import java.util.Collections
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 class AfterCommitEventsTest {
     class UserCreated(val id: Int)
@@ -204,5 +207,42 @@ class AfterCommitEventsTest {
         shutdown.join()
         second.join()
         assertEquals(listOf("first", "second"), calls)
+    }
+
+    @Test
+    fun `when an owner discards or moves records then only the moved records run with the target`() = runTest {
+        val publisher = publisher(Signup(calls))
+        val outer = PendingEvents()
+        val inner = PendingEvents()
+        withContext(outer) { publisher.publish(UserUpdated(1)) }
+        withContext(inner) { publisher.publish(UserCreated(2)) }
+        inner.discard()
+        withContext(inner) { publisher.publish(UserUpdated(3)) }
+        inner.moveTo(outer)
+        inner.start(coroutineContext).join()
+        assertEquals(listOf("validate:2"), calls)
+
+        outer.start(coroutineContext).join()
+        assertEquals(listOf("validate:2", "audit:1", "audit:3"), calls)
+    }
+
+    class Bound : AbstractCoroutineContextElement(Bound), TransactionElement {
+        companion object Key : CoroutineContext.Key<Bound>
+    }
+
+    class ContextProbe(private val calls: MutableList<String>) {
+        @EventListener(phase = AFTER_COMMIT)
+        suspend fun inspect(event: UserCreated) {
+            val context = currentCoroutineContext()
+            calls += "transaction=${context[Bound] != null} pending=${context[PendingEvents] != null}"
+        }
+    }
+
+    @Test
+    fun `when listeners start then they run without transaction elements or pending events`() = runTest {
+        val pending = PendingEvents()
+        withContext(Bound() + pending) { publisher(ContextProbe(calls)).publish(UserCreated(1)) }
+        pending.start(coroutineContext + Bound() + PendingEvents()).join()
+        assertEquals(listOf("transaction=false pending=false"), calls)
     }
 }
