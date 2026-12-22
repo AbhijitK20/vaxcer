@@ -14,6 +14,7 @@ import org.vaxcer.web.HttpExchangeObservation
 import org.vaxcer.web.filter.FilterChain
 import org.vaxcer.web.filter.WebFilter
 import org.vaxcer.web.http.HttpHeader
+import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.currentCoroutineContext
@@ -77,7 +78,8 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
             span.setAttribute("http.route", route)
         }
         val stream = response.stream
-        if (stream == null || response.webSocket != null) {
+        // The server never collects the stream of a HEAD response.
+        if (stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
             finish(span, response.status.code, failure = null)
             return response
         }

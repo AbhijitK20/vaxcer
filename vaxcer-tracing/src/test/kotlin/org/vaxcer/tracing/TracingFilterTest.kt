@@ -16,6 +16,7 @@ import org.vaxcer.web.http.HttpStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.slf4j.MDCContext
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,10 +34,11 @@ class TracingFilterTest {
     private fun call(
         path: String,
         vararg headers: Pair<String, String>,
+        method: HttpMethod = HttpMethod.GET,
         respond: () -> HttpResponse = { HttpResponse.status(HttpStatus.OK) },
     ) = runBlocking {
         val request = object : HttpRequest {
-            override val method = HttpMethod.GET
+            override val method = method
             override val path = path
             override val headers = HttpHeaders.of(*headers)
             override val queryParameters = emptyMap<String, List<String>>()
@@ -71,6 +73,12 @@ class TracingFilterTest {
         val span = exporter.finishedSpanItems.single()
         assertEquals(StatusCode.ERROR, span.status.statusCode)
         assertEquals(500L, span.attributes.asMap().mapKeys { it.key.key }["http.response.status_code"])
+    }
+
+    @Test
+    fun `when a HEAD response has a stream then the span ends without collecting it`() {
+        call("/export", method = HttpMethod.HEAD) { HttpResponse(stream = flow { error("collected") }) }
+        assertEquals("HEAD", exporter.finishedSpanItems.single().name)
     }
 
     @Test

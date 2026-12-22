@@ -1,6 +1,7 @@
 package org.vaxcer.web.filter
 
 import org.vaxcer.core.Ordered
+import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.flow.onCompletion
@@ -13,7 +14,7 @@ import org.slf4j.LoggerFactory
  * `client "METHOD /path" status bytes durationms`.
  *
  * The line omits the query string, which can contain secrets. For a streaming response,
- * the filter logs when the stream ends and reports the bytes the stream produced.
+ * the filter logs when the stream ends and reports the bytes the stream produced. A HEAD request logs at once.
  * The request ID is in the MDC, so a log pattern with `%X{requestId}` includes it.
  */
 public class AccessLogFilter(private val log: Logger = LoggerFactory.getLogger("org.vaxcer.access")) : WebFilter, Ordered {
@@ -23,7 +24,8 @@ public class AccessLogFilter(private val log: Logger = LoggerFactory.getLogger("
         val start = System.nanoTime()
         val response = chain.proceed(request)
         val stream = response.stream
-        if (stream == null || response.webSocket != null) {
+        // The server never collects the stream of a HEAD response.
+        if (stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
             write(request, response.status.code, response.body.size.toLong(), start, failed = false)
             return response
         }
