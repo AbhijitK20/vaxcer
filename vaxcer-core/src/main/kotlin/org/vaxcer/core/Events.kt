@@ -1,8 +1,17 @@
 package org.vaxcer.core
 
-/** Publishes in-process events in the caller's coroutine. A listener failure stops dispatch and reaches the caller. */
+import org.vaxcer.core.container.RecordedEvent
+import kotlinx.coroutines.Job
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/** Publishes in-process events in the caller's coroutine. An [EventPhase.IMMEDIATE] listener failure stops dispatch and reaches the caller. */
 public fun interface EventPublisher {
-    /** Waits for all matching listeners in listener order: the function's [Order], otherwise the class order. Events are neither stored nor retried. */
+    /**
+     * Runs matching [EventPhase.IMMEDIATE] listeners in listener order: the function's [Order], otherwise the class order.
+     * Inside a transaction that installs [PendingEvents], it records matching [EventPhase.AFTER_COMMIT] listeners. Otherwise it skips them.
+     * Events are neither stored nor retried.
+     */
     public suspend fun publish(event: Any)
 }
 
@@ -10,4 +19,44 @@ public fun interface EventPublisher {
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
-public annotation class EventListener
+public annotation class EventListener(val phase: EventPhase = EventPhase.IMMEDIATE)
+
+/** When an [EventListener] runs relative to the transaction that publishes the event. */
+public enum class EventPhase {
+    /** Runs inside [EventPublisher.publish]. A failure reaches the caller. */
+    IMMEDIATE,
+
+    /**
+     * Runs after the transaction commits. The listener gets neither the caller's job nor its transaction.
+     * A failure is logged and does not reach the caller. Without a transaction that installs [PendingEvents], the listener is skipped.
+     */
+    AFTER_COMMIT,
+}
+
+/**
+ * Records [EventPhase.AFTER_COMMIT] listeners for one transaction. Only transaction owners use this element.
+ *
+ * Install a new instance in the coroutine context before the transaction block runs. After the commit succeeds,
+ * call [start] before you release the connection, and then join the returned job. On rollback, drop the instance.
+ */
+public class PendingEvents : AbstractCoroutineContextElement(PendingEvents) {
+    public companion object Key : CoroutineContext.Key<PendingEvents>
+
+    // Null after start, so a late publish is skipped instead of lost silently.
+    private var recorded: MutableList<RecordedEvent>? = mutableListOf()
+
+    /** `blocking { }` blocks can publish from several threads. */
+    internal fun record(event: RecordedEvent): Boolean = synchronized(this) { recorded?.add(event) ?: false }
+
+    /**
+     * Starts the recorded listeners in publish order without suspending.
+     * They run with [context] minus its [Job] and minus this element. Remove your transaction elements from [context] first.
+     * The returned job completes after every listener finishes. It never fails, because each listener failure is logged.
+     * Later calls return a completed job.
+     */
+    public fun start(context: CoroutineContext): Job {
+        val events = synchronized(this) { recorded.also { recorded = null } }
+        if (events.isNullOrEmpty()) return Job().apply { complete() }
+        return events.first().publisher.runAfterCommit(context.minusKey(Job).minusKey(PendingEvents), events)
+    }
+}

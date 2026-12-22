@@ -146,7 +146,45 @@ class WelcomeListener(private val mail: MailService) {
 - `publish`는 호출한 코루틴에서 리스너를 하나씩 실행합니다. 순서 값이 작을수록 먼저 실행합니다. 리스너의 순서 값은 함수에 붙인 `@Order`를 씁니다. 함수에 없으면 클래스의 `Ordered`를, 그것도 없으면 클래스의 `@Order`를 씁니다. 값이 같으면 Vaxel 생성 순서를 따르고, 한 객체 안에서는 함수 이름과 이벤트 클래스 이름 순으로 실행합니다. 함수에 붙인 `@Order`는 리스너에만 적용합니다. 다른 함수에서는 효과가 없으며, [KSP](./ksp)를 쓰면 컴파일 경고가 납니다.
 - 일치하는 리스너가 없으면 바로 반환합니다. 리스너가 실패하거나 코루틴을 취소하면 다음 리스너를 실행하지 않고 호출자에게 예외를 전달합니다.
 
-이미 보낸 메일은 되돌릴 수 없습니다. 이벤트는 트랜잭션 커밋을 기다리지 않으며 앱이 종료되면 재시도하지 않습니다. 업무 데이터와 함께 이벤트를 저장하고 커밋 후 발행하려면 [Kafka 아웃박스](./kafka-outbox)를 사용하세요.
+이 리스너는 트랜잭션 커밋을 기다리지 않습니다. 이미 보낸 메일은 되돌릴 수 없으므로, 커밋된 데이터에만 반응하려면 [커밋 후에 리스너 실행하기](#after-commit)를 참고하세요.
+
+### 커밋 후에 리스너 실행하기 {#after-commit}
+
+트랜잭션이 롤백되면 보내면 안 되는 메일처럼, 커밋된 데이터에만 반응해야 하는 리스너에는 `phase = EventPhase.AFTER_COMMIT`을 지정하세요. 발행하는 코드는 바꾸지 않아도 됩니다.
+
+```kotlin
+import org.vaxcer.core.EventPhase
+
+@Component
+class WelcomeListener(private val mail: MailService) {
+    @EventListener(phase = EventPhase.AFTER_COMMIT)
+    suspend fun welcome(event: UserCreated) {
+        mail.sendWelcomeEmail(event.userId)
+    }
+}
+```
+
+- 트랜잭션 안에서 `publish`를 호출하면 `AFTER_COMMIT` 리스너는 바로 실행하지 않고 기록합니다. 커밋에 성공하면 기록한 리스너를 실행하고, 롤백하면 버립니다. 기본값인 `IMMEDIATE` 리스너는 지금처럼 바로 실행합니다.
+- 발행한 순서대로 실행합니다. 한 이벤트의 리스너끼리는 위의 리스너 순서를 따릅니다.
+- 트랜잭션을 연 코드는 커밋 뒤 리스너가 모두 끝날 때까지 기다립니다. 리스너는 호출자의 디스패처에서 실행하지만 호출자의 `Job`과 트랜잭션은 이어받지 않습니다. 리스너에서 데이터를 쓰려면 새 트랜잭션을 여세요.
+- 리스너가 실패해도 나머지 리스너를 실행합니다. 실패는 이벤트 타입, 리스너 이름과 함께 `ERROR` 로그로 남기고 호출자에게 전달하지 않습니다. 데이터는 이미 커밋됐기 때문입니다. 리스너 안에서 `withTimeout` 시간을 넘긴 경우도 그 리스너의 실패로 처리합니다.
+- 커밋 뒤 호출자가 취소돼도, 예를 들어 클라이언트가 연결을 끊어도 리스너는 끝까지 실행합니다.
+- 트랜잭션 밖에서 발행하면 `AFTER_COMMIT` 리스너를 건너뜁니다. 리스너마다 처음 건너뛸 때는 `WARN`, 그다음부터는 `DEBUG` 로그를 남깁니다.
+- 앱을 종료할 때 실행 중인 리스너를 `vaxcer.events.after-commit.shutdown-timeout`(기본값 `10s`)까지 기다리고, 남은 리스너는 취소합니다.
+
+이벤트는 저장하지 않으므로 최대 한 번 전달합니다. 프로세스가 종료돼도 전달해야 하면 업무 데이터와 함께 이벤트를 저장하는 [Kafka 아웃박스](./kafka-outbox)를 사용하세요.
+
+`AFTER_COMMIT` 리스너는 트랜잭션을 관리하는 코드가 코루틴 컨텍스트에 `PendingEvents`를 넣어야 기록됩니다. 트랜잭션을 직접 관리한다면 다음 순서를 따르세요.
+
+```kotlin
+val events = PendingEvents()
+withContext(events) { block() }
+connection.commit()
+// Start right after the commit, before releasing the connection. Pass a context without your transaction elements.
+val listeners = events.start(currentCoroutineContext())
+connection.close()
+listeners.join()
+```
 
 ## 코드로 등록
 

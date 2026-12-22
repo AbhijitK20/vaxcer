@@ -1,0 +1,174 @@
+package org.vaxcer.core.container
+
+import org.vaxcer.core.EventListener
+import org.vaxcer.core.EventPhase.AFTER_COMMIT
+import org.vaxcer.core.Order
+import org.vaxcer.core.PendingEvents
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.Test
+import java.util.Collections
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
+
+class AfterCommitEventsTest {
+    class UserCreated(val id: Int)
+    class UserUpdated(val id: Int)
+
+    class Signup(private val calls: MutableList<String>) {
+        @EventListener
+        fun validate(event: UserCreated) { calls += "validate:${event.id}" }
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(2)
+        fun mail(event: UserCreated) { calls += "mail:${event.id}" }
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(0)
+        fun profile(event: UserCreated) { calls += "profile:${event.id}" }
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(-1)
+        fun audit(event: UserUpdated) { calls += "audit:${event.id}" }
+    }
+
+    private val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    private fun publisher(vararg listeners: Any) = ApplicationEvents().apply { bind(listeners.toList(), generated = false) }
+
+    @Test
+    fun `when a transaction commits then recorded listeners run in publish order and listener order`() = runTest {
+        val publisher = publisher(Signup(calls))
+        val pending = PendingEvents()
+        withContext(pending) {
+            publisher.publish(UserCreated(1))
+            publisher.publish(UserUpdated(1))
+        }
+        assertEquals(listOf("validate:1"), calls)
+
+        pending.start(coroutineContext).join()
+        assertEquals(listOf("validate:1", "profile:1", "mail:1", "audit:1"), calls)
+
+        withContext(pending) { publisher.publish(UserCreated(2)) }
+        pending.start(coroutineContext).join()
+        assertEquals("validate:2", calls.last())
+    }
+
+    @Test
+    fun `when no transaction records events then after-commit listeners are skipped`() = runTest {
+        publisher(Signup(calls)).publish(UserCreated(1))
+        assertEquals(listOf("validate:1"), calls)
+    }
+
+    class Unreliable(private val calls: MutableList<String>) {
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(1)
+        fun fail(event: UserCreated): Unit = throw IllegalStateException("mail server down")
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(2)
+        suspend fun slow(event: UserCreated) {
+            withTimeout(10.milliseconds) { awaitCancellation() }
+        }
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(3)
+        fun record(event: UserCreated) { calls += "record" }
+    }
+
+    @Test
+    fun `when listeners fail or time out then the rest still run and the caller gets no exception`() = runTest {
+        val pending = PendingEvents()
+        withContext(pending) { publisher(Unreliable(calls)).publish(UserCreated(1)) }
+        val job = pending.start(coroutineContext)
+        job.join()
+        assertEquals(listOf("record"), calls)
+        assertEquals(false, job.isCancelled)
+    }
+
+    class Gated(private val calls: MutableList<String>, private val gate: CompletableDeferred<Unit>) {
+        @EventListener(phase = AFTER_COMMIT)
+        suspend fun send(event: UserCreated) {
+            gate.await()
+            calls += "sent"
+        }
+    }
+
+    @Test
+    fun `when the waiting caller is cancelled after the commit then listeners keep running`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val publisher = publisher(Gated(calls, gate))
+        val listeners = CompletableDeferred<Job>()
+        val caller = launch {
+            val pending = PendingEvents()
+            withContext(pending) { publisher.publish(UserCreated(1)) }
+            val job = pending.start(currentCoroutineContext())
+            listeners.complete(job)
+            job.join()
+        }
+        val job = listeners.await()
+        caller.cancelAndJoin()
+        gate.complete(Unit)
+        job.join()
+        assertEquals(listOf("sent"), calls)
+    }
+
+    class Counter {
+        var count = 0
+
+        @EventListener(phase = AFTER_COMMIT)
+        fun count(event: UserCreated) { count++ }
+    }
+
+    @Test
+    fun `when several threads publish in one transaction then every record is kept`() = runTest {
+        val counter = Counter()
+        val publisher = publisher(counter)
+        val pending = PendingEvents()
+        withContext(Dispatchers.Default + pending) {
+            repeat(200) { launch { publisher.publish(UserCreated(it)) } }
+        }
+        pending.start(coroutineContext).join()
+        assertEquals(200, counter.count)
+    }
+
+    class Shutdown(private val calls: MutableList<String>) {
+        @EventListener(phase = AFTER_COMMIT)
+        suspend fun quick(event: UserCreated) {
+            delay(20)
+            calls += "quick"
+        }
+
+        @EventListener(phase = AFTER_COMMIT)
+        suspend fun stuck(event: UserUpdated) {
+            try {
+                awaitCancellation()
+            } finally {
+                calls += "cancelled"
+            }
+        }
+    }
+
+    @Test
+    fun `when shutdown waits then finished listeners complete and the rest are cancelled after the timeout`() = runBlocking {
+        val publisher = ApplicationEvents(shutdownTimeout = 300.milliseconds).apply { bind(listOf(Shutdown(calls)), generated = false) }
+        val jobs = listOf(UserCreated(1), UserUpdated(1)).map { event ->
+            val pending = PendingEvents()
+            withContext(pending) { publisher.publish(event) }
+            pending.start(Dispatchers.Default)
+        }
+        publisher.awaitAfterCommit()
+        jobs.forEach { it.join() }
+        assertEquals(setOf("quick", "cancelled"), calls.toSet())
+    }
+}
