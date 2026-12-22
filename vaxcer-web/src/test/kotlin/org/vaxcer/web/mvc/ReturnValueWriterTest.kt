@@ -15,7 +15,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.fasterxml.jackson.annotation.JsonTypeName
 import org.junit.jupiter.api.Test
+import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 import kotlin.test.assertEquals
 
@@ -136,6 +139,31 @@ class ReturnValueWriterTest {
             val chunks = writer.write(value, request).stream!!.toList()
             assertEquals(listOf<Byte>(1, 2), chunks.map { it.single() })
         }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    private sealed interface Pet
+
+    @JsonTypeName("cat")
+    private data class Cat(val name: String) : Pet
+
+    private interface Shape
+
+    private data class Circle(val radius: Int) : Shape
+
+    @Test
+    fun `containers keep the type IDs and the subclass properties of their elements`() = runTest {
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        suspend fun json(type: KType, value: Any) = ReturnValueWriter(codec, HttpStatus.OK, type).write(value, request)
+        val cat = Cat("Coco")
+        val expected = "{\"kind\":\"cat\",\"name\":\"Coco\"}"
+        assertEquals("[$expected]", json(typeOf<List<Pet>>(), listOf(cat)).body.decodeToString())
+        assertEquals("[$expected]", json(typeOf<ResponseEntity<List<Pet>>>(), ResponseEntity(listOf(cat))).body.decodeToString())
+        assertEquals("{\"a\":$expected}", json(typeOf<Map<String, Pet>>(), mapOf("a" to cat)).body.decodeToString())
+        assertEquals("[[$expected]]", json(typeOf<Flow<List<Pet>>>(), flowOf(listOf(cat))).text())
+        assertEquals("[{\"radius\":1}]", json(typeOf<List<Shape>>(), listOf(Circle(1))).body.decodeToString())
+        val events = flowOf(ServerSentEvent(listOf(cat)))
+        assertEquals("data:[$expected]\n\n", json(typeOf<Flow<ServerSentEvent<List<Pet>>>>(), events).text())
     }
 
     @Test
