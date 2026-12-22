@@ -433,7 +433,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         val observer = container.getOrNull<HttpExchangeObserver>()
         return NettyHttpServer(
             settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping,
-            extensions = container.getAll<NettyServerExtension>(),
+            extensions = container.getAll<NettyServerExtension>(), awaitAfterCommitListeners = container::awaitAfterCommitListeners,
         ).start()
     }
 

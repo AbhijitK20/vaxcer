@@ -62,6 +62,8 @@ internal class NettyHttpServer(
     private val hookGracePeriod: Duration = 10.seconds,
     stopping: AtomicBoolean = AtomicBoolean(),
     private val extensions: List<NettyServerExtension> = emptyList(),
+    /** Waits for after-commit event listeners, which run on the event loops. */
+    private val awaitAfterCommitListeners: () -> Unit = {},
 ) : HttpServer {
 
     private val runtime = ServerRuntime(
@@ -305,6 +307,8 @@ internal class NettyHttpServer(
         if (runtime.active > 0) log.warn("Cancelling {} requests that exceeded the shutdown grace period", runtime.active)
 
         stopExtensions { stop((deadline - System.nanoTime()).coerceAtLeast(0).nanoseconds) }
+        runCatching { shutdown.awaitUninterruptibly(awaitAfterCommitListeners) }
+            .onFailure { log.warn("Failed to wait for after-commit listeners", it) }
         // Cancel remaining coroutines and shut down the event loops.
         runtime.scope.cancel()
         runtime.stopLagSamplers()
