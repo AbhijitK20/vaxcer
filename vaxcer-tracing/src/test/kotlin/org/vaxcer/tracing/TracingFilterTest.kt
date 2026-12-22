@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.slf4j.MDCContext
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class TracingFilterTest {
     private val exporter = InMemorySpanExporter.create()
@@ -29,7 +30,11 @@ class TracingFilterTest {
     private var mdcTraceId: String? = null
     private val filter = TracingFilter(openTelemetry)
 
-    private fun call(path: String, vararg headers: Pair<String, String>, status: HttpStatus = HttpStatus.OK) = runBlocking {
+    private fun call(
+        path: String,
+        vararg headers: Pair<String, String>,
+        respond: () -> HttpResponse = { HttpResponse.status(HttpStatus.OK) },
+    ) = runBlocking {
         val request = object : HttpRequest {
             override val method = HttpMethod.GET
             override val path = path
@@ -41,7 +46,7 @@ class TracingFilterTest {
         }
         filter.filter(request) {
             mdcTraceId = currentCoroutineContext()[MDCContext]?.contextMap?.get(TRACE_ID_MDC_KEY)
-            HttpResponse.status(status)
+            respond()
         }
     }
 
@@ -62,9 +67,20 @@ class TracingFilterTest {
 
     @Test
     fun `when the downstream response is a server error then the span records the failing status`() {
-        call("/fail", status = HttpStatus.INTERNAL_SERVER_ERROR)
+        call("/fail") { HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR) }
         val span = exporter.finishedSpanItems.single()
         assertEquals(StatusCode.ERROR, span.status.statusCode)
         assertEquals(500L, span.attributes.asMap().mapKeys { it.key.key }["http.response.status_code"])
+    }
+
+    @Test
+    fun `server spans omit exception messages and causes from downstream calls`() {
+        assertFailsWith<IllegalStateException> {
+            call("/orders") { throw IllegalStateException("GET /users?token=secret", IllegalArgumentException("sensitive detail")) }
+        }
+        val span = exporter.finishedSpanItems.single()
+        assertEquals(StatusCode.ERROR, span.status.statusCode)
+        val attributes = span.events.single().attributes.asMap().mapKeys { it.key.key }
+        assertEquals(mapOf("exception.type" to IllegalStateException::class.java.name), attributes)
     }
 }

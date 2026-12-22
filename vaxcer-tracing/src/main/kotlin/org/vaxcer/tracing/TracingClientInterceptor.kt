@@ -31,14 +31,14 @@ public class TracingClientInterceptor(openTelemetry: OpenTelemetry) : ClientInte
         url.host?.let { builder.setAttribute("server.address", it) }
         if (url.port > 0) builder.setAttribute("server.port", url.port.toLong())
         val span = builder.startSpan()
-        propagator.inject(parent.with(span), request, RequestSetter)
         try {
+            propagator.inject(parent.with(span), request, RequestSetter)
             val response = next.proceed(request)
             span.setAttribute("http.response.status_code", response.status.code.toLong())
             if (response.status.code >= 400) span.setStatus(StatusCode.ERROR)
             return response
         } catch (e: Throwable) {
-            span.recordException(e)
+            span.recordExceptionType(e)
             span.setStatus(StatusCode.ERROR)
             throw e
         } finally {
