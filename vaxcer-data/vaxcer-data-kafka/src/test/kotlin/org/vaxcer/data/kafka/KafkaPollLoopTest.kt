@@ -51,6 +51,21 @@ class KafkaPollLoopTest {
     }
 
     @Test
+    fun `when the handler throws an Error then the record is retried`() = runBlocking {
+        val done = AtomicBoolean()
+        val offsets = mutableListOf<Long>()
+        val sub = subscription { record ->
+            offsets += record.offset()
+            if (offsets.size == 1) throw NoClassDefFoundError("Missing")
+            done.set(true)
+        }
+        val observer = afterFailure { consumer.schedulePollTask { consumer.addRecord(record(8)) } }
+        assignRecord(8)
+        withTimeout(5000) { KafkaPollLoop(consumer, sub, listOf(observer), retryBackoff = Duration.ZERO).run(done::get) }
+        assertEquals(listOf(8L, 8L), offsets)
+    }
+
+    @Test
     fun `when one partition waits for retry then other partitions can process and commit`() = runBlocking {
         val other = TopicPartition(partition.topic(), 1)
         val clock = TestTimeSource()
