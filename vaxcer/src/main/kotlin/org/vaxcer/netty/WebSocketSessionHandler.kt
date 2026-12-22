@@ -87,7 +87,7 @@ internal class WebSocketSessionHandler(
                 throw e
             } catch (e: Throwable) {
                 // A reply to a message can fail because the peer has already gone.
-                if (e is IOException && peerClosedFirst) log.debug("WebSocket peer closed before the handler finished: {}", e.message)
+                if (e is SendFailedException && peerClosedFirst) log.debug("WebSocket peer closed before the handler finished: {}", e.message)
                 else log.warn("WebSocket handler failed for {}", request, e)
                 closeQuietly(INTERNAL_ERROR, "Internal error")
             } finally {
@@ -164,7 +164,7 @@ internal class WebSocketSessionHandler(
         val channel = ctx.channel()
         if (!channel.isActive || closeSent) {
             frame.release()
-            throw IOException("The WebSocket session is closed")
+            throw SendFailedException("The WebSocket session is closed")
         }
         val future = ctx.writeAndFlush(frame)
         if (!channel.isWritable || future.isDone) future.awaitWritten()
@@ -232,16 +232,19 @@ internal class WebSocketSessionHandler(
 
     private suspend fun ChannelFuture.awaitWritten() {
         if (isDone) {
-            if (!isSuccess) throw IOException("Failed to send a WebSocket message", cause())
+            if (!isSuccess) throw SendFailedException("Failed to send a WebSocket message", cause())
             return
         }
         suspendCancellableCoroutine { continuation ->
             addListener(ChannelFutureListener { future ->
                 if (future.isSuccess) continuation.resume(Unit)
-                else continuation.resumeWithException(IOException("Failed to send a WebSocket message", future.cause()))
+                else continuation.resumeWithException(SendFailedException("Failed to send a WebSocket message", future.cause()))
             })
         }
     }
+
+    /** Separates a failed [send] from an [IOException] in application code. */
+    private class SendFailedException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
     private companion object {
         private val log = LoggerFactory.getLogger(WebSocketSessionHandler::class.java)
