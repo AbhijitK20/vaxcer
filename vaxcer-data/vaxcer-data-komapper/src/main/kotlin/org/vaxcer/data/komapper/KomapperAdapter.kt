@@ -38,7 +38,7 @@ public class KomapperAdapter(
             "Start KomapperAdapter.transaction before opening a transaction with another owner"
         }
         // A joined call records into the events of the transaction that will commit.
-        val events = if (session.coroutineTransactionOperator.isActive()) null else PendingEvents()
+        val events = if (session.coroutineTransactionOperator.isActive()) null else PendingEvents(currentCoroutineContext())
         val result = database.withTransaction { transaction ->
             val result = withContext(events ?: EmptyCoroutineContext) {
                 session.useConnection { connection ->
@@ -49,7 +49,7 @@ public class KomapperAdapter(
             if (transaction.isRollbackOnly()) events?.discard()
             result
         }
-        events?.start(currentCoroutineContext())?.join()
+        events?.start()?.join()
         return result
     }
 }

@@ -6,6 +6,7 @@ import org.vaxcer.core.Order
 import org.vaxcer.core.PendingEvents
 import org.vaxcer.core.TransactionElement
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -53,18 +54,18 @@ class AfterCommitEventsTest {
     @Test
     fun `when a transaction commits then recorded listeners run in publish order and listener order`() = runTest {
         val publisher = publisher(Signup(calls))
-        val pending = PendingEvents()
+        val pending = PendingEvents(coroutineContext)
         withContext(pending) {
             publisher.publish(UserCreated(1))
             publisher.publish(UserUpdated(1))
         }
         assertEquals(listOf("validate:1"), calls)
 
-        pending.start(coroutineContext).join()
+        pending.start().join()
         assertEquals(listOf("validate:1", "profile:1", "mail:1", "audit:1"), calls)
 
         withContext(pending) { publisher.publish(UserCreated(2)) }
-        pending.start(coroutineContext).join()
+        pending.start().join()
         assertEquals("validate:2", calls.last())
     }
 
@@ -92,9 +93,9 @@ class AfterCommitEventsTest {
 
     @Test
     fun `when listeners fail or time out then the rest still run and the caller gets no exception`() = runTest {
-        val pending = PendingEvents()
+        val pending = PendingEvents(coroutineContext)
         withContext(pending) { publisher(Unreliable(calls)).publish(UserCreated(1)) }
-        val job = pending.start(coroutineContext)
+        val job = pending.start()
         job.join()
         assertEquals(listOf("record"), calls)
         assertEquals(false, job.isCancelled)
@@ -114,9 +115,9 @@ class AfterCommitEventsTest {
         val publisher = publisher(Gated(calls, gate))
         val listeners = CompletableDeferred<Job>()
         val caller = launch {
-            val pending = PendingEvents()
+            val pending = PendingEvents(currentCoroutineContext())
             withContext(pending) { publisher.publish(UserCreated(1)) }
-            val job = pending.start(currentCoroutineContext())
+            val job = pending.start()
             listeners.complete(job)
             job.join()
         }
@@ -138,11 +139,11 @@ class AfterCommitEventsTest {
     fun `when several threads publish in one transaction then every record is kept`() = runTest {
         val counter = Counter()
         val publisher = publisher(counter)
-        val pending = PendingEvents()
+        val pending = PendingEvents(coroutineContext)
         withContext(Dispatchers.Default + pending) {
             repeat(200) { launch { publisher.publish(UserCreated(it)) } }
         }
-        pending.start(coroutineContext).join()
+        pending.start().join()
         assertEquals(200, counter.count)
     }
 
@@ -167,9 +168,9 @@ class AfterCommitEventsTest {
     fun `when shutdown waits then finished listeners complete and the rest are cancelled after the timeout`() = runBlocking {
         val publisher = ApplicationEvents(shutdownTimeout = 300.milliseconds).apply { bind(listOf(Shutdown(calls)), generated = false) }
         val jobs = listOf(UserCreated(1), UserUpdated(1)).map { event ->
-            val pending = PendingEvents()
+            val pending = PendingEvents(Dispatchers.Default)
             withContext(pending) { publisher.publish(event) }
-            pending.start(Dispatchers.Default)
+            pending.start()
         }
         publisher.awaitAfterCommit()
         jobs.forEach { it.join() }
@@ -195,9 +196,9 @@ class AfterCommitEventsTest {
         val gate = CompletableDeferred<Unit>()
         val publisher = ApplicationEvents(shutdownTimeout = 5.seconds).apply { bind(listOf(Sequenced(calls, gate)), generated = false) }
         suspend fun commit(event: Any): Job {
-            val pending = PendingEvents()
+            val pending = PendingEvents(Dispatchers.Default)
             withContext(pending) { publisher.publish(event) }
-            return pending.start(Dispatchers.Default)
+            return pending.start()
         }
         commit(UserCreated(1))
         val shutdown = launch(Dispatchers.IO) { publisher.awaitAfterCommit() }
@@ -212,17 +213,17 @@ class AfterCommitEventsTest {
     @Test
     fun `when an owner discards or moves records then only the moved records run with the target`() = runTest {
         val publisher = publisher(Signup(calls))
-        val outer = PendingEvents()
-        val inner = PendingEvents()
+        val outer = PendingEvents(coroutineContext)
+        val inner = PendingEvents(coroutineContext)
         withContext(outer) { publisher.publish(UserUpdated(1)) }
         withContext(inner) { publisher.publish(UserCreated(2)) }
         inner.discard()
         withContext(inner) { publisher.publish(UserUpdated(3)) }
         inner.moveTo(outer)
-        inner.start(coroutineContext).join()
+        inner.start().join()
         assertEquals(listOf("validate:2"), calls)
 
-        outer.start(coroutineContext).join()
+        outer.start().join()
         assertEquals(listOf("validate:2", "audit:1", "audit:3"), calls)
     }
 
@@ -230,19 +231,31 @@ class AfterCommitEventsTest {
         companion object Key : CoroutineContext.Key<Bound>
     }
 
+    /** An element that an ORM installs for its transaction. Vaxcer cannot recognize it. */
+    class OrmTransaction : AbstractCoroutineContextElement(OrmTransaction) {
+        companion object Key : CoroutineContext.Key<OrmTransaction>
+    }
+
     class ContextProbe(private val calls: MutableList<String>) {
         @EventListener(phase = AFTER_COMMIT)
         suspend fun inspect(event: UserCreated) {
             val context = currentCoroutineContext()
-            calls += "transaction=${context[Bound] != null} pending=${context[PendingEvents] != null}"
+            calls += "name=${context[CoroutineName]?.name} bound=${context[Bound] != null} " +
+                "orm=${context[OrmTransaction] != null} pending=${context[PendingEvents] != null}"
         }
     }
 
     @Test
-    fun `when listeners start then they run without transaction elements or pending events`() = runTest {
-        val pending = PendingEvents()
-        withContext(Bound() + pending) { publisher(ContextProbe(calls)).publish(UserCreated(1)) }
-        pending.start(coroutineContext + Bound() + PendingEvents()).join()
-        assertEquals(listOf("transaction=false pending=false"), calls)
+    fun `when a nested transaction starts listeners then they run with the context from outside the outermost transaction`() = runTest {
+        val publisher = publisher(ContextProbe(calls))
+        withContext(CoroutineName("request") + Bound()) {
+            val outer = PendingEvents(currentCoroutineContext())
+            withContext(outer + OrmTransaction()) {
+                val inner = PendingEvents(currentCoroutineContext())
+                withContext(inner) { publisher.publish(UserCreated(1)) }
+                inner.start().join()
+            }
+        }
+        assertEquals(listOf("name=request bound=false orm=false pending=false"), calls)
     }
 }

@@ -23,7 +23,7 @@ public suspend fun <T> MongoClient.transactional(
     block: suspend (ClientSession) -> T,
 ): T {
     currentCoroutineContext().ensureActive()
-    val events = PendingEvents()
+    val events = PendingEvents(currentCoroutineContext())
     val (result, listeners) = startSession().use { session ->
         currentCoroutineContext().ensureActive()
         if (options == null) session.startTransaction() else session.startTransaction(options)
@@ -40,7 +40,7 @@ public suspend fun <T> MongoClient.transactional(
             throw failure
         }
         withContext(NonCancellable) { session.commitTransaction() }
-        result to events.start(currentCoroutineContext())
+        result to events.start()
     }
     try {
         listeners.join()

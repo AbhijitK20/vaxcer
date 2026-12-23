@@ -179,16 +179,17 @@ class WelcomeListener(private val mail: MailService) {
 `AFTER_COMMIT` 리스너는 트랜잭션을 관리하는 코드가 코루틴 컨텍스트에 `PendingEvents`를 넣어야 기록됩니다. 트랜잭션을 직접 관리한다면 다음 순서를 따르세요.
 
 ```kotlin
-val events = PendingEvents()
+// Create it before the transaction library adds its own context elements.
+val events = PendingEvents(currentCoroutineContext())
 withContext(events) { block() }
 connection.commit()
 // Start right after the commit, before releasing the connection.
-val listeners = events.start(currentCoroutineContext())
+val listeners = events.start()
 connection.close()
 listeners.join()
 ```
 
-트랜잭션을 연결하는 코루틴 컨텍스트 요소는 `TransactionElement`로 표시하세요. 리스너는 이 요소 없이 실행되므로 이미 커밋된 트랜잭션이나 바깥 트랜잭션에 합류하지 않습니다.
+리스너는 가장 바깥 `PendingEvents`를 만들 때의 코루틴 컨텍스트에서 실행합니다. 이 컨텍스트에서 `Job`과 `TransactionElement` 요소는 뺍니다. 그래서 리스너는 이미 커밋된 트랜잭션이나 바깥 트랜잭션에 합류하지 않습니다. 이미 시작한 트랜잭션을 코루틴 컨텍스트에 연결하는 요소는 `TransactionElement`로 표시하세요.
 
 ## 코드로 등록
 

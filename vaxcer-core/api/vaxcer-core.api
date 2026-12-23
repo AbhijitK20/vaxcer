@@ -114,10 +114,10 @@ public final class org/vaxcer/core/Ordered$Companion {
 
 public final class org/vaxcer/core/PendingEvents : kotlin/coroutines/AbstractCoroutineContextElement {
 	public static final field Key Lorg/vaxcer/core/PendingEvents$Key;
-	public fun <init> ()V
+	public fun <init> (Lkotlin/coroutines/CoroutineContext;)V
 	public final fun discard ()V
 	public final fun moveTo (Lorg/vaxcer/core/PendingEvents;)V
-	public final fun start (Lkotlin/coroutines/CoroutineContext;)Lkotlinx/coroutines/Job;
+	public final fun start ()Lkotlinx/coroutines/Job;
 }
 
 public final class org/vaxcer/core/PendingEvents$Key : kotlin/coroutines/CoroutineContext$Key {

@@ -154,12 +154,12 @@ public class DatabaseClient(public val database: Database) {
                 else -> isolation
             }
             withContext(driverContext) { connection.beginTransaction(definition(level, readOnly)).awaitFirstOrNull() }
-            val events = PendingEvents()
+            val events = PendingEvents(currentCoroutineContext())
             val result = withContext(events) { withTransactionConnection(connection, block) }
             currentCoroutineContext().ensureActive()
             withContext(driverContext) { connection.commitTransaction().awaitFirstOrNull() }
             // Start before cleanup: a cancelled caller can fail the release, but the data is already committed.
-            result to events.start(currentCoroutineContext())
+            result to events.start()
         }
         val failure = outcome.exceptionOrNull()
         try {

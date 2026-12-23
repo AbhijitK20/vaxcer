@@ -326,7 +326,7 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 - After a rollback or a failed commit, the listeners do not run.
 - Events published in a `transactional` call that joins an outer transaction run when the outer transaction commits.
 - If you open a transaction on another pool inside the block, events published in it run when that inner transaction commits.
-- Listeners get no transaction connection. `db.transactional` in a listener opens a new transaction.
+- Listeners join no transaction. Even while an outer adapter transaction is open, `db.transactional` and `adapter.transaction` in a listener open a new transaction.
 - Once the commit succeeds, the listeners run even if releasing the connection fails or the calling coroutine is cancelled. In that case, `transactional` throws without waiting for them.
 - `db.transactional(connection)` waits for the listeners while the caller still holds the connection. If every pooled connection is in use, a listener that borrows a connection can wait up to the pool's acquire timeout.
 - `db.withTransactionConnection` records no events. Publishing only inside it skips `AFTER_COMMIT` listeners.

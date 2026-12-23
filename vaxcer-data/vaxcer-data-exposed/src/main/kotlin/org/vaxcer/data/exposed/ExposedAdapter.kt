@@ -54,12 +54,14 @@ public class ExposedAdapter(
             "Start ExposedAdapter.transaction before opening a transaction with another owner"
         }
         val outer = database.transactionManager.currentOrNull()
-        val parent = currentCoroutineContext()[PendingEvents]
-        val committed = PendingEvents()
+        // Captured before Exposed installs its context, so listeners cannot join this transaction.
+        val outside = currentCoroutineContext()
+        val parent = outside[PendingEvents]
+        val committed = PendingEvents(outside)
         val outcome = runCatching {
             suspendTransaction(db = database) {
                 // Without nested transactions, Exposed reuses the outer transaction object and its events.
-                val events = if (this === outer) null else recordEvents(this, parent, committed)
+                val events = if (this === outer) null else recordEvents(this, PendingEvents(outside), parent, committed)
                 // Preparing a statement exposes the active driver connection without executing SQL or subscribing to the pool again.
                 val connection = connection().prepareStatement("SELECT 1", returnKeys = false).connection
                 withContext(events ?: EmptyCoroutineContext) {
@@ -67,14 +69,13 @@ public class ExposedAdapter(
                 }
             }
         }
-        val listeners = committed.start(currentCoroutineContext())
+        val listeners = committed.start()
         outcome.onSuccess { listeners.join() }
         return outcome.getOrThrow()
     }
 
     /** Exposed reports commits and rollbacks per transaction object, so each object keeps its own events. */
-    private fun recordEvents(transaction: R2dbcTransaction, parent: PendingEvents?, committed: PendingEvents): PendingEvents {
-        val events = PendingEvents()
+    private fun recordEvents(transaction: R2dbcTransaction, events: PendingEvents, parent: PendingEvents?, committed: PendingEvents): PendingEvents {
         transaction.registerInterceptor(object : SuspendStatementInterceptor {
             // A nested commit only releases a savepoint, so its events wait for the outer commit.
             override suspend fun afterCommit(transaction: R2dbcTransaction) {

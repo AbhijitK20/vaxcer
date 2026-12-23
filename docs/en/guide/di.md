@@ -179,16 +179,17 @@ Events are not stored, so delivery is at most once. If delivery must survive a p
 `AFTER_COMMIT` listeners are recorded only when the code that manages the transaction puts `PendingEvents` in the coroutine context. If you manage a transaction yourself, follow this order.
 
 ```kotlin
-val events = PendingEvents()
+// Create it before the transaction library adds its own context elements.
+val events = PendingEvents(currentCoroutineContext())
 withContext(events) { block() }
 connection.commit()
 // Start right after the commit, before releasing the connection.
-val listeners = events.start(currentCoroutineContext())
+val listeners = events.start()
 connection.close()
 listeners.join()
 ```
 
-Mark the coroutine context element that binds your transaction with `TransactionElement`. Listeners run without it, so they never join the committed transaction or an outer one.
+Listeners run with the coroutine context from when the outermost `PendingEvents` was created, without its `Job` and `TransactionElement` elements. As a result, they never join the committed transaction or an outer one. Mark a context element that binds an already started transaction with `TransactionElement`.
 
 ## Register Vaxels in code
 
