@@ -5,6 +5,7 @@ import org.vaxcer.core.EventPublisher
 import org.vaxcer.core.EventPhase.AFTER_COMMIT
 import org.vaxcer.core.Order
 import org.vaxcer.core.PendingEvents
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -235,4 +236,30 @@ class AfterCommitEventsTest {
         assertEquals(listOf("1:1", "1:3", "2:1", "2:3"), calls)
     }
 
+    class Stubborn(private val calls: MutableList<String>) {
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(1)
+        suspend fun ignoreCancellation(event: UserCreated) {
+            try {
+                awaitCancellation()
+            } catch (_: CancellationException) {
+                calls += "caught"
+            }
+        }
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(2)
+        fun next(event: UserCreated) { calls += "next" }
+    }
+
+    @Test
+    fun `when a listener returns after the shutdown cancellation then the next listener does not run`() = runBlocking {
+        val publisher = ApplicationEvents(shutdownTimeout = 20.milliseconds).apply { bind(listOf(Stubborn(calls)), generated = false) }
+        val pending = PendingEvents()
+        withContext(pending) { publisher.publish(UserCreated(1)) }
+        val job = pending.start(Dispatchers.Default)
+        publisher.awaitAfterCommit()
+        job.join()
+        assertEquals(listOf("caught"), calls)
+    }
 }

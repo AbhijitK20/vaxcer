@@ -113,6 +113,8 @@ internal class ApplicationEvents(private val shutdownTimeout: Duration = 10.seco
     /** Runs [events] one at a time. A failure, including a timeout inside a listener, does not stop the next listener. */
     fun runAfterCommit(context: CoroutineContext, events: List<RecordedEvent>): Job = afterCommit.launch(context) {
         for (recorded in events) {
+            // A listener can catch the shutdown cancellation and return normally.
+            ensureActive()
             try {
                 recorded.handler.invoke(recorded.target, recorded.event)
             } catch (e: Exception) {
