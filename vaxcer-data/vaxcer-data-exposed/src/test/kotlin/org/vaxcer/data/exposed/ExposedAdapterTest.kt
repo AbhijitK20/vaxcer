@@ -106,21 +106,23 @@ class ExposedAdapterTest {
         assertEquals(listOf("kept"), listener.names)
     }
 
-    @Test
-    fun `when the block fails after an explicit commit then the committed events run once`() = runBlocking {
+    @ParameterizedTest(name = "explicit {0}")
+    @CsvSource("commit, 'before,after'", "rollback, 'after'")
+    fun `when the block fails after an explicit commit or rollback then listeners match the auto-committed rows`(call: String, expected: String) = runBlocking {
         createTable()
         assertFailsWith<IllegalStateException> {
             adapter().transaction {
-                save("committed")
-                commit()
+                save("before")
+                if (call == "commit") commit() else rollback()
+                save("after")
                 error("Work failed")
             }
         }
 
         // A failed block does not wait for the listeners.
-        withTimeout(5.seconds) { while (listener.names.isEmpty()) yield() }
-        assertEquals(listOf("committed"), rows())
-        assertEquals(listOf("committed"), listener.names)
+        withTimeout(5.seconds) { while (listener.names.size < expected.split(',').size) yield() }
+        assertEquals(expected.split(','), rows())
+        assertEquals(expected.split(','), listener.names)
     }
 
     @Test

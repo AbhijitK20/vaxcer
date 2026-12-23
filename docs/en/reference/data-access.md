@@ -364,7 +364,8 @@ Starting an adapter transaction with a different owner inside `db.transactional`
 
 With Exposed, events follow the scope that actually rolls back.
 
-- Events published in a block that calls `rollback()` or ends in a rollback are discarded. With `useNestedTransactions = true`, only the inner block's events are discarded. With the default `false`, the inner block shares the outer transaction, so the outer block's events published so far are discarded too.
+- When you call `rollback()` or the block ends in a rollback, the events published with the writes that the rollback undoes are discarded. With `useNestedTransactions = true`, only the inner block's events are discarded. With the default `false`, the inner block shares the outer transaction, so the outer block's events published so far are discarded too.
 - Events published before an explicit `commit()` run once, even if the block then fails or Exposed runs the block again.
+- After you call `commit()` or `rollback()` on the outermost transaction, Exposed commits each later write as soon as it runs. These writes stay even if the block then fails, so the events published after the call also run. To roll back later work together, run it in a new `exposed.transaction`.
 
 With Komapper, events from a `komapper.transaction` call that joins the outer transaction also run when the outer transaction commits. A transaction marked rollback-only returns the block's result but rolls back, so all of its events are discarded.

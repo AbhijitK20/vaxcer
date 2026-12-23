@@ -46,8 +46,10 @@ public class ExposedAdapter(
      * Starts an Exposed transaction and binds its active driver connection to the client.
      *
      * `AFTER_COMMIT` event listeners run after the outermost Exposed commit, and this call waits for them.
-     * Events published before a rollback, including a rollback to a savepoint, are discarded.
+     * Events published with the writes that a rollback undoes, including a rollback to a savepoint, are discarded.
      * Events covered by an explicit `commit()` run even if the block then fails.
+     * After an explicit `commit()` or `rollback()` of the outermost transaction, Exposed commits each later write on its own,
+     * so the events published after it also run if the block then fails.
      */
     public suspend fun <T> transaction(block: suspend R2dbcTransaction.() -> T): T {
         check(client.currentTransactionConnection() == null || database.transactionManager.currentOrNull() != null) {
@@ -80,12 +82,21 @@ public class ExposedAdapter(
     private fun track(transaction: R2dbcTransaction, events: PendingEvents, committed: PendingEvents) {
         val mark = events.mark()
         transaction.registerInterceptor(object : SuspendStatementInterceptor {
+            // Exposed begins the driver transaction only once. After a top-level commit or rollback, the driver
+            // auto-commits each statement, so a later rollback undoes nothing.
+            private var autoCommit = false
+
             // A nested commit only releases a savepoint, so its events wait for the outer commit.
             override suspend fun afterCommit(transaction: R2dbcTransaction) {
-                if (transaction.outerTransaction == null) events.moveTo(committed)
+                if (transaction.outerTransaction != null) return
+                events.moveTo(committed)
+                autoCommit = true
             }
 
-            override suspend fun afterRollback(transaction: R2dbcTransaction) = events.discard(mark)
+            override suspend fun afterRollback(transaction: R2dbcTransaction) {
+                if (autoCommit) events.moveTo(committed) else events.discard(mark)
+                autoCommit = transaction.outerTransaction == null
+            }
         })
     }
 
