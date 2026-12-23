@@ -6,11 +6,14 @@ import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.http.MediaTypes
+import org.vaxcer.web.http.NDJSON_TYPES
 import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.isNdjson
+import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.http.varyBy
+import org.vaxcer.web.json.JacksonJsonCodec
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.resource.StaticResources
 import org.vaxcer.web.template.TemplateEngine
@@ -25,11 +28,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.nio.charset.Charset
+import java.lang.reflect.Type
 import java.nio.file.Path
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.full.starProjectedType
+import kotlin.reflect.jvm.javaType
 
 /**
  * Converts a handler return value into an HTTP response.
@@ -55,22 +59,34 @@ internal class ReturnValueWriter(
     private val offload: Boolean = false,
 ) {
     private val returnsUnit = returnType.classifier == Unit::class
-    private val producesWithCharset = produces.map(::withCharset)
+    private val producesWithCharset = produces.map(MediaTypes::withDefaultCharset)
 
     /** The type T in `ResponseEntity<T>`, or the return type itself. Null for a star projection. */
     private val bodyType: KType? = if (returnType.classifier == ResponseEntity::class) returnType.arguments.firstOrNull()?.type else returnType
 
     private val bodyClass: KClass<*> = bodyType?.classifier as? KClass<*> ?: Any::class
 
+    /** The declared type of the body or of one stream element. */
+    private val valueType: KType? = if (bodyClass == Flow::class) bodyType?.arguments?.firstOrNull()?.type else bodyType
+
     /** The element type X in `Flow<X>` or `ResponseEntity<Flow<X>>`. */
-    private val elementType: KClass<*>? =
-        if (bodyClass == Flow::class) bodyType?.arguments?.firstOrNull()?.type?.classifier as? KClass<*> else null
+    private val elementType: KClass<*>? = if (bodyClass == Flow::class) valueType?.classifier as? KClass<*> else null
+
+    private val jsonType: Type? = valueType?.javaType
+
+    /** The declared type of the data in one SSE event. Elements other than [ServerSentEvent] are the data. */
+    private val sseDataType: Type? =
+        if (valueType?.classifier == ServerSentEvent::class) valueType.arguments.firstOrNull()?.type?.javaType else jsonType
+
     private val defaultStreamType = when (elementType) {
         ServerSentEvent::class -> SSE
         String::class -> TEXT
         ByteArray::class -> OCTET
         else -> JsonCodec.CONTENT_TYPE
     }
+
+    /** Formats that Accept can select for a stream. The default comes first, so it wins a tie under a wildcard. */
+    private val streamTypes = listOf(defaultStreamType, JsonCodec.CONTENT_TYPE, SSE) + NDJSON_TYPES
 
     /** True if a response without Content-Type selects its media type from Accept. */
     private val variesByAccept = produces.size > 1 || produces.isEmpty() && bodyClass == Flow::class && defaultStreamType != SSE
@@ -101,7 +117,7 @@ internal class ReturnValueWriter(
     }
 
     private suspend fun body(value: Any?, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
-        if (value == null || value == Unit || status.code == 204 || status.code == 304) {
+        if (value == null || value == Unit || !statusAllowsBody(status.code)) {
             // A 304 carries the Vary of the 200 it revalidates.
             if (status.code == 304 && variesByAccept && HttpHeaders.CONTENT_TYPE !in headers) headers.varyBy(HttpHeaders.ACCEPT)
             return HttpResponse(status, headers)
@@ -125,9 +141,9 @@ internal class ReturnValueWriter(
             else -> JsonCodec.CONTENT_TYPE
         }
         val bytes = when (value) {
-            is String -> value.toByteArray(charset(contentType))
+            is String -> value.toByteArray(MediaTypes.charset(contentType))
             is ByteArray -> value
-            is View -> render(value).toByteArray(charset(contentType))
+            is View -> render(value).toByteArray(MediaTypes.charset(contentType))
             else -> encode(value, contentType)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
@@ -141,11 +157,15 @@ internal class ReturnValueWriter(
     }
 
     private fun encode(value: Any, contentType: String): ByteArray {
-        if (JsonCodec.isJson(contentType)) return codec.write(value)
+        if (JsonCodec.isJson(contentType)) return json(value)
         // A handler declared as Any or ResponseEntity<*> provides only the runtime class.
         val type = bodyType?.takeIf { bodyClass != Any::class } ?: value::class.starProjectedType
         return checkNotNull(writerFor(contentType, type)) { unsupported(contentType) }.write(value, type, contentType)
     }
+
+    /** A custom codec receives only the value. */
+    private fun json(value: Any?, type: Type? = jsonType): ByteArray =
+        if (type != null && codec is JacksonJsonCodec) codec.write(value, type) else codec.write(value)
 
     private fun writerFor(contentType: String, type: KType): MessageBodyWriter? =
         bodyWriters.firstOrNull { it.mediaTypes.cover(contentType) && it.supports(type) }
@@ -165,15 +185,9 @@ internal class ReturnValueWriter(
 
     private fun isRaw(value: Any) = value is ByteArray || value is Path || value is File || defaultStreamType == OCTET
 
-    /** Text bodies default to UTF-8. Without the parameter, a browser can guess another charset. SSE has a fixed charset. */
-    private fun withCharset(type: String): String =
-        if (type.startsWith("text/", ignoreCase = true) && baseType(type) != SSE && MediaTypes.parameter(type, "charset") == null) {
-            "$type; charset=UTF-8"
-        } else type
-
     /**
-     * Selects a type from [produces]. The most specific matching range in Accept sets the quality of each type (RFC 9110 12.5.1).
-     * Ties follow the order of the ranges, then the order in [produces]. Without an acceptable type, the first one applies.
+     * Selects a type from [offered]. The most specific matching range in Accept sets the quality of each type (RFC 9110 12.5.1).
+     * Ties follow the order of the ranges, then the order in [offered]. Without an acceptable type, the first one applies.
      */
     private fun negotiate(accept: List<String>, offered: List<String>): String {
         if (accept.isEmpty()) return offered.first()
@@ -187,7 +201,9 @@ internal class ReturnValueWriter(
         var position = Int.MAX_VALUE
         for (type in offered) {
             val exact = baseType(type)
-            val parameters = MediaTypes.parameters(type)
+            // These formats always use UTF-8 and usually omit the charset. Raw bytes in another format can have any encoding.
+            val implied = if (exact == SSE || isNdjson(type) || JsonCodec.isJson(type)) mapOf("charset" to "UTF-8") else emptyMap()
+            val parameters = implied + MediaTypes.parameters(type)
             val match = sequenceOf(exact, exact.substringBefore('/') + "/*", "*/*").firstNotNullOfOrNull { pattern ->
                 ranges.withIndex().asSequence()
                     .filter { (_, range) -> range.type == pattern && range.matches(parameters) }
@@ -226,7 +242,7 @@ internal class ReturnValueWriter(
     private fun stream(source: Flow<*>, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
         val contentType = headers[HttpHeaders.CONTENT_TYPE] ?: if (defaultStreamType == SSE) SSE else {
             headers.varyBy(HttpHeaders.ACCEPT)
-            preferredStreamType(request.headers.getAll(HttpHeaders.ACCEPT))
+            negotiate(request.headers.getAll(HttpHeaders.ACCEPT), streamTypes)
         }
         val format = checkNotNull(streamFormat(contentType)) { unsupported(contentType) }
         val chunks = when (format) {
@@ -235,34 +251,13 @@ internal class ReturnValueWriter(
                 if ("X-Accel-Buffering" !in headers) headers["X-Accel-Buffering"] = "no"
                 source.map { sse(it) }
             }
-            NDJSON -> source.map { codec.write(it) + NEWLINE }
-            TEXT -> charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
+            NDJSON -> source.map { json(it) + NEWLINE }
+            TEXT -> MediaTypes.charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
             OCTET -> if (offload) source.map { (it as ByteArray).copyOf() } else source.map { it as ByteArray }
             else -> jsonArray(source)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
         return HttpResponse(status, headers, stream = chunks)
-    }
-
-    private fun preferredStreamType(accept: List<String>): String {
-        var chosen = defaultStreamType
-        var highest = 0.0
-        for (line in accept) {
-            for (range in mediaRanges(line)) {
-                val type = baseType(range)
-                val supported = when {
-                    type == defaultStreamType.substringBefore(';') -> defaultStreamType
-                    type == SSE || type == JsonCodec.CONTENT_TYPE || isNdjson(type) -> type
-                    else -> continue
-                }
-                val quality = quality(MediaTypes.parameter(range, "q")) ?: continue
-                if (quality > highest) {
-                    highest = quality
-                    chosen = supported
-                }
-            }
-        }
-        return chosen
     }
 
     /** A comma inside a quoted media parameter belongs to that parameter. */
@@ -287,29 +282,33 @@ internal class ReturnValueWriter(
     private fun jsonArray(source: Flow<*>): Flow<ByteArray> = flow {
         var first = true
         source.collect { item ->
-            emit((if (first) OPEN else COMMA) + codec.write(item))
+            emit((if (first) OPEN else COMMA) + json(item))
             first = false
         }
         emit(if (first) EMPTY_ARRAY else CLOSE)
+    }
+
+    private fun StringBuilder.appendSseField(name: String, value: String) {
+        append(name).append(':')
+        // SSE readers discard one ASCII space immediately after the colon.
+        if (value.startsWith(' ')) append(' ')
+        append(value).append('\n')
     }
 
     private fun sse(item: Any?): ByteArray {
         val event = item as? ServerSentEvent<*> ?: ServerSentEvent(item)
         val out = StringBuilder()
         event.comment?.lines()?.forEach { out.append(':').append(it).append('\n') }
-        event.id?.let { out.append("id:").append(it.singleLine()).append('\n') }
-        event.event?.let { out.append("event:").append(it.singleLine()).append('\n') }
+        event.id?.let { out.appendSseField("id", it.singleLine()) }
+        event.event?.let { out.appendSseField("event", it.singleLine()) }
         event.retry?.let { out.append("retry:").append(it.inWholeMilliseconds).append('\n') }
         event.data?.let { data ->
-            val text = if (data is String) data else String(codec.write(data), Charsets.UTF_8)
-            text.lines().forEach { out.append("data:").append(it).append('\n') }
+            val text = if (data is String) data else String(json(data, sseDataType), Charsets.UTF_8)
+            text.lines().forEach { out.appendSseField("data", it) }
         }
         out.append('\n')
         return out.toString().toByteArray(Charsets.UTF_8)
     }
-
-    /** Encodes text in the charset that the Content-Type names, or in UTF-8. */
-    private fun charset(contentType: String): Charset = MediaTypes.parameter(contentType, "charset")?.let(Charset::forName) ?: Charsets.UTF_8
 
     private fun String.singleLine() = replace('\n', ' ').replace('\r', ' ')
 

@@ -82,6 +82,7 @@ public final class org/vaxcer/VaxcerBuilder {
 	public final fun setRouteAccess (Lorg/vaxcer/web/routing/RouteAccess;)V
 	public final fun setShutdownGracePeriod-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setTransport (Lorg/vaxcer/web/server/Transport;)V
+	public final fun startup (Lkotlin/jvm/functions/Function1;)V
 	public final fun vaxels (Lkotlin/jvm/functions/Function1;)V
 }
 
@@ -176,5 +177,28 @@ public final class org/vaxcer/mail/MailSendException : java/lang/RuntimeExceptio
 
 public abstract interface class org/vaxcer/mail/MailSender {
 	public abstract fun send (Lorg/vaxcer/mail/MailMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/vaxcer/startup/StartupInfo {
+	public final fun getApplicationName ()Ljava/lang/String;
+	public final fun getConfigurationFiles ()Ljava/util/List;
+	public final fun getElapsedMillis ()J
+	public final fun getModules ()Ljava/util/List;
+	public final fun getPort ()Ljava/lang/Integer;
+	public final fun getProfiles ()Ljava/util/List;
+	public final fun getRouteCount ()I
+	public final fun getVaxelCount ()I
+}
+
+public final class org/vaxcer/startup/StartupLog {
+	public final fun entry (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun getEnabled ()Ljava/lang/Boolean;
+	public final fun remove (Ljava/lang/String;)V
+	public final fun setEnabled (Ljava/lang/Boolean;)V
+}
+
+public abstract interface class org/vaxcer/startup/StartupLogContributor {
+	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun message (Lorg/vaxcer/startup/StartupInfo;)Ljava/lang/String;
 }
 

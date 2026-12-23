@@ -17,6 +17,8 @@ public class Environment internal constructor(
     sources: List<PropertySource>,
     public val activeProfiles: List<String>,
     private val environmentVariables: Map<String, String>,
+    /** Loaded configuration file names in reading order, without their contents. */
+    public val configurationFiles: List<String> = emptyList(),
 ) {
     internal class Entry(val key: String, val value: String, val order: Int, val isLiteral: Boolean = false)
 

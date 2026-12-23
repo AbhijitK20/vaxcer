@@ -36,6 +36,7 @@ import org.vaxcer.NettyServerExtension
 import org.vaxcer.ServerShutdown
 import org.vaxcer.runtime.BlockedThreadEvent
 import org.vaxcer.runtime.BlockingMonitor
+import org.vaxcer.startup.StartupLogger
 import org.vaxcer.web.HttpExchangeObserver
 import org.vaxcer.web.HttpServerObserver
 import org.vaxcer.web.WebHandler
@@ -62,6 +63,7 @@ internal class NettyHttpServer(
     private val hookGracePeriod: Duration = 10.seconds,
     stopping: AtomicBoolean = AtomicBoolean(),
     private val extensions: List<NettyServerExtension> = emptyList(),
+    private var startup: StartupLogger? = null,
     /** Waits for after-commit event listeners, which run on the event loops. */
     private val awaitAfterCommitListeners: () -> Unit = {},
 ) : HttpServer {
@@ -116,6 +118,11 @@ internal class NettyHttpServer(
     }
 
     private fun startServer() {
+        val report = startup
+        startup = null
+        val startedAt = System.nanoTime()
+        if (report?.standalone == true) report.starting()
+        report?.routes(webHandler.router.routes.size)
         for (extension in extensions) {
             startedExtensions += extension
             extension.start(config)
@@ -144,11 +151,8 @@ internal class NettyHttpServer(
         if (config.installShutdownHook) {
             shutdown.installHook { stop(hookGracePeriod) }
         }
-        val protocols = buildList {
-            add(if (sslContext != null) "https" else "http")
-            if (config.http2) add(if (sslContext != null) "h2" else "h2c")
-        }.joinToString("+")
-        log.info("Vaxcer started on {}:{} ({} routes, {}, {})", config.host, port, webHandler.router.routes.size, transport.name.lowercase(), protocols)
+        report?.listening(config, port, transport)
+        if (report?.standalone == true) report.ready((System.nanoTime() - startedAt) / 1_000_000)
     }
 
     /**

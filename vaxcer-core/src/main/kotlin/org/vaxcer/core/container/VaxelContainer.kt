@@ -120,7 +120,7 @@ public class VaxelContainer(
                     }
                 }
                 definitionMode = "generated"
-                log.info("Using {} generated Vaxel definitions; skipping classpath scanning", components.size)
+                generatedDefinitionCount = components.size
                 return
             }
             check(mode != "generated") { "vaxcer.di.mode=generated but no generated Vaxel definitions were found in ${packages.joinToString()}. Apply vaxcer-ksp to these packages" }
@@ -130,7 +130,12 @@ public class VaxelContainer(
         }
         ComponentScanner.scan(*packages).forEach(::registerClass)
         definitionMode = "reflection"
+        generatedDefinitionCount = null
     }
+
+    /** Number of generated components selected by the last [scan], or null for reflective discovery. */
+    public var generatedDefinitionCount: Int? = null
+        private set
 
     /** How the last [scan] obtained Vaxel definitions: `generated` or `reflection`. Null before the first scan. */
     public var definitionMode: String? = null

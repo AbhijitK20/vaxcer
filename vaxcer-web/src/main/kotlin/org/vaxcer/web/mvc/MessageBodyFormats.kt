@@ -29,7 +29,7 @@ public interface MessageBodyWriter {
     /** Returns whether this writer can encode the declared [type]. Runs at startup for handlers with `@Produces`. */
     public fun supports(type: KType): Boolean = true
 
-    /** Encodes [value]. [type] is the declared body type, including type arguments. Write text as UTF-8. */
+    /** Encodes [value]. [type] is the declared body type, including type arguments. Use UTF-8 by default for text. */
     public fun write(value: Any, type: KType, contentType: String): ByteArray
 }
 
