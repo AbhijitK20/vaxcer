@@ -54,18 +54,20 @@ public class ExposedAdapter(
             "Start ExposedAdapter.transaction before opening a transaction with another owner"
         }
         val outer = database.transactionManager.currentOrNull()
-        // Captured before Exposed installs its context, so listeners cannot join this transaction.
-        val outside = currentCoroutineContext()
-        val parent = outside[PendingEvents]
-        val committed = PendingEvents(outside)
+        // Created before Exposed installs its context, so listeners cannot join this transaction.
+        val events = PendingEvents(currentCoroutineContext())
+        val committed = PendingEvents(currentCoroutineContext())
         val outcome = runCatching {
             suspendTransaction(db = database) {
-                // Without nested transactions, Exposed reuses the outer transaction object and its events.
-                val events = if (this === outer) null else recordEvents(this, PendingEvents(outside), parent, committed)
                 // Preparing a statement exposes the active driver connection without executing SQL or subscribing to the pool again.
                 val connection = connection().prepareStatement("SELECT 1", returnKeys = false).connection
-                withContext(events ?: EmptyCoroutineContext) {
-                    client.withTransactionConnection(connection) { block(this@suspendTransaction) }
+                // A savepoint or a reused outer transaction joins the binding and records into its events.
+                withContext(if (outer == null) events else EmptyCoroutineContext) {
+                    client.withTransactionConnection(connection) {
+                        val bound = currentCoroutineContext()[PendingEvents]
+                        if (this@suspendTransaction !== outer && bound != null) track(this@suspendTransaction, bound, committed)
+                        block(this@suspendTransaction)
+                    }
                 }
             }
         }
@@ -74,18 +76,17 @@ public class ExposedAdapter(
         return outcome.getOrThrow()
     }
 
-    /** Exposed reports commits and rollbacks per transaction object, so each object keeps its own events. */
-    private fun recordEvents(transaction: R2dbcTransaction, events: PendingEvents, parent: PendingEvents?, committed: PendingEvents): PendingEvents {
+    /** Exposed reports commits and rollbacks per transaction object, so each object discards only the events published in it. */
+    private fun track(transaction: R2dbcTransaction, events: PendingEvents, committed: PendingEvents) {
+        val mark = events.mark()
         transaction.registerInterceptor(object : SuspendStatementInterceptor {
             // A nested commit only releases a savepoint, so its events wait for the outer commit.
             override suspend fun afterCommit(transaction: R2dbcTransaction) {
-                val target = if (transaction.outerTransaction == null) committed else parent
-                if (target == null) events.discard() else events.moveTo(target)
+                if (transaction.outerTransaction == null) events.moveTo(committed)
             }
 
-            override suspend fun afterRollback(transaction: R2dbcTransaction) = events.discard()
+            override suspend fun afterRollback(transaction: R2dbcTransaction) = events.discard(mark)
         })
-        return events
     }
 
     override fun close() {

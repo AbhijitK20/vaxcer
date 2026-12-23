@@ -449,5 +449,17 @@ class DatabaseClientTest {
                 calls,
             )
         }
+
+        @Test
+        fun `it records events of a call that rejoins the outer transaction from another database into the outer transaction`() = runBlocking {
+            assertFailsWith<IllegalStateException> {
+                client.transactional {
+                    other.transactional { client.transactional { events.publish(Created(1)) } }
+                    error("Outer work failed")
+                }
+            }
+
+            assertEquals(listOf("begin", "other begin", "other commit", "other close", "rollback", "close"), calls)
+        }
     }
 }

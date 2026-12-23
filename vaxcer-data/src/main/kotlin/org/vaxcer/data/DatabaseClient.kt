@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -79,21 +78,31 @@ public class DatabaseClient(public val database: Database) {
     ): EntityTable<T, ID> = EntityTable(this, T::class, ID::class, name, id, columns, JsonColumns<T>().apply(configure))
 
     /** Returns the connection bound to this database in the current coroutine, if any. */
-    public suspend fun currentTransactionConnection(): Connection? =
-        currentCoroutineContext()[TransactionContext]?.connections?.get(database)
+    public suspend fun currentTransactionConnection(): Connection? = currentBinding()?.connection
 
-    /** Binds an already active transaction. Its owner must commit, roll back, and release [connection]. */
+    private suspend fun currentBinding(): Binding? = currentCoroutineContext()[TransactionContext]?.bindings?.get(database)
+
+    /**
+     * Binds an already active transaction. Its owner must commit, roll back, and release [connection].
+     * Calls that join the transaction record `AFTER_COMMIT` events into the [PendingEvents] of the context that binds it.
+     */
     public suspend fun <T> withTransactionConnection(connection: Connection, block: suspend CoroutineScope.() -> T): T {
-        val connections = currentCoroutineContext()[TransactionContext]?.connections.orEmpty()
-        val current = connections[database]
-        if (current === connection) return coroutineScope(block)
+        val context = currentCoroutineContext()
+        val bindings = context[TransactionContext]?.bindings.orEmpty()
+        val current = bindings[database]
+        if (current?.connection === connection) return join(current, block)
         check(current == null) { "A different transaction is already active for this database" }
-        return withContext(TransactionContext(connections + (database to connection)), block)
+        return withContext(TransactionContext(bindings + (database to Binding(connection, context[PendingEvents]))), block)
     }
+
+    // A transaction on another database can start in between, so record events into the joined transaction instead.
+    private suspend fun <T> join(binding: Binding, block: suspend CoroutineScope.() -> T): T =
+        withContext(binding.events ?: EmptyCoroutineContext, block)
 
     /**
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
-     * Joins the current transaction if it belongs to the same database.
+     * Joins the current transaction if it belongs to the same database, even inside a transaction on another database.
+     * A joined call records events into the joined transaction.
      * After the commit and the connection release, waits for `AFTER_COMMIT` event listeners published in the transaction.
      *
      * Run queries sequentially inside the block. A transaction uses one connection.
@@ -103,7 +112,7 @@ public class DatabaseClient(public val database: Database) {
         readOnly: Boolean = false,
         block: suspend CoroutineScope.() -> T,
     ): T {
-        if (currentTransactionConnection() != null) return coroutineScope(block)
+        currentBinding()?.let { return join(it, block) }
         val (result, listeners) = withConnection { runTransaction(it, isolation, readOnly, callerOwnsConnection = false, block) }
         listeners.join()
         return result
@@ -122,8 +131,8 @@ public class DatabaseClient(public val database: Database) {
         readOnly: Boolean = false,
         block: suspend CoroutineScope.() -> T,
     ): T {
-        val current = currentTransactionConnection()
-        if (current === connection) return coroutineScope(block)
+        val current = currentBinding()
+        if (current?.connection === connection) return join(current, block)
         check(current == null) { "A different transaction is already active for this database" }
         check(connection.isAutoCommit) { "The supplied connection must be in auto-commit mode. Use withTransactionConnection for an active transaction" }
         val (result, listeners) = runTransaction(connection, isolation, readOnly, callerOwnsConnection = true, block)
@@ -215,10 +224,12 @@ public class DatabaseClient(public val database: Database) {
         }
     }
 
-    private class TransactionContext(val connections: Map<Database, Connection>) :
+    private class TransactionContext(val bindings: Map<Database, Binding>) :
         AbstractCoroutineContextElement(TransactionContext), TransactionElement {
         companion object Key : CoroutineContext.Key<TransactionContext>
     }
+
+    private class Binding(val connection: Connection, val events: PendingEvents?)
 }
 
 /** SQL and parameter bindings for a single execution. */

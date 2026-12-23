@@ -60,13 +60,16 @@ public class PendingEvents(context: CoroutineContext) : AbstractCoroutineContext
     /** `blocking { }` blocks can publish from several threads. */
     internal fun record(event: RecordedEvent): Boolean = synchronized(this) { recorded?.add(event) ?: false }
 
-    /** Drops the listeners recorded so far, for example after a rollback. Later publishes are still recorded. */
-    public fun discard() {
-        synchronized(this) { recorded?.clear() }
+    /** Returns the position of the next record. Pass it to [discard] when a savepoint starts. */
+    public fun mark(): Int = synchronized(this) { recorded?.size ?: 0 }
+
+    /** Drops the listeners recorded after [mark], for example after a rollback. Later publishes are still recorded. */
+    public fun discard(mark: Int = 0) {
+        synchronized(this) { recorded?.run { if (size > mark) subList(mark, size).clear() } }
     }
 
     /**
-     * Moves the listeners recorded so far to [target], for example when a nested transaction completes inside [target]'s transaction.
+     * Moves the listeners recorded so far to [target], for example when an explicit commit covers them and the transaction continues.
      * Later publishes are still recorded here. If [target] has already started, the moved listeners are dropped.
      */
     public fun moveTo(target: PendingEvents) {

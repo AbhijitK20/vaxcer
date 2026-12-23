@@ -211,7 +211,7 @@ class AfterCommitEventsTest {
     }
 
     @Test
-    fun `when an owner discards or moves records then only the moved records run with the target`() = runTest {
+    fun `when an owner discards, discards after a mark, or moves records then only the kept records run`() = runTest {
         val publisher = publisher(Signup(calls))
         val outer = PendingEvents(coroutineContext)
         val inner = PendingEvents(coroutineContext)
@@ -223,6 +223,9 @@ class AfterCommitEventsTest {
         inner.start().join()
         assertEquals(listOf("validate:2"), calls)
 
+        val savepoint = outer.mark()
+        withContext(outer) { publisher.publish(UserUpdated(4)) }
+        outer.discard(savepoint)
         outer.start().join()
         assertEquals(listOf("validate:2", "audit:1", "audit:3"), calls)
     }

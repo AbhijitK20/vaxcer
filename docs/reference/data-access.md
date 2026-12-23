@@ -324,7 +324,7 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 `db.transactional` 블록에서 발행한 이벤트의 [`AFTER_COMMIT` 리스너](../guide/di#after-commit)는 커밋하고 연결을 반환한 뒤 실행합니다. `transactional`은 리스너가 끝날 때까지 기다린 뒤 결과를 반환합니다.
 
 - 롤백하거나 커밋이 실패하면 리스너를 실행하지 않습니다.
-- 바깥 트랜잭션에 합류한 `transactional`에서 발행한 이벤트는 바깥 트랜잭션이 커밋할 때 실행합니다.
+- 바깥 트랜잭션에 합류한 `transactional`에서 발행한 이벤트는 바깥 트랜잭션이 커밋할 때 실행합니다. 다른 풀의 트랜잭션 안에서 바깥 트랜잭션에 다시 합류해도 같습니다.
 - 다른 풀의 트랜잭션을 안에서 열면, 그 안에서 발행한 이벤트는 안쪽 트랜잭션이 커밋할 때 실행합니다.
 - 리스너는 어느 트랜잭션도 이어받지 않습니다. 바깥에 어댑터 트랜잭션이 열려 있어도 리스너 안의 `db.transactional`과 `adapter.transaction`은 새 트랜잭션을 엽니다.
 - 커밋한 뒤에는 연결 반환이 실패하거나 호출한 코루틴이 취소돼도 리스너를 실행합니다. 이때 `transactional`은 리스너를 기다리지 않고 예외를 던집니다.

@@ -324,7 +324,7 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 [`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in a `db.transactional` block run after the commit and after the connection returns to the pool. `transactional` returns its result after the listeners finish.
 
 - After a rollback or a failed commit, the listeners do not run.
-- Events published in a `transactional` call that joins an outer transaction run when the outer transaction commits.
+- Events published in a `transactional` call that joins an outer transaction run when the outer transaction commits. This also applies when the call joins the outer transaction again from inside a transaction on another pool.
 - If you open a transaction on another pool inside the block, events published in it run when that inner transaction commits.
 - Listeners join no transaction. Even while an outer adapter transaction is open, `db.transactional` and `adapter.transaction` in a listener open a new transaction.
 - Once the commit succeeds, the listeners run even if releasing the connection fails or the calling coroutine is cancelled. In that case, `transactional` throws without waiting for them.
