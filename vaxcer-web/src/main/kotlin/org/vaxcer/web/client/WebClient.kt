@@ -87,7 +87,7 @@ public class WebClient private constructor(
     private val owner: Boolean,
     public val baseUrl: String?,
     @PublishedApi internal val codec: JsonCodec,
-    private val defaultHeaders: Map<String, String>,
+    private val defaultHeaders: HttpHeaders,
     public val options: WebClientOptions,
     private val interceptors: List<ClientInterceptor>,
 ) : AutoCloseable {
@@ -96,9 +96,9 @@ public class WebClient private constructor(
     public fun withBaseUrl(baseUrl: String): WebClient =
         WebClient(http, false, validateBaseUrl(baseUrl), codec, defaultHeaders, options, interceptors)
 
-    /** Shares the connection pool and adds the [name] header to every request, for example to send an authentication token. */
+    /** Shares the connection pool and sets a default header. Header names are case-insensitive. */
     public fun withHeader(name: String, value: String): WebClient =
-        WebClient(http, false, baseUrl, codec, defaultHeaders + (name to value), options, interceptors)
+        WebClient(http, false, baseUrl, codec, defaultHeaders.copy().apply { this[name] = value }, options, interceptors)
 
     public fun withHeader(header: HttpHeader, value: String): WebClient = withHeader(header.fieldName, value)
 
@@ -117,7 +117,7 @@ public class WebClient private constructor(
             encodePath(uriVariables[index++].toString())
         }
         require(index == uriVariables.size) { "URI '$uri' has $index variables but received ${uriVariables.size} values" }
-        return ClientRequest(this, method, expanded).apply { defaultHeaders.forEach { (k, v) -> header(k, v) } }
+        return ClientRequest(this, method, expanded, defaultHeaders.copy())
     }
 
     internal fun resolve(path: String): URI {
@@ -192,7 +192,7 @@ public class WebClient private constructor(
                 .connectTimeout(options.connectTimeout.toJavaDuration())
                 .followRedirects(if (options.followRedirects) JdkHttpClient.Redirect.NORMAL else JdkHttpClient.Redirect.NEVER)
                 .build()
-            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, emptyMap(), options, interceptors.toList())
+            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, HttpHeaders(), options, interceptors.toList())
         }
 
         private fun validateBaseUrl(url: String): String {
@@ -210,8 +210,8 @@ public class ClientRequest internal constructor(
     private val client: WebClient,
     public val method: HttpMethod,
     private val path: String,
+    internal val headers: HttpHeaders,
 ) {
-    internal val headers: HttpHeaders = HttpHeaders.of()
     private val query = ArrayList<Pair<String, String>>()
     internal var body: ByteArray? = null
         private set
@@ -330,8 +330,7 @@ public class ClientRequest internal constructor(
         }
     }
 
-    private fun copyRequest(): ClientRequest = ClientRequest(client, method, path).also { copy ->
-        headers.forEach { name, value -> copy.headers.add(name, value) }
+    private fun copyRequest(): ClientRequest = ClientRequest(client, method, path, headers.copy()).also { copy ->
         copy.query.addAll(query)
         copy.body = body
         copy.timeout = timeout
