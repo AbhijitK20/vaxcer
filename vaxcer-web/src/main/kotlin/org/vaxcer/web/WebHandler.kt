@@ -111,7 +111,7 @@ public class WebHandler(
 
     private suspend inline fun guarded(request: HttpRequest, block: () -> HttpResponse): HttpResponse =
         try {
-            block()
+            requireFinal(block())
         } catch (e: Throwable) {
             if (e is CancellationException) currentCoroutineContext().ensureActive()
             val error = if (e is BlockingWorkerRejectedException) ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, cause = e) else e
@@ -120,12 +120,20 @@ public class WebHandler(
 
     private suspend fun handleError(request: HttpRequest, error: Throwable): HttpResponse =
         try {
-            errorHandler.handle(request, error)
+            requireFinal(errorHandler.handle(request, error))
         } catch (_: BlockingWorkerRejectedException) {
             // Advice and custom error handlers can also require a worker. Do not call them again.
             currentCoroutineContext().ensureActive()
             HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE)
         }
+
+    /** A 1xx response does not complete the request, so the client would wait for a final one. */
+    private fun requireFinal(response: HttpResponse): HttpResponse {
+        check(response.status.code >= 200 || response.webSocket != null) {
+            "Interim status ${response.status.code} cannot complete a request. Return a status of 200 or higher"
+        }
+        return response
+    }
 
     /** Handles a GET or HEAD request that matches no route. */
     public fun interface NotFoundHandler {

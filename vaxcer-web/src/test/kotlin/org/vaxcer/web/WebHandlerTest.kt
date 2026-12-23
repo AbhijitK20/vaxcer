@@ -20,6 +20,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 
 class WebHandlerTest {
@@ -59,6 +61,23 @@ class WebHandlerTest {
         val handler = WebHandler(router, errors, emptyList(), null, requestTimeout = 50.milliseconds)
         assertEquals(503, handler.handle(request(HttpMethod.GET, "/hang")).status.code)
         assertEquals(200, handler.handle(request(HttpMethod.GET, "/ok")).status.code)
+    }
+
+    @Test
+    fun `when a handler, filter, or error handler selects an interim status then the request does not complete with it`() = runTest {
+        val hints = HttpResponse.status(HttpStatus.valueOf(103))
+        val interim = Router().routes { get("/hints") { hints } }
+        assertEquals(500, WebHandler(interim, errors).handle(request(HttpMethod.GET, "/hints")).status.code)
+        assertEquals(500, WebHandler(router, errors, listOf(WebFilter { _, _ -> hints })).handle(request(HttpMethod.GET, "/ok")).status.code)
+        // The transport answers 500 when error handling itself fails.
+        assertFailsWith<IllegalStateException> { WebHandler(router, { _, _ -> hints }).handle(request(HttpMethod.GET, "/missing")) }
+    }
+
+    @Test
+    fun `when a handler accepts a WebSocket upgrade then its 101 response is kept`() = runTest {
+        val upgrade = HttpResponse.webSocket {}
+        val sockets = Router().routes { get("/socket") { upgrade } }
+        assertSame(upgrade, WebHandler(sockets, errors).handle(request(HttpMethod.GET, "/socket")))
     }
 
     @Test
