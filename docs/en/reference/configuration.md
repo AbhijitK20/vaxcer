@@ -35,7 +35,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.max-streaming-content-length` | Unlimited | Maximum streaming request body size |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: wait for in-flight requests before stopping. `immediate`: close connections at once |
 | `vaxcer.server.shutdown-grace-period` | `10s` | Longest wait for in-flight requests in a `graceful` shutdown |
-| `vaxcer.server.idle-timeout` | `60s` | Closes a connection with no request in progress and no traffic. `0s` turns it off |
+| `vaxcer.server.idle-timeout` | `60s` | Idle limit for HTTP/1.1 and HTTP/2 connections with no active requests. HTTP/3 uses it to negotiate the QUIC idle timeout. `0s` disables the server limit |
 | `vaxcer.server.request-read-timeout` | `30s` | Time limit for reading HTTP/1.1 request headers and any buffered body. `0s` turns it off. [When the read timer starts](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
 | `vaxcer.server.api-version.header` | None | Request header that carries the API version. [API versions](../guide/controllers#api-versioning) |
@@ -44,7 +44,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.problem-details` | `false` | Sends default error responses in the RFC 9457 `application/problem+json` format. [Problem Details format](../guide/errors#problem-details) |
 | `vaxcer.server.max-concurrent-requests` | Unlimited | Maximum active HTTP requests across the server. Positive integer. Excess requests receive 503 |
 | `vaxcer.server.response-write-timeout` | `0s` | Maximum time without progress while a streaming response write is pending. `0s` turns it off |
-| `vaxcer.server.body-read-timeout` | `30s` | If no data arrives for this long, the streaming body reader throws an exception with status 408. The server closes the HTTP/1.1 connection or the affected HTTP/2 stream. Time paused for backpressure does not count. `0s` turns it off |
+| `vaxcer.server.body-read-timeout` | `30s` | Interval for detecting stalled streaming body reads. Detection takes up to two intervals, excluding pauses for backpressure. A timeout raises a 408 exception and closes the connection (HTTP/1.1) or stream (HTTP/2, HTTP/3). `0s` turns it off |
 | `vaxcer.server.ssl.enabled` | `false` | Enable HTTPS |
 | `vaxcer.server.ssl.certificate-chain` | None | Path to the PEM certificate chain |
 | `vaxcer.server.ssl.private-key` | None | Path to the PKCS#8 PEM private key |
@@ -55,6 +55,8 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.ssl.protocols` | `[TLSv1.3, TLSv1.2]` | Allowed TLS protocols |
 | `vaxcer.server.http2.enabled` | `false` | Enable HTTP/2. ALPN with HTTPS, h2c without |
 | `vaxcer.server.http2.max-concurrent-streams` | `100` | Streams that a client can open at the same time on one HTTP/2 connection |
+| `vaxcer.server.http3.enabled` | `false` | Serve [HTTP/3](../guide/server#http3) over UDP on the HTTPS port number. Requires TLS 1.3 and the Netty HTTP/3 codec |
+| `vaxcer.server.http3.max-concurrent-streams` | `100` | Concurrent request streams per QUIC connection. Positive integer |
 | `vaxcer.server.compression.enabled` | `false` | Enable gzip and deflate response compression |
 | `vaxcer.server.compression.min-response-size` | `1KB` | Smallest response to compress |
 | `vaxcer.server.compression.mime-types` | Text, JSON, XML, SVG, and others | Media types to compress. Accepts whole types such as `text/*`. `text/event-stream` is not in the default list |

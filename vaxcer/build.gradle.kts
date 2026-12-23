@@ -27,6 +27,8 @@ dependencies {
     api(platform(libs.netty.bom))
     implementation(libs.netty.codec.http)
     implementation(libs.netty.codec.http2)
+    // Only applications that enable HTTP/3 need the platform-specific QUIC libraries.
+    compileOnly(libs.netty.codec.http3)
     implementation(libs.netty.handler)
     api(libs.netty.transport)
     compileOnly(libs.netty.classes.epoll)

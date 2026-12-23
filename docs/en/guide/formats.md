@@ -173,7 +173,7 @@ suspend fun documents(@PathVariable id: Long): ResponseEntity<Flow<ByteArray>> {
 `zip` sets the `Content-Type` and the download name. In this example, `@Produces` makes the OpenAPI document show `application/zip`.
 
 - The server compresses and sends the archive in chunks, so it does not hold a large file in memory. The block runs on the blocking worker pool.
-- The server sends the status before running the ZIP block. If the block throws, the server closes the HTTP/1.1 connection or the affected HTTP/2 stream. Finish lookups and checks before calling `zip` to report failures with an HTTP status.
+- The server sends the status before running the ZIP block. If the block throws, the server closes the connection on HTTP/1.1 or just the affected stream on HTTP/2 and HTTP/3. Finish lookups and checks before calling `zip` to report failures with an HTTP status.
 - Use a relative entry name such as `reports/invoice.pdf`, with `/` as the separator. Empty path segments and the segments `.` and `..` are invalid.
 
 ## Request bodies {#request-body}

@@ -173,7 +173,7 @@ suspend fun documents(@PathVariable id: Long): ResponseEntity<Flow<ByteArray>> {
 `zip`이 `Content-Type`과 다운로드 이름을 지정합니다. 예제의 `@Produces`는 OpenAPI 문서에 `application/zip`을 표시하는 데 쓰입니다.
 
 - 압축하면서 나눠 보내므로 큰 파일도 메모리에 한꺼번에 올리지 않습니다. 블록은 블로킹 워커 풀에서 실행합니다.
-- 서버는 상태 코드를 보낸 뒤 ZIP 블록을 실행합니다. 블록에서 예외가 발생하면 HTTP/1.1 연결이나 해당 HTTP/2 스트림을 닫습니다. 조회나 검증 오류를 HTTP 상태 코드로 알리려면 `zip`을 호출하기 전에 해당 작업을 마치세요.
+- 서버는 상태 코드를 보낸 뒤 ZIP 블록을 실행합니다. 블록에서 예외가 발생하면 HTTP/1.1에서는 연결을, HTTP/2와 HTTP/3에서는 해당 스트림을 닫습니다. 조회나 검증 오류를 HTTP 상태 코드로 알리려면 `zip`을 호출하기 전에 해당 작업을 마치세요.
 - 항목 이름은 `reports/invoice.pdf`처럼 상대 경로로 지정하세요. 경로 구분자는 `/`입니다. 빈 경로 요소와 `.`, `..` 요소는 허용하지 않습니다.
 
 ## 요청 본문 {#request-body}
