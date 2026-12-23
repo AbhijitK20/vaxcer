@@ -21,7 +21,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `vaxcer.startup.enabled` | `true` | 네임스페이스 변경 안내를 포함한 [시작 로그](../guide/startup) 출력 |
-| `vaxcer.startup.exclude` | `[]` | 사용자 항목을 포함해 생략할 [항목 ID](../guide/startup#entries) 목록 |
+| `vaxcer.startup.exclude` | `[]` | 숨길 [항목 ID](../guide/startup#entries) 목록. 직접 등록한 항목도 포함 |
 
 ## vaxcer.server {#server}
 
@@ -60,8 +60,8 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.compression.enabled` | `false` | gzip, deflate 응답 압축 사용 여부 |
 | `vaxcer.server.compression.min-response-size` | `1KB` | 압축할 최소 응답 크기 |
 | `vaxcer.server.compression.mime-types` | 텍스트, JSON, XML, SVG 등 | 압축할 미디어 타입. `text/*`처럼 타입 전체도 지정 가능. `text/event-stream`은 기본 목록에 없음 |
-| `vaxcer.server.forwarded-headers.enabled` | `false` | `X-Forwarded-*` 헤더로 클라이언트 주소, scheme, 호스트 결정 |
-| `vaxcer.server.forwarded-headers.trusted-proxies` | 루프백, 사설, 링크 로컬 대역 | 헤더를 믿을 프록시의 주소나 CIDR 대역 |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | 신뢰하는 프록시의 `X-Forwarded-*` 헤더로 클라이언트 주소, 스킴, 호스트 결정 |
+| `vaxcer.server.forwarded-headers.trusted-proxies` | 루프백, 사설, 링크 로컬 대역 | 신뢰할 프록시의 주소나 CIDR 대역 |
 | `vaxcer.server.forwarded-headers.use-forwarded` | `false` | `X-Forwarded-*` 대신 `Forwarded`(RFC 7239) 헤더를 읽을지 여부 |
 | `vaxcer.server.access-log.enabled` | `false` | `org.vaxcer.access` 로거에 요청마다 한 줄 기록 |
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | WebSocket 프레임 하나의 최대 크기 |

@@ -60,7 +60,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.compression.enabled` | `false` | Enable gzip and deflate response compression |
 | `vaxcer.server.compression.min-response-size` | `1KB` | Smallest response to compress |
 | `vaxcer.server.compression.mime-types` | Text, JSON, XML, SVG, and others | Media types to compress. Accepts whole types such as `text/*`. `text/event-stream` is not in the default list |
-| `vaxcer.server.forwarded-headers.enabled` | `false` | Take the client address, scheme, and host from `X-Forwarded-*` headers |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | Use `X-Forwarded-*` headers from trusted proxies for the client address, scheme, and host |
 | `vaxcer.server.forwarded-headers.trusted-proxies` | Loopback, private, and link-local ranges | Proxy addresses or CIDR ranges whose headers are trusted |
 | `vaxcer.server.forwarded-headers.use-forwarded` | `false` | Read the `Forwarded` (RFC 7239) header instead of `X-Forwarded-*` |
 | `vaxcer.server.access-log.enabled` | `false` | Write one line per request to the `org.vaxcer.access` logger |
