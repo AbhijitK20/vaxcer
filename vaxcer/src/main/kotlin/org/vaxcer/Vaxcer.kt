@@ -458,6 +458,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         return NettyHttpServer(
             settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping,
             extensions = container.getAll<NettyServerExtension>(), startup = startup,
+            awaitAfterCommitListeners = container::awaitAfterCommitListeners,
         ).start()
     }
 
