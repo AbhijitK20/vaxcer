@@ -184,13 +184,16 @@ When a client sends gzip or deflate in `Accept-Encoding`, the server compresses 
 
 `text/event-stream` is not in the default list because compression can delay events. The server does not compress a response whose handler already set `Content-Encoding`, or a partial response with `Content-Range`. If the response has a strong `ETag`, compression changes it to a weak one (`W/"..."`).
 
-A response with a media type in the list carries `Vary: Accept-Encoding`. The header is also sent when the server does not compress that response: the client did not accept compression, the body is smaller than `min-response-size`, or the response is a partial response, a 304, or a reply to HEAD. With this header, a shared cache such as a CDN does not send a compressed body to a client that cannot decode it. A 304 or 206 without `Content-Type` and a `multipart/byteranges` 206 also carry the header, because these responses do not show the media type of the full representation.
+For eligible media types, the server adds `Vary: Accept-Encoding` so shared caches can distinguish clients by the encodings they accept. This also applies to uncompressed responses, including small bodies, partial responses, 304s, and HEAD responses. It also adds the header to these responses when the original media type is unknown.
 
-If a handler chooses an encoding from `Accept-Encoding` and sets `Content-Encoding` itself, the server does not add `Vary` to that response. In that case, add `Vary: Accept-Encoding` in the handler as well.
+- 304 or 206 responses without `Content-Type`
+- 206 responses with `multipart/byteranges`
+
+If your handler sets `Content-Encoding` based on `Accept-Encoding`, add `Vary: Accept-Encoding` in the handler as well.
 
 ## Behind a reverse proxy
 
-Behind a load balancer or nginx, the server sees the proxy's address on the connection. To use the original client address and scheme, enable forwarded headers.
+Behind a load balancer or nginx, enable forwarded headers to recover the original client address, scheme, and host.
 
 ```toml
 [vaxcer.server.forwarded-headers]
@@ -198,13 +201,13 @@ enabled = true
 trusted-proxies = ["10.0.0.0/8"]
 ```
 
-With this setting, `request.remoteAddress`, `request.scheme`, and `request.host` follow the `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Port` headers. If your proxy sends the `Forwarded` (RFC 7239) header, set `use-forwarded = true`. The server then reads only `Forwarded`.
+By default, the server uses `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Port` to set `request.remoteAddress`, `request.scheme`, and `request.host`. If your proxy sets `Forwarded` (RFC 7239), set `use-forwarded = true` to read only that header.
 
-- The server reads these headers only when the connection comes from an address in `trusted-proxies`. The default list covers loopback, link-local, and private network ranges.
-- The server reads the address list from the proxy side and uses the first address that is not trusted as the client address. If a client puts its own values in `X-Forwarded-For`, the values that the proxies append still win.
-- The scheme must be `http` or `https`. A host value with characters that a host name cannot contain is ignored.
+- The server reads these headers only for connections from `trusted-proxies`. The defaults cover loopback, link-local, and private networks.
+- Starting with the nearest proxy, the server takes the first untrusted address as the client address.
+- The server accepts only `http` and `https` schemes and ignores host names with invalid characters.
 
-Configure the proxy to set or append the kind of header that the server reads. If a proxy does not manage a header, it can pass on a value that the client chose. For example, with `use-forwarded = true` and a proxy that sets only `X-Forwarded-For`, a client can choose its own address in `Forwarded`. If clients can reach the server without the proxy, narrow `trusted-proxies` to the proxy addresses.
+Configure your proxy to overwrite or append to the headers the server reads. For example, if the proxy sets only `X-Forwarded-For` and you enable `use-forwarded = true`, clients can spoof their address in `Forwarded`. If clients can reach the server directly, restrict `trusted-proxies` to your proxy addresses.
 
 ## Access log
 
@@ -219,7 +222,9 @@ The server writes one line per request to the `org.vaxcer.access` logger at INFO
 203.0.113.7 "GET /orders/42" 200 512 3ms
 ```
 
-The fields are the client address, method, path, status code, body bytes, and duration. The line omits the query string because it can contain secrets such as tokens. For a streaming response, the line is written when the stream ends, with `incomplete` at the end if sending stopped early. With forwarded headers enabled, the address is the original client's.
+The fields are the client address, method, path, status code, body size in bytes, and duration. With forwarded headers enabled, the log uses the client address supplied by a trusted proxy. It omits the query string because it can contain tokens.
+
+The server logs streaming responses when the stream ends. If the transfer stops early, the line ends with `incomplete`.
 
 To write the access log to its own file, attach the `org.vaxcer.access` logger to a separate appender in your logging configuration. Add `%X{requestId}` to the pattern to include the request ID.
 

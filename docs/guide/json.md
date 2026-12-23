@@ -24,7 +24,7 @@ class JsonConfig {
 }
 ```
 
-목록이나 맵의 선언된 원소 타입에 `@JsonTypeInfo`가 있으면 기본 코덱이 원소마다 타입 식별자를 기록합니다. 예를 들어 컨트롤러가 `List<Pet>`을 반환하면 각 `Pet`에 타입 식별자가 들어갑니다. 직접 등록한 `JsonCodec`에는 값만 전달됩니다.
+목록의 요소 타입이나 맵의 값 타입에 `@JsonTypeInfo`를 선언하면 기본 코덱이 각 값에 타입 식별자를 씁니다. 직접 등록한 `JsonCodec`에는 값만 전달합니다.
 
 ## PATCH에서 필드 생략과 null 구분하기 {#patch-fields}
 

@@ -184,13 +184,16 @@ min-response-size = "1KB"
 
 `text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답과 `Content-Range`가 있는 부분 응답은 압축하지 않습니다. 응답에 강한 `ETag`가 있으면 압축할 때 약한 태그(`W/"..."`)로 바꿉니다.
 
-목록에 있는 media type의 응답에는 `Vary: Accept-Encoding`을 붙입니다. 그 응답을 압축하지 않을 때도 붙입니다. 클라이언트가 압축을 받지 않는 경우, 본문이 `min-response-size`보다 작은 경우, 부분 응답, 304 응답, HEAD 응답이 여기에 해당합니다. 그래서 CDN 같은 공유 캐시가 압축 본문을 해석하지 못하는 클라이언트에게 압축된 응답을 보내지 않습니다. `Content-Type`이 없는 304·206 응답과 `multipart/byteranges` 206 응답에도 붙입니다. 이런 응답만으로는 전체 표현의 media type을 알 수 없기 때문입니다.
+공유 캐시가 클라이언트의 압축 지원 여부를 구분할 수 있도록 서버는 압축 대상 형식의 응답에 `Vary: Accept-Encoding`을 붙입니다. 실제로 압축하지 않은 작은 본문, 부분 응답, 304, HEAD 응답도 포함합니다. 원본 형식을 알 수 없는 다음 응답에도 붙입니다.
 
-핸들러가 `Accept-Encoding`을 보고 인코딩을 골라 `Content-Encoding`을 직접 지정하면, 서버는 그 응답에 `Vary`를 붙이지 않습니다. 이때는 핸들러에서 `Vary: Accept-Encoding`도 직접 추가하세요.
+- `Content-Type`이 없는 304 또는 206 응답
+- `multipart/byteranges` 형식의 206 응답
+
+핸들러가 `Accept-Encoding`에 따라 `Content-Encoding`을 직접 설정하면 `Vary: Accept-Encoding`도 직접 추가하세요.
 
 ## 리버스 프록시 뒤에서 실행하기
 
-로드 밸런서나 nginx 뒤에서는 서버가 보는 연결 주소가 프록시 주소입니다. 원래 클라이언트 주소와 scheme을 쓰려면 forwarded 헤더 처리를 켜세요.
+로드 밸런서나 nginx 뒤에서 원래 클라이언트 주소와 요청의 스킴, 호스트를 확인하려면 프록시 헤더를 읽도록 설정하세요.
 
 ```toml
 [vaxcer.server.forwarded-headers]
@@ -198,13 +201,13 @@ enabled = true
 trusted-proxies = ["10.0.0.0/8"]
 ```
 
-켜면 `request.remoteAddress`, `request.scheme`, `request.host`가 `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port` 헤더의 값을 따릅니다. 프록시가 `Forwarded`(RFC 7239) 헤더를 보낸다면 `use-forwarded = true`를 설정하세요. 이때 서버는 `Forwarded`만 읽습니다.
+서버는 기본으로 `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port`에서 `request.remoteAddress`, `request.scheme`, `request.host`를 정합니다. 프록시가 `Forwarded`(RFC 7239)를 설정한다면 `use-forwarded = true`로 이 헤더만 읽을 수 있습니다.
 
-- 연결이 `trusted-proxies`에 있는 주소에서 왔을 때만 헤더를 읽습니다. 기본값은 루프백, 링크 로컬, 사설 네트워크 대역입니다.
-- 주소 목록을 프록시 쪽에서부터 거슬러 읽고, 신뢰하지 않는 첫 주소를 클라이언트 주소로 씁니다. 클라이언트가 `X-Forwarded-For`에 임의 값을 넣어도 프록시가 덧붙인 값이 이깁니다.
-- scheme은 `http`와 `https`만 받고, 호스트 이름에 허용하지 않는 문자가 있으면 무시합니다.
+- 서버는 `trusted-proxies`에 등록한 주소에서 온 연결만 신뢰합니다. 기본값은 루프백, 링크 로컬, 사설 네트워크 대역입니다.
+- 가장 가까운 프록시부터 주소 목록을 거슬러 올라가며 신뢰하지 않는 첫 주소를 클라이언트 주소로 씁니다.
+- 스킴은 `http`와 `https`만 허용합니다. 호스트 이름에 허용하지 않는 문자가 있으면 해당 값을 무시합니다.
 
-서버가 읽는 헤더를 프록시가 덮어쓰거나 덧붙이도록 설정하세요. 프록시가 관리하지 않는 헤더는 클라이언트가 보낸 값이 그대로 전달될 수 있습니다. 예를 들어 `X-Forwarded-For`만 설정하는 프록시 뒤에서 `use-forwarded = true`를 켜면 클라이언트가 `Forwarded`로 자기 주소를 속일 수 있습니다. 프록시를 거치지 않고 서버에 직접 닿는 경로가 있다면 `trusted-proxies`를 프록시 주소로 좁히세요.
+서버가 읽는 헤더는 프록시가 덮어쓰거나 값을 덧붙여야 합니다. 예를 들어 프록시가 `X-Forwarded-For`만 설정하는데 `use-forwarded = true`를 켜면 클라이언트가 `Forwarded`로 주소를 속일 수 있습니다. 서버에 직접 연결할 수 있는 환경에서는 `trusted-proxies`를 프록시 주소로 한정하세요.
 
 ## 액세스 로그
 
@@ -219,7 +222,9 @@ enabled = true
 203.0.113.7 "GET /orders/42" 200 512 3ms
 ```
 
-순서대로 클라이언트 주소, 메서드, 경로, 상태 코드, 본문 바이트 수, 처리 시간입니다. 쿼리 문자열에는 토큰 같은 비밀이 들어 있을 수 있어서 기록하지 않습니다. 스트리밍 응답은 스트림이 끝날 때 기록하고, 전송이 중단되면 줄 끝에 `incomplete`를 붙입니다. forwarded 헤더 처리를 켜면 클라이언트 주소는 원래 클라이언트의 주소입니다.
+필드는 클라이언트 주소, 메서드, 경로, 상태 코드, 본문 바이트 수, 처리 시간 순입니다. 신뢰하는 프록시가 클라이언트 주소를 전달하도록 설정했다면 그 주소를 기록합니다. 토큰이 포함될 수 있는 쿼리 문자열은 기록하지 않습니다.
+
+스트리밍 응답은 전송이 끝날 때 기록합니다. 전송이 중단되면 줄 끝에 `incomplete`를 붙입니다.
 
 액세스 로그를 별도 파일로 보내려면 로깅 설정에서 `org.vaxcer.access` 로거를 다른 appender에 연결하세요. 로그 패턴에 `%X{requestId}`를 넣으면 요청 ID도 함께 남습니다.
 

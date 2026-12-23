@@ -60,9 +60,9 @@ The application fails to start if the declared return type cannot be written in 
 
 ## CSV {#csv}
 
-The built-in CSV writer uses UTF-8 by default. To use another charset, set the `charset` parameter in `@Produces`, for example `@Produces("text/csv; charset=EUC-KR")`. If the charset cannot represent a character, the writer replaces it with a substitute such as `?` and does not report an error. For example, `김똠` becomes `김?` in EUC-KR. Use UTF-8 if you must preserve the original values.
+CSV responses default to UTF-8. If you set `@Produces("text/csv; charset=EUC-KR")`, the writer silently replaces characters that EUC-KR cannot encode. For example, `김똠` becomes `김?`. Use UTF-8 to preserve the text.
 
-By default, a [native image](./native-image) includes only UTF-8, UTF-16, US-ASCII, ISO-8859-1, and the default charset of the build environment. If you set a charset that the image does not include, such as EUC-KR, the server returns 500. To use such a charset, add this build option to `build.gradle.kts`. It includes every charset in the JDK, so the executable can be larger.
+If the [native image](./native-image) lacks the requested charset, the server returns 500. The image includes UTF-8, UTF-16, US-ASCII, ISO-8859-1, and the build environment's default charset. For other charsets such as EUC-KR, add this option to `build.gradle.kts`. It includes all JDK charsets and can increase the executable size.
 
 ```kotlin
 graalvmNative {

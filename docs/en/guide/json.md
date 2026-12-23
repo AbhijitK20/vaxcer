@@ -24,7 +24,7 @@ class JsonConfig {
 }
 ```
 
-If the declared element type of a list or map has `@JsonTypeInfo`, the default codec writes the type ID of each element. For example, a controller that returns `List<Pet>` includes the type ID of each pet. A custom `JsonCodec` receives only the value.
+If the declared list element or map value type has `@JsonTypeInfo`, the default codec writes a type ID for each value. A custom `JsonCodec` receives only the value.
 
 ## Distinguish a missing PATCH field from null {#patch-fields}
 
