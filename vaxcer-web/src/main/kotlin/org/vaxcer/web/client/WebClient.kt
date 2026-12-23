@@ -12,6 +12,7 @@ import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.bodyLines
 import org.vaxcer.web.http.isNdjson
+import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JacksonJsonCodec
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.defaultJsonMapper
@@ -410,7 +411,7 @@ public class ClientResponse internal constructor(
         bodyAs(type) ?: if (nullable) null else throw WebClientDecodingException(method, uri, "Response body is null, expected ${type.typeName}")
 
     internal fun sse(type: Type, limit: Long): Flow<ServerSentEvent<Any>> = flow {
-        if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) return@flow
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
         if (contentType == null || baseType(contentType) != MediaType.TEXT_EVENT_STREAM) {
             throw WebClientException("$method $uri expected text/event-stream, got ${contentType ?: "no Content-Type"}")
@@ -438,7 +439,7 @@ public class ClientResponse internal constructor(
     }
 
     internal fun ndjson(type: Type, limit: Long): Flow<Any> = flow {
-        if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) return@flow
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
         if (contentType != null && !isNdjson(contentType)) {
             throw WebClientException("$method $uri expected an NDJSON response, got $contentType")

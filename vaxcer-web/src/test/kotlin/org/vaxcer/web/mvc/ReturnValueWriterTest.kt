@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ReturnValueWriterTest {
     private val codec = JacksonJsonCodec(defaultJsonMapper())
@@ -78,6 +79,19 @@ class ReturnValueWriterTest {
             assertEquals("application/json", response.headers["Content-Type"])
             assertEquals(expected, response.headers.getAll("Vary"))
             assertEquals(listOf(vary), headers.getAll("Vary"))
+        }
+    }
+
+    @Test
+    fun `statuses without content skip serialization and content type selection`() = runTest {
+        val request = mockk<HttpRequest>()
+        for (code in listOf(204, 205, 304)) {
+            val status = HttpStatus.valueOf(code)
+            val writer = ReturnValueWriter(mockk(), status, typeOf<Int>())
+            val response = writer.write(42, request)
+            assertEquals(status, response.status)
+            assertTrue(response.body.isEmpty())
+            assertEquals(null, response.headers[HttpHeaders.CONTENT_TYPE])
         }
     }
 

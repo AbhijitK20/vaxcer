@@ -10,6 +10,7 @@ import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.isNdjson
+import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.http.varyBy
 import org.vaxcer.web.json.JacksonJsonCodec
 import org.vaxcer.web.json.JsonCodec
@@ -112,7 +113,7 @@ internal class ReturnValueWriter(
     }
 
     private suspend fun body(value: Any?, status: HttpStatus, headers: HttpHeaders, request: HttpRequest): HttpResponse {
-        if (value == null || value == Unit || status.code == 204 || status.code == 304) {
+        if (value == null || value == Unit || !statusAllowsBody(status.code)) {
             // A 304 carries the Vary of the 200 it revalidates.
             if (status.code == 304 && variesByAccept && HttpHeaders.CONTENT_TYPE !in headers) headers.varyBy(HttpHeaders.ACCEPT)
             return HttpResponse(status, headers)
