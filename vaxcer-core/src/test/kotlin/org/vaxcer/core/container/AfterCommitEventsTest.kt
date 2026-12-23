@@ -1,6 +1,7 @@
 package org.vaxcer.core.container
 
 import org.vaxcer.core.EventListener
+import org.vaxcer.core.EventPublisher
 import org.vaxcer.core.EventPhase.AFTER_COMMIT
 import org.vaxcer.core.Order
 import org.vaxcer.core.PendingEvents
@@ -205,4 +206,33 @@ class AfterCommitEventsTest {
         second.join()
         assertEquals(listOf("first", "second"), calls)
     }
+
+    class Nested(private val calls: MutableList<String>) {
+        lateinit var publisher: EventPublisher
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(1)
+        fun first(event: UserCreated) { calls += "${event.id}:1" }
+
+        @EventListener
+        @Order(2)
+        suspend fun republish(event: UserCreated) {
+            if (event.id == 1) publisher.publish(UserCreated(2))
+        }
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(3)
+        fun third(event: UserCreated) { calls += "${event.id}:3" }
+    }
+
+    @Test
+    fun `when an immediate listener publishes another event then each event keeps its after-commit listeners together`() = runTest {
+        val nested = Nested(calls)
+        val publisher = publisher(nested).also { nested.publisher = it }
+        val pending = PendingEvents()
+        withContext(pending) { publisher.publish(UserCreated(1)) }
+        pending.start(coroutineContext).join()
+        assertEquals(listOf("1:1", "1:3", "2:1", "2:3"), calls)
+    }
+
 }

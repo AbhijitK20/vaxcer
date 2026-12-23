@@ -96,15 +96,17 @@ internal class ApplicationEvents(private val shutdownTimeout: Duration = 10.seco
     override suspend fun publish(event: Any) {
         val context = currentCoroutineContext()
         context.ensureActive()
-        val pending = context[PendingEvents]
-        for (listener in checkNotNull(listeners) { "Publish events only after container refresh and before shutdown" }) {
-            if (!listener.handler.eventType.isInstance(event)) continue
-            if (listener.handler.phase == EventPhase.AFTER_COMMIT) {
-                if (pending?.record(RecordedEvent(this, listener.target, listener.handler, event)) != true) skip(listener, event)
-            } else {
-                listener.handler.invoke(listener.target, event)
-                context.ensureActive()
-            }
+        val matching = checkNotNull(listeners) { "Publish events only after container refresh and before shutdown" }
+            .filter { it.handler.eventType.isInstance(event) }
+        // Record before immediate listeners run, so an event that they publish is recorded after this one.
+        val later = matching.filter { it.handler.phase == EventPhase.AFTER_COMMIT }
+        if (later.isNotEmpty() && context[PendingEvents]?.record(later.map { RecordedEvent(this, it.target, it.handler, event) }) != true) {
+            later.forEach { skip(it, event) }
+        }
+        for (listener in matching) {
+            if (listener.handler.phase == EventPhase.AFTER_COMMIT) continue
+            listener.handler.invoke(listener.target, event)
+            context.ensureActive()
         }
     }
 

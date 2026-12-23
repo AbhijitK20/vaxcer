@@ -46,7 +46,7 @@ public class PendingEvents : AbstractCoroutineContextElement(PendingEvents) {
     private var recorded: MutableList<RecordedEvent>? = mutableListOf()
 
     /** `blocking { }` blocks can publish from several threads. */
-    internal fun record(event: RecordedEvent): Boolean = synchronized(this) { recorded?.add(event) ?: false }
+    internal fun record(events: List<RecordedEvent>): Boolean = synchronized(this) { recorded?.addAll(events) ?: false }
 
     /**
      * Starts the recorded listeners in publish order without suspending.
