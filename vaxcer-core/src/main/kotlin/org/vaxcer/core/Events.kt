@@ -58,7 +58,7 @@ public class PendingEvents(context: CoroutineContext) : AbstractCoroutineContext
     private var recorded: MutableList<RecordedEvent>? = mutableListOf()
 
     /** `blocking { }` blocks can publish from several threads. */
-    internal fun record(event: RecordedEvent): Boolean = synchronized(this) { recorded?.add(event) ?: false }
+    internal fun record(events: List<RecordedEvent>): Boolean = synchronized(this) { recorded?.addAll(events) ?: false }
 
     /** Returns the position of the next record. Pass it to [discard] when a savepoint starts. */
     public fun mark(): Int = synchronized(this) { recorded?.size ?: 0 }

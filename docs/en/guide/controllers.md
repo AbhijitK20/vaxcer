@@ -102,7 +102,8 @@ A request without a version asks for `default-version`. If `default-version` is 
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
 | `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. Use [`@Consumes`](./formats#request-body) to accept XML or YAML as well. |
-| `@RequestBody body: String` or `ByteArray` | The body as text or bytes, respectively. |
+| `@RequestBody body: String` | The server decodes the body using the `charset` in `Content-Type`, or UTF-8 if omitted. It returns 415 if the charset is invalid or unsupported. |
+| `@RequestBody body: ByteArray` | The raw request bytes. |
 | `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
 | `@FormField name: String` | <span id="forms-and-file-uploads"></span>A form field. See [Forms and file uploads](./forms-and-uploads). |
 | `@FormField file: FilePart` | An uploaded file. Declare `List<FilePart>` to receive all files with that name. |
@@ -183,7 +184,11 @@ Use `@Produces` to respond with XML, CSV, HTML, or another format. [Request and 
 
 The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 100 to 599, as in `@ResponseStatus(499)`.
 
-Responses with status 204 or 304 have no body. The server removes `Content-Length` from a 204 response and omits it by default on a 304. If you set it on a 304, use the number of bytes the same request would have received in a 200 response. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
+Responses with status 1xx, 204, 205, or 304 have no body. `HttpResponse` discards any bytes or stream you supply for these statuses. The server removes `Content-Length` from 1xx and 204 responses and sets it to `0` for 205 responses.
+
+A 1xx status marks an interim response that precedes the final response. If a controller returns a 1xx status such as 103, the server does not send a final response, and the client can time out while it waits for one. To complete the request, return a status of 200 or higher from the controller.
+
+The server omits `Content-Length` by default on a 304. If you set it on a 304, use the number of bytes the same request would have received in a 200 response. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
 Annotations accept `StandardHttpStatus`, `HttpMethod`, and `HttpHeader` from the `org.vaxcer.web.http` package. For response objects, pass `HttpStatus.CREATED` or `StandardHttpStatus.CREATED.httpStatus`.
 

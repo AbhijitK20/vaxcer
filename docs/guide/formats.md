@@ -60,6 +60,18 @@ XML, YAML, CSV, CBOR, Smile을 사용하려면 앱에 Jackson 모듈을 추가�
 
 ## CSV {#csv}
 
+기본 CSV 변환기는 UTF-8로 응답을 인코딩합니다. 다른 문자셋을 사용하려면 `@Produces("text/csv; charset=EUC-KR")`처럼 `charset`을 지정하세요. 지정한 문자셋으로 표현할 수 없는 문자는 오류 없이 `?` 같은 대체 문자로 바뀝니다. 예를 들어 EUC-KR에서는 `김똠`이 `김?`이 됩니다. 원본 값을 그대로 보존해야 하면 UTF-8을 사용하세요.
+
+[네이티브 이미지](./native-image)는 기본적으로 UTF-8, UTF-16, US-ASCII, ISO-8859-1과 빌드 환경의 기본 문자셋만 포함합니다. EUC-KR처럼 이미지에 없는 문자셋을 지정하면 500으로 응답합니다. 이런 문자셋을 사용하려면 `build.gradle.kts`에 다음 빌드 옵션을 추가하세요. JDK의 모든 문자셋을 포함하므로 실행 파일이 커질 수 있습니다.
+
+```kotlin
+graalvmNative {
+    binaries.named("main") {
+        buildArgs.add("-H:+AddAllCharsets")
+    }
+}
+```
+
 첫 줄은 열 이름입니다. 열은 반환 타입의 프로퍼티에서 정하므로 빈 목록도 열 이름을 보냅니다. 중첩 객체는 `address.city`처럼 열을 나누고, 값의 목록은 한 칸에 세미콜론으로 이어 씁니다.
 
 ```kotlin

@@ -49,13 +49,15 @@ public final class org/vaxcer/grpc/GrpcProperties {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class org/vaxcer/grpc/GrpcServer : org/vaxcer/NettyServerExtension, org/vaxcer/core/health/HealthIndicator {
+public final class org/vaxcer/grpc/GrpcServer : org/vaxcer/NettyServerExtension, org/vaxcer/core/health/HealthIndicator, org/vaxcer/startup/StartupLogContributor {
 	public fun applicationReady ()V
 	public fun beginShutdown ()V
 	public fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getId ()Ljava/lang/String;
 	public fun getName ()Ljava/lang/String;
 	public final fun getPort ()I
 	public fun handlerFor (Ljava/lang/String;)Lio/netty/channel/ChannelInboundHandler;
+	public fun message (Lorg/vaxcer/startup/StartupInfo;)Ljava/lang/String;
 	public fun start (Lorg/vaxcer/web/server/ServerConfig;)V
 	public fun stop-LRDsOJo (J)V
 }

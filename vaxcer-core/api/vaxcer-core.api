@@ -260,6 +260,7 @@ public final class org/vaxcer/core/container/VaxelContainer : java/lang/AutoClos
 	public final fun getAll (Lkotlin/reflect/KClass;)Ljava/util/List;
 	public final fun getDefinitionMode ()Ljava/lang/String;
 	public final fun getEnvironment ()Lorg/vaxcer/core/env/Environment;
+	public final fun getGeneratedDefinitionCount ()Ljava/lang/Integer;
 	public final fun getObserver ()Lorg/vaxcer/core/container/VaxelObserver;
 	public final fun getOrNull (Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
 	public static synthetic fun getOrNull$default (Lorg/vaxcer/core/container/VaxelContainer;Lkotlin/reflect/KClass;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Object;
@@ -344,6 +345,7 @@ public final class org/vaxcer/core/env/Environment {
 	public final fun get (Ljava/lang/String;)Ljava/lang/String;
 	public final fun get (Ljava/lang/String;Lkotlin/reflect/KClass;)Ljava/lang/Object;
 	public final fun getActiveProfiles ()Ljava/util/List;
+	public final fun getConfigurationFiles ()Ljava/util/List;
 	public final fun getOrDefault (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public final fun getTyped (Ljava/lang/String;Lkotlin/reflect/KType;)Ljava/lang/Object;
 	public final fun matchesKey (Ljava/lang/String;Ljava/lang/String;)Z

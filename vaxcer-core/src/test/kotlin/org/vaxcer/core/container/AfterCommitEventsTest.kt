@@ -1,10 +1,12 @@
 package org.vaxcer.core.container
 
 import org.vaxcer.core.EventListener
+import org.vaxcer.core.EventPublisher
 import org.vaxcer.core.EventPhase.AFTER_COMMIT
 import org.vaxcer.core.Order
 import org.vaxcer.core.PendingEvents
 import org.vaxcer.core.TransactionElement
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
@@ -260,5 +262,60 @@ class AfterCommitEventsTest {
             }
         }
         assertEquals(listOf("name=request bound=false orm=false pending=false"), calls)
+    }
+
+    class Nested(private val calls: MutableList<String>) {
+        lateinit var publisher: EventPublisher
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(1)
+        fun first(event: UserCreated) { calls += "${event.id}:1" }
+
+        @EventListener
+        @Order(2)
+        suspend fun republish(event: UserCreated) {
+            if (event.id == 1) publisher.publish(UserCreated(2))
+        }
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(3)
+        fun third(event: UserCreated) { calls += "${event.id}:3" }
+    }
+
+    @Test
+    fun `when an immediate listener publishes another event then each event keeps its after-commit listeners together`() = runTest {
+        val nested = Nested(calls)
+        val publisher = publisher(nested).also { nested.publisher = it }
+        val pending = PendingEvents(coroutineContext)
+        withContext(pending) { publisher.publish(UserCreated(1)) }
+        pending.start().join()
+        assertEquals(listOf("1:1", "1:3", "2:1", "2:3"), calls)
+    }
+
+    class Stubborn(private val calls: MutableList<String>) {
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(1)
+        suspend fun ignoreCancellation(event: UserCreated) {
+            try {
+                awaitCancellation()
+            } catch (_: CancellationException) {
+                calls += "caught"
+            }
+        }
+
+        @EventListener(phase = AFTER_COMMIT)
+        @Order(2)
+        fun next(event: UserCreated) { calls += "next" }
+    }
+
+    @Test
+    fun `when a listener returns after the shutdown cancellation then the next listener does not run`() = runBlocking {
+        val publisher = ApplicationEvents(shutdownTimeout = 20.milliseconds).apply { bind(listOf(Stubborn(calls)), generated = false) }
+        val pending = PendingEvents(Dispatchers.Default)
+        withContext(pending) { publisher.publish(UserCreated(1)) }
+        val job = pending.start()
+        publisher.awaitAfterCommit()
+        job.join()
+        assertEquals(listOf("caught"), calls)
     }
 }

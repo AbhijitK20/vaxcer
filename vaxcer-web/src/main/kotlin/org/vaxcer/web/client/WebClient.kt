@@ -7,10 +7,12 @@ import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.http.MediaType
+import org.vaxcer.web.http.MediaTypes
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.bodyLines
 import org.vaxcer.web.http.isNdjson
+import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JacksonJsonCodec
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.defaultJsonMapper
@@ -85,7 +87,7 @@ public class WebClient private constructor(
     private val owner: Boolean,
     public val baseUrl: String?,
     @PublishedApi internal val codec: JsonCodec,
-    private val defaultHeaders: Map<String, String>,
+    private val defaultHeaders: HttpHeaders,
     public val options: WebClientOptions,
     private val interceptors: List<ClientInterceptor>,
 ) : AutoCloseable {
@@ -94,9 +96,9 @@ public class WebClient private constructor(
     public fun withBaseUrl(baseUrl: String): WebClient =
         WebClient(http, false, validateBaseUrl(baseUrl), codec, defaultHeaders, options, interceptors)
 
-    /** Shares the connection pool and adds the [name] header to every request, for example to send an authentication token. */
+    /** Shares the connection pool and sets a default header. Header names are case-insensitive. */
     public fun withHeader(name: String, value: String): WebClient =
-        WebClient(http, false, baseUrl, codec, defaultHeaders + (name to value), options, interceptors)
+        WebClient(http, false, baseUrl, codec, defaultHeaders.copy().apply { this[name] = value }, options, interceptors)
 
     public fun withHeader(header: HttpHeader, value: String): WebClient = withHeader(header.fieldName, value)
 
@@ -115,7 +117,7 @@ public class WebClient private constructor(
             encodePath(uriVariables[index++].toString())
         }
         require(index == uriVariables.size) { "URI '$uri' has $index variables but received ${uriVariables.size} values" }
-        return ClientRequest(this, method, expanded).apply { defaultHeaders.forEach { (k, v) -> header(k, v) } }
+        return ClientRequest(this, method, expanded, defaultHeaders.copy())
     }
 
     internal fun resolve(path: String): URI {
@@ -190,7 +192,7 @@ public class WebClient private constructor(
                 .connectTimeout(options.connectTimeout.toJavaDuration())
                 .followRedirects(if (options.followRedirects) JdkHttpClient.Redirect.NORMAL else JdkHttpClient.Redirect.NEVER)
                 .build()
-            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, emptyMap(), options, interceptors.toList())
+            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, HttpHeaders(), options, interceptors.toList())
         }
 
         private fun validateBaseUrl(url: String): String {
@@ -208,8 +210,8 @@ public class ClientRequest internal constructor(
     private val client: WebClient,
     public val method: HttpMethod,
     private val path: String,
+    internal val headers: HttpHeaders,
 ) {
-    internal val headers: HttpHeaders = HttpHeaders.of()
     private val query = ArrayList<Pair<String, String>>()
     internal var body: ByteArray? = null
         private set
@@ -246,8 +248,13 @@ public class ClientRequest internal constructor(
         headers[HttpHeaders.CONTENT_TYPE] = contentType
     }
 
+    /**
+     * Encodes [text] with the charset in [contentType], or UTF-8 if omitted.
+     * Adds `charset=UTF-8` to text media types that omit it, except `text/event-stream`.
+     * Throws [IllegalArgumentException] if the charset name is invalid or unsupported.
+     */
     public fun textBody(text: String, contentType: String = "text/plain; charset=utf-8"): ClientRequest =
-        body(text.toByteArray(StandardCharsets.UTF_8), contentType)
+        body(text.toByteArray(MediaTypes.charset(contentType)), MediaTypes.withDefaultCharset(contentType))
 
     /** Overrides the response timeout for this request. */
     public fun timeout(timeout: Duration): ClientRequest = apply { this.timeout = timeout }
@@ -257,7 +264,9 @@ public class ClientRequest internal constructor(
         if (query.isEmpty()) return base
         val encoded = query.joinToString("&") { (k, v) -> WebClient.encodeQuery(k) + "=" + WebClient.encodeQuery(v) }
         val separator = if (base.rawQuery == null) "?" else "&"
-        return URI.create(base.toString() + separator + encoded)
+        val url = base.toString()
+        val fragmentStart = url.indexOf('#').takeIf { it >= 0 } ?: url.length
+        return URI.create(url.substring(0, fragmentStart) + separator + encoded + url.substring(fragmentStart))
     }
 
     /** Returns the response regardless of status. */
@@ -321,8 +330,7 @@ public class ClientRequest internal constructor(
         }
     }
 
-    private fun copyRequest(): ClientRequest = ClientRequest(client, method, path).also { copy ->
-        headers.forEach { name, value -> copy.headers.add(name, value) }
+    private fun copyRequest(): ClientRequest = ClientRequest(client, method, path, headers.copy()).also { copy ->
         copy.query.addAll(query)
         copy.body = body
         copy.timeout = timeout
@@ -360,7 +368,16 @@ public class ClientResponse internal constructor(
     public val body: ByteArray get() = checkNotNull(bufferedBody) { "Streaming response body is available only to the flow collector" }
     public val isSuccess: Boolean get() = status.code in 200..299
 
-    public fun bodyAsString(): String = String(body, StandardCharsets.UTF_8)
+    /** Decodes the body with the response charset, or UTF-8 if it is missing, invalid, or unsupported. */
+    public fun bodyAsString(): String {
+        val charset = try {
+            MediaTypes.charset(headers[HttpHeaders.CONTENT_TYPE])
+        } catch (_: IllegalArgumentException) {
+            // An invalid response charset must not hide an HTTP error in requireSuccess().
+            Charsets.UTF_8
+        }
+        return String(body, charset)
+    }
 
     /**
      * Discards the body for `Unit`, returns text for `String` or bytes for `ByteArray`, and decodes other types as JSON.
@@ -393,7 +410,7 @@ public class ClientResponse internal constructor(
         bodyAs(type) ?: if (nullable) null else throw WebClientDecodingException(method, uri, "Response body is null, expected ${type.typeName}")
 
     internal fun sse(type: Type, limit: Long): Flow<ServerSentEvent<Any>> = flow {
-        if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) return@flow
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
         if (contentType == null || baseType(contentType) != MediaType.TEXT_EVENT_STREAM) {
             throw WebClientException("$method $uri expected text/event-stream, got ${contentType ?: "no Content-Type"}")
@@ -421,7 +438,7 @@ public class ClientResponse internal constructor(
     }
 
     internal fun ndjson(type: Type, limit: Long): Flow<Any> = flow {
-        if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) return@flow
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
         if (contentType != null && !isNdjson(contentType)) {
             throw WebClientException("$method $uri expected an NDJSON response, got $contentType")
