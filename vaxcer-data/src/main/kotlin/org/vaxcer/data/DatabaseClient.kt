@@ -103,7 +103,7 @@ public class DatabaseClient(public val database: Database) {
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
      * Joins the current transaction if it belongs to the same database, even inside a transaction on another database.
      * A joined call records events into the joined transaction.
-     * After the commit and the connection release, waits for `AFTER_COMMIT` event listeners published in the transaction.
+     * Starts `AFTER_COMMIT` event listeners published in the transaction right after the commit, and waits for them after the connection release.
      *
      * Run queries sequentially inside the block. A transaction uses one connection.
      */
