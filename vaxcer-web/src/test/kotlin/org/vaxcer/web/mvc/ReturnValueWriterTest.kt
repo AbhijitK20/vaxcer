@@ -63,11 +63,24 @@ class ReturnValueWriterTest {
             listOf("text/event-stream;q=0.1", "APPLICATION/X-NDJSON;Q=0.9") to "application/x-ndjson",
             listOf("application/x-ndjson, text/event-stream") to "application/x-ndjson",
             listOf("text/event-stream, application/x-ndjson") to "text/event-stream",
+            listOf("*/*, application/x-ndjson;q=0.1") to "application/json",
+            listOf("application/jsonl; charset=utf-8, */*;q=0.1") to "application/jsonl",
         )
         for ((accept, expected) in cases) {
             val response = write(flowOf(1, 2), HttpHeaders(), *accept.toTypedArray())
             assertEquals(expected, response.headers["Content-Type"], accept.toString())
             assertEquals("Accept", response.headers["Vary"])
+        }
+    }
+
+    @Test
+    fun `an accepted UTF-8 charset matches raw bytes only in formats that always use UTF-8`() = runTest {
+        for ((type, expected) in listOf("text/plain" to "application/octet-stream", "application/json" to "application/json")) {
+            val accept = HttpHeaders.of("Accept" to "$type; charset=UTF-8, application/octet-stream;q=0.5")
+            val request = mockk<HttpRequest> { every { headers } returns accept }
+            val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ByteArray>(), listOf(type, "application/octet-stream"))
+            val response = writer.write(byteArrayOf(0xE9.toByte()), request)
+            assertEquals(expected, response.headers["Content-Type"])
         }
     }
 
