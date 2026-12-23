@@ -174,17 +174,22 @@ class WelcomeListener(private val mail: MailService) {
 
 이벤트는 저장하지 않으므로 최대 한 번 전달합니다. 프로세스가 종료돼도 전달해야 하면 업무 데이터와 함께 이벤트를 저장하는 [Kafka 아웃박스](./kafka-outbox)를 사용하세요.
 
+`db.transactional`, `ExposedAdapter.transaction`, `KomapperAdapter.transaction`, MongoDB의 `transactional`은 이벤트를 기록합니다. 각 트랜잭션의 동작은 [커밋 후 이벤트 리스너](/reference/data-access#after-commit-listeners), [어댑터 트랜잭션의 커밋 후 리스너](/reference/data-access#orm-after-commit), [MongoDB 트랜잭션](./data/mongodb)을 참고하세요. `db.withTransactionConnection`처럼 이미 시작한 트랜잭션을 연결하기만 하는 API는 이벤트를 기록하지 않습니다.
+
 `AFTER_COMMIT` 리스너는 트랜잭션을 관리하는 코드가 코루틴 컨텍스트에 `PendingEvents`를 넣어야 기록됩니다. 트랜잭션을 직접 관리한다면 다음 순서를 따르세요.
 
 ```kotlin
-val events = PendingEvents()
+// Create it before the transaction library adds its own context elements.
+val events = PendingEvents(currentCoroutineContext())
 withContext(events) { block() }
 connection.commit()
-// Start right after the commit, before releasing the connection. Pass a context without your transaction elements.
-val listeners = events.start(currentCoroutineContext())
+// Start right after the commit, before releasing the connection.
+val listeners = events.start()
 connection.close()
 listeners.join()
 ```
+
+리스너는 가장 바깥 `PendingEvents`를 만들 때의 코루틴 컨텍스트에서 실행합니다. 이 컨텍스트에서 `Job`과 `TransactionElement` 요소는 뺍니다. 그래서 리스너는 이미 커밋된 트랜잭션이나 바깥 트랜잭션에 합류하지 않습니다. 이미 시작한 트랜잭션을 코루틴 컨텍스트에 연결하는 요소는 `TransactionElement`로 표시하세요.
 
 ## 코드로 등록
 
