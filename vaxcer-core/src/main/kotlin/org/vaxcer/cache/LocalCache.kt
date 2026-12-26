@@ -41,13 +41,13 @@ public class LocalCache<K : Any, V : Any> internal constructor(
 
     private class Entry<V>(val value: V, val writtenAt: TimeMark)
 
-    /** One load that its callers share until it succeeds or fails. A cancelled attempt passes to another caller. */
-    private class PendingLoad<V> {
-        /** Completes with null when the caller that ran the loader was cancelled. */
-        var attempt = CompletableDeferred<V?>()
-        var running = false
-        var finished = false
-        var callers = 0
+    /** One load that its callers share until it succeeds or fails. Each caller waits for its own turn. */
+    private class PendingLoad<V>(
+        /** The caller that runs its loader, or null after the load finishes. */
+        var loader: CompletableDeferred<V?>?,
+    ) {
+        /** The callers that joined, longest wait first. A turn completes with the result, or with null to run the loader. */
+        val waiters = LinkedHashSet<CompletableDeferred<V?>>()
     }
 
     private val entries = LinkedHashMap<K, Entry<V>>()
@@ -70,72 +70,66 @@ public class LocalCache<K : Any, V : Any> internal constructor(
     /**
      * Returns the current value or runs [load] in the first caller's coroutine.
      * Other callers for the same key await its value or failure. Cancelling a waiter affects only that waiter.
-     * If the first caller is cancelled, one of the waiters runs its own [load] in the same slot and the others await that result.
+     * If the first caller is cancelled, the caller that has waited longest runs its own [load] in the same slot and the others await that result.
      * The loader must not wait for its own result through another call to this cache.
      * @throws CacheLoadRejectedException if a new load would exceed the limit. The cache does not queue loads.
      */
     public suspend fun getOrLoad(key: K, load: suspend () -> V): V {
+        val turn = CompletableDeferred<V?>()
         val pending = synchronized(entries) {
             liveValue(key)?.let { return it }
-            val joined = pendingLoads[key] ?: run {
+            pendingLoads[key]?.also { it.waiters += turn } ?: run {
                 if (activeLoads >= maxConcurrentLoads) throw CacheLoadRejectedException(maxConcurrentLoads)
                 activeLoads++
-                PendingLoad<V>().also { pendingLoads[key] = it }
+                turn.complete(null)
+                PendingLoad(turn).also { pendingLoads[key] = it }
             }
-            joined.also { it.callers++ }
         }
         try {
-            while (true) {
-                var startsLoad = false
-                val attempt = synchronized(entries) {
-                    if (!pending.running) {
-                        pending.running = true
-                        startsLoad = true
-                    }
-                    pending.attempt
-                }
-                if (startsLoad) return runLoad(key, pending, attempt, load)
-                attempt.await()?.let { return it }
-            }
+            return turn.await() ?: runLoad(key, pending, load)
         } finally {
-            // The last caller can leave after a cancelled attempt, before anyone takes over.
-            synchronized(entries) { if (--pending.callers == 0 && !pending.finished) finish(key, pending) }
+            // A cancelled caller passes the load on, even if it was cancelled before its loader started.
+            val next = synchronized(entries) {
+                pending.waiters.remove(turn)
+                if (pending.loader === turn) {
+                    pending.waiters.firstOrNull().also { if (it == null) finish(key, pending) else pending.loader = it }
+                } else {
+                    null
+                }
+            }
+            next?.complete(null)
         }
     }
 
-    private suspend fun runLoad(key: K, pending: PendingLoad<V>, attempt: CompletableDeferred<V?>, load: suspend () -> V): V {
+    private suspend fun runLoad(key: K, pending: PendingLoad<V>, load: suspend () -> V): V {
+        val context = currentCoroutineContext()
         val loaded: V
+        val waiters: List<CompletableDeferred<V?>>
         try {
-            val context = currentCoroutineContext()
             context.ensureActive()
             loaded = load()
             context.ensureActive()
             synchronized(entries) {
+                waiters = pending.waiters.toList()
                 if (finish(key, pending)) {
                     if (entries.size == maxEntries) entries.remove(entries.keys.first())
                     entries[key] = Entry(loaded, timeSource.markNow())
                 }
             }
         } catch (failure: Throwable) {
-            val failed = currentCoroutineContext().isActive
-            synchronized(entries) {
-                if (failed) {
-                    finish(key, pending)
-                } else {
-                    pending.attempt = CompletableDeferred()
-                    pending.running = false
-                }
+            if (context.isActive) {
+                val failed = synchronized(entries) { pending.waiters.toList().also { finish(key, pending) } }
+                failed.forEach { it.completeExceptionally(failure) }
             }
-            if (failed) attempt.completeExceptionally(failure) else attempt.complete(null)
             throw failure
         }
-        attempt.complete(loaded)
+        waiters.forEach { it.complete(loaded) }
         return loaded
     }
 
     /** Frees the slot. Returns false if an invalidation has already detached the load. */
     private fun finish(key: K, pending: PendingLoad<V>): Boolean {
-        pending.finished = true
+        pending.loader = null
         activeLoads--
         return pendingLoads.remove(key, pending)
     }

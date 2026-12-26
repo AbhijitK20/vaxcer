@@ -3,9 +3,11 @@ package org.vaxcer.cache
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -226,6 +228,29 @@ class LocalCacheTest {
         first.cancelAndJoin()
         assertEquals(listOf(1, 1, 1), waiters.map { it.await() })
         assertEquals(1, limited.get("item"))
+    }
+
+    @Test
+    fun `a new caller cannot take over a cancelled load before its waiters`() = runTest {
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(3) { index -> async(start = UNDISPATCHED) { cache.getOrLoad("item") { index } } }
+        first.cancel()
+        // This caller runs after the cancelled one leaves and before the waiters resume.
+        val newcomer = async { cache.getOrLoad("item") { error("Unexpected load") } }
+        assertEquals(listOf(0, 0, 0), waiters.awaitAll())
+        assertEquals(0, newcomer.await())
+    }
+
+    @Test
+    fun `a waiter cancelled before it takes over passes the load to the next waiter`() = runTest {
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val next = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        val remaining = async(start = UNDISPATCHED) { cache.getOrLoad("item") { 1 } }
+        first.cancel()
+        // This runs after the cancelled caller leaves and before the next one resumes.
+        launch { next.cancel() }
+        assertEquals(1, remaining.await())
+        assertTrue(next.isCancelled)
     }
 
     @Test
