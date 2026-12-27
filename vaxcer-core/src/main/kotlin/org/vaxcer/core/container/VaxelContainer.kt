@@ -2,11 +2,14 @@ package org.vaxcer.core.container
 
 import org.vaxcer.core.Component
 import org.vaxcer.core.EventPublisher
+import org.vaxcer.core.env.ConfigurationException
 import org.vaxcer.core.env.Environment
 import org.slf4j.LoggerFactory
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.reflect.KClass
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Container for singleton Vaxels.
@@ -22,6 +25,7 @@ public class VaxelContainer(
     private val creating = LinkedHashSet<String>()
     private val created = ArrayList<CreatedVaxel>()
     private val missingModuleKeys = mutableMapOf<String, String>()
+    private val missingTypeKeys = HashMap<KClass<*>, String>()
 
     /** Register a startup observer before scanning. No dependency graph is retained by default. */
     public var observer: VaxelObserver? = null
@@ -45,17 +49,23 @@ public class VaxelContainer(
         registerInstance("vaxelContainer", this)
         registerInstance("environment", environment)
         register(VaxelDefinition("eventPublisher", EventPublisher::class, fallback = true, source = "Vaxcer default") {
-            ApplicationEvents()
+            val timeout = environment.property<Duration>(AFTER_COMMIT_SHUTDOWN_TIMEOUT) ?: 10.seconds
+            if (timeout.isNegative()) throw ConfigurationException("$AFTER_COMMIT_SHUTDOWN_TIMEOUT must not be negative")
+            ApplicationEvents(timeout)
         })
     }
 
     // ---------- Registration ----------
 
-    /** Test a module's activation key. Keep only its name when startup diagnostics are enabled. */
-    public fun hasModuleProperty(module: String, key: String): Boolean {
+    /**
+     * Test a module's activation key. Keep only its name when startup diagnostics are enabled.
+     * If a required Vaxel of one of the [provided] types is missing at refresh, the error names the absent key.
+     */
+    public fun hasModuleProperty(module: String, key: String, vararg provided: KClass<*>): Boolean {
         check(state == State.REGISTERING) { "Check module properties before refresh" }
         if (environment[key] != null) return true
         if (environment.sourcesOf(key) != null) missingModuleKeys[module] = key
+        provided.forEach { missingTypeKeys[it] = key }
         return false
     }
 
@@ -265,12 +275,12 @@ public class VaxelContainer(
         )
     }
 
-    private fun noCandidateMessage(point: InjectionPoint<*>): String =
-        if (point.qualifier != null) {
-            "No Vaxel named '${point.qualifier}' matches ${point.description}"
-        } else {
-            "No Vaxel matches ${point.description}. Check that the class has @Component or @Service and is in a scanned package"
-        }
+    private fun noCandidateMessage(point: InjectionPoint<*>): String {
+        if (point.qualifier != null) return "No Vaxel named '${point.qualifier}' matches ${point.description}"
+        val hint = missingTypeKeys[point.type]?.let { "Set '$it', or exclude the components that require this type" }
+            ?: "Check that the class has @Component or @Service and is in a scanned package"
+        return "No Vaxel matches ${point.description}. $hint"
+    }
 
     public fun <T : Any> get(type: KClass<T>, qualifier: String? = null): T =
         resolve(InjectionPoint(type, qualifier = qualifier))!!
@@ -297,6 +307,14 @@ public class VaxelContainer(
 
     // ---------- Shutdown ----------
 
+    /**
+     * Waits up to `vaxcer.events.after-commit.shutdown-timeout` for running after-commit listeners, then cancels them.
+     * The HTTP server calls it before it stops its event loops. [close] also calls it.
+     */
+    public fun awaitAfterCommitListeners() {
+        (instances["eventPublisher"] as? ApplicationEvents)?.awaitAfterCommit()
+    }
+
     override fun close() {
         if (state == State.CLOSED) return
         state = State.CLOSED
@@ -304,6 +322,8 @@ public class VaxelContainer(
     }
 
     private fun destroyCreated() {
+        // Listeners can still use other Vaxels, such as connection pools, until they finish.
+        awaitAfterCommitListeners()
         (instances["eventPublisher"] as? ApplicationEvents)?.clear()
         for (vaxel in created.asReversed()) {
             for (callback in vaxel.destroy) {
@@ -319,6 +339,7 @@ public class VaxelContainer(
     }
 
     private companion object {
+        private const val AFTER_COMMIT_SHUTDOWN_TIMEOUT = "vaxcer.events.after-commit.shutdown-timeout"
         private val log = LoggerFactory.getLogger(VaxelContainer::class.java)
     }
 }
