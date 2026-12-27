@@ -63,7 +63,9 @@ The generator reads default-group Jakarta Validation constraints on DTO properti
 
 In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
 
-The generator infers response formats from the element type of a `Flow<T>`. For an ordinary stream it lists the default format, a JSON array, SSE, and NDJSON. For `Flow<ServerSentEvent<T>>` it lists only SSE. With [`@Produces`](./formats), it lists the declared media types. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
+The generator lists the default [streaming format](./streaming) first. For `Flow<String>` and `Flow<ByteArray>`, it also lists a JSON array, SSE, and NDJSON. For other object streams, the JSON array is the default. For `Flow<ServerSentEvent<T>>`, it lists only SSE.
+
+With [`@Produces`](./formats), the generator lists only the declared media types. For example, `application/json; charset=UTF-8` and `application/vnd.example+json` keep their declared names and use the JSON array schema for a stream. With the default codec, each `ByteArray` in the array is an array of integers. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
 
 A controller function gets the `operationId` `Controller.function` and a tag with the controller name. If several operations would share an ID, later ones get a number, such as `Controller.function_1`. The generator skips a number if the result is the ID of another function. A lambda route contributes only its path variables automatically.
 

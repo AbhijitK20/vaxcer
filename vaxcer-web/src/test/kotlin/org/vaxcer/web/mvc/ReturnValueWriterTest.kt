@@ -45,6 +45,16 @@ class ReturnValueWriterTest {
     private suspend fun HttpResponse.text() = stream!!.toList().joinToString("") { it.decodeToString() }
 
     @Test
+    fun `declared JSON media types encode each byte chunk as an integer array`() = runTest {
+        for (mediaType in listOf("application/json; charset=UTF-8", "application/vnd.example+json")) {
+            val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<Flow<ByteArray>>(), listOf(mediaType))
+            val response = writer.write(flowOf("hello".encodeToByteArray(), byteArrayOf()), mockk<HttpRequest>())
+            assertEquals(mediaType, response.headers[HttpHeaders.CONTENT_TYPE])
+            assertEquals("[[104,101,108,108,111],[]]", response.text())
+        }
+    }
+
+    @Test
     fun `the response content type determines the stream encoding`() = runTest {
         val cases = mapOf(
             "application/x-ndjson; charset=UTF-8" to "1\n2\n",

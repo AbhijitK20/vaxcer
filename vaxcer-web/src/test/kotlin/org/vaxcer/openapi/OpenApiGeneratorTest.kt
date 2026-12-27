@@ -5,6 +5,7 @@ import org.vaxcer.web.annotation.CookieValue
 import org.vaxcer.web.annotation.FormField
 import org.vaxcer.web.annotation.Pagination
 import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.Produces
 import org.vaxcer.web.annotation.RateLimit
 import org.vaxcer.web.annotation.RequestBody
 import org.vaxcer.web.annotation.RequestHeader
@@ -16,6 +17,7 @@ import io.mockk.mockk
 import org.vaxcer.web.mvc.HandlerInfo
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpResponse
+import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.StandardHttpStatus
 import org.vaxcer.web.http.HttpMethod.GET
@@ -112,6 +114,12 @@ class OpenApiGeneratorTest {
         fun stream(): Flow<User> = emptyFlow()
         fun text(): Flow<String> = emptyFlow()
         fun bytes(): Flow<ByteArray> = emptyFlow()
+
+        @Produces("application/json; charset=UTF-8", "application/vnd.example+json", "application/pdf")
+        fun declaredBytes(): Flow<ByteArray> = emptyFlow()
+
+        @Produces("application/json", "Application/Vnd.Example+Json")
+        fun declaredText(): ResponseEntity<Flow<String>> = error("unused")
 
         fun groups(): Groups<Status?> = error("unused")
 
@@ -392,6 +400,29 @@ class OpenApiGeneratorTest {
                 assertEquals(mapOf("itemSchema" to bytes), content("/bytes")["application/x-ndjson"])
                 assertEquals("object", at("paths", "/users", "get", "responses", "200", "content", "text/event-stream", "itemSchema", "type", source = doc))
             }
+        }
+    }
+
+    @Test
+    fun `declared JSON stream formats keep their media type and share the array schema`() {
+        val router = Router()
+        val controller = UserController()
+        router.documentedRoute(UserController::class, GET, "/bytes", controller::declaredBytes)
+        router.documentedRoute(UserController::class, GET, "/text", controller::declaredText)
+        for (version in listOf("3.1.0", "3.2.0", "3.2.1")) {
+            val doc = OpenApiGenerator(version).generate(router.routes)
+            fun content(path: String) = at("paths", path, "get", "responses", "200", "content", source = doc)
+            val bytes = mapOf("schema" to arraySchema(arraySchema(mapOf("type" to "integer", "format" to "int32"))))
+            val text = mapOf("schema" to arraySchema(mapOf("type" to "string")))
+            assertEquals(
+                mapOf(
+                    "application/json; charset=UTF-8" to bytes,
+                    "application/vnd.example+json" to bytes,
+                    "application/pdf" to emptyMap<String, Any?>(),
+                ),
+                content("/bytes"),
+            )
+            assertEquals(mapOf("application/json" to text, "Application/Vnd.Example+Json" to text), content("/text"))
         }
     }
 
