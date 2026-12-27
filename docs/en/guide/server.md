@@ -204,6 +204,7 @@ With `graceful`, the server stops in this order:
    - HTTP/2: The server sends `GOAWAY` to stop new streams and closes the connection when the active streams finish.
    - WebSocket: Sessions close with 1001 (Going Away).
 4. The server waits up to `shutdown-grace-period` for requests in progress. After that, it cancels the remaining requests and closes the connections.
+5. The server waits up to `vaxcer.events.after-commit.shutdown-timeout` for running [after-commit listeners](./di#after-commit). After that, it cancels the remaining listeners and shuts down the event loops. This wait is separate from `shutdown-grace-period`, so include it when you set the Kubernetes termination grace period.
 
 With `immediate`, the server skips steps 3 and 4 and closes open connections at once. A `shutdownGracePeriod` set in code takes precedence over both settings.
 

@@ -109,6 +109,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.blocking.detection` | `true` | Enable event loop blocking detection |
 | `vaxcer.blocking.warn-threshold` | `200ms` | Log a warning when a coroutine runs on an event loop without suspending for this long |
 | `vaxcer.di.mode` | `auto` | `auto` uses KSP definitions when available. `generated` requires generated definitions. `reflection` uses reflection |
+| `vaxcer.events.after-commit.shutdown-timeout` | `10s` | Longest wait at shutdown for running [after-commit listeners](../guide/di#after-commit). The remaining listeners are then cancelled. `0s` does not wait. Negative values are rejected |
 
 ## Local shell and diagnostic commands {#local-shell}
 
@@ -310,3 +311,16 @@ For a usage example, see [HTTP sessions](../guide/security#sessions).
 | `vaxcer.csrf.ignored-paths` | Empty list | Paths that the filter does not check. `*` matches one segment, and a trailing `**` matches the rest of the path |
 
 For a usage example, see [CSRF protection](../guide/security#csrf).
+
+## vaxcer.form-login (vaxcer-security) {#form-login-vaxcer-security}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.form-login.enabled` | `false` | Sign users in with a user name and a password. Requires `vaxcer.session.enabled = true` and `vaxcer.csrf.enabled = true`. Cannot be combined with `vaxcer.security.enabled` |
+| `vaxcer.form-login.login-page` | `/login` | Path of the application's login page |
+| `vaxcer.form-login.processing-path` | `/login` | `POST` path that checks the user name and password |
+| `vaxcer.form-login.logout-path` | `/logout` | `POST` path that signs the user out |
+| `vaxcer.form-login.default-target` | `/` | Path to open after sign-in if the user did not open a protected page first |
+| `vaxcer.form-login.routes` | Empty list | Access policies by registered method and path pattern. Same format as `vaxcer.security.routes` |
+
+[Form login](../guide/security#form-login)
