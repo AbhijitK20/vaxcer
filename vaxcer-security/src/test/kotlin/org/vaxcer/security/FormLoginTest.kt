@@ -7,8 +7,7 @@ import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.routing.Router
 import org.vaxcer.web.routing.routes
 import kotlinx.coroutines.runBlocking
@@ -65,7 +64,7 @@ class FormLoginTest {
         }
         access.afterRoutesRegistered()
         val filters = listOf(SessionFilter(SessionProperties(), store), CsrfFilter(csrf))
-        return WebHandler(router, DefaultErrorHandler(JacksonJsonCodec(defaultJsonMapper())), filters, access)
+        return WebHandler(router, DefaultErrorHandler(KotlinxJsonCodec()), filters, access)
     }
 
     /** A browser that keeps the session cookie. */
