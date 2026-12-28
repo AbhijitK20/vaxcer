@@ -1,12 +1,16 @@
 package org.vaxcer.cache
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -209,13 +213,98 @@ class LocalCacheTest {
     }
 
     @Test
-    fun `cancelling the loading caller cancels the shared result and allows retry`() = runTest {
-        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
-        val waiter = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+    fun `cancelling the loading caller lets one waiter load for the others`() = runTest {
+        val limited = LocalCache<String, Int>(1, 5.seconds, maxConcurrentLoads = 1)
+        var loads = 0
+        val first = async(start = UNDISPATCHED) { limited.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(3) {
+            async(start = UNDISPATCHED) {
+                limited.getOrLoad("item") {
+                    delay(1.seconds)
+                    ++loads
+                }
+            }
+        }
         first.cancelAndJoin()
-        assertFailsWith<CancellationException> { waiter.await() }
+        assertEquals(listOf(1, 1, 1), waiters.map { it.await() })
+        assertEquals(1, limited.get("item"))
+    }
+
+    @Test
+    fun `a new caller cannot take over a cancelled load before its waiters`() = runTest {
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(3) { index -> async(start = UNDISPATCHED) { cache.getOrLoad("item") { index } } }
+        first.cancel()
+        // This caller runs after the cancelled one leaves and before the waiters resume.
+        val newcomer = async { cache.getOrLoad("item") { error("Unexpected load") } }
+        assertEquals(listOf(0, 0, 0), waiters.awaitAll())
+        assertEquals(0, newcomer.await())
+    }
+
+    @Test
+    fun `a waiter cancelled before it takes over passes the load to the next waiter`() = runTest {
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val next = async(start = UNDISPATCHED) { cache.getOrLoad("item") { error("Unexpected load") } }
+        val remaining = async(start = UNDISPATCHED) { cache.getOrLoad("item") { 1 } }
+        first.cancel()
+        // This runs after the cancelled caller leaves and before the next one resumes.
+        launch { next.cancel() }
+        assertEquals(1, remaining.await())
+        assertTrue(next.isCancelled)
+    }
+
+    @Test
+    fun `an immediate failure after a takeover reaches every waiter`() = runTest {
+        var loads = 0
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(3) {
+            async(start = UNDISPATCHED) {
+                assertFailsWith<IllegalStateException> { cache.getOrLoad("item") { error("Load ${++loads} failed") } }
+            }
+        }
+        first.cancelAndJoin()
+        assertEquals(List(3) { "Load 1 failed" }, waiters.map { it.await().message })
+        assertEquals(2, cache.getOrLoad("item") { 2 })
+    }
+
+    @Test
+    fun `a takeover of an invalidated load does not store its value`() = runTest {
+        val first = async(start = UNDISPATCHED) { cache.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(2) { async(start = UNDISPATCHED) { cache.getOrLoad("item") { 1 } } }
+        cache.invalidate("item")
+        first.cancelAndJoin()
+        assertEquals(listOf(1, 1), waiters.map { it.await() })
         assertNull(cache.get("item"))
         assertEquals(2, cache.getOrLoad("item") { 2 })
+    }
+
+    @Test
+    fun `a takeover keeps the slot until the last caller leaves`() = runTest {
+        val limited = LocalCache<String, Int>(1, 5.seconds, maxConcurrentLoads = 1)
+        val first = async(start = UNDISPATCHED) { limited.getOrLoad("item") { awaitCancellation() } }
+        val waiters = List(2) { async(start = UNDISPATCHED) { limited.getOrLoad("item") { awaitCancellation() } } }
+        first.cancel()
+        testScheduler.runCurrent()
+        assertFailsWith<CacheLoadRejectedException> { limited.getOrLoad("other") { error("Unexpected load") } }
+        // One waiter leads the load now. Both leave before the last one can take over.
+        waiters.forEach { it.cancel() }
+        testScheduler.runCurrent()
+        assertEquals(1, limited.getOrLoad("other") { 1 })
+        assertEquals(2, limited.getOrLoad("item") { 2 })
+    }
+
+    @Test
+    fun `a timeout inside the loader reaches the waiters as a failure`() = runTest {
+        val first = async(start = UNDISPATCHED) {
+            assertFailsWith<TimeoutCancellationException> {
+                cache.getOrLoad("item") { withTimeout(1.seconds) { awaitCancellation() } }
+            }
+        }
+        val waiter = async(start = UNDISPATCHED) {
+            assertFailsWith<TimeoutCancellationException> { cache.getOrLoad("item") { error("Unexpected load") } }
+        }
+        first.await()
+        waiter.await()
     }
 
     @Test
