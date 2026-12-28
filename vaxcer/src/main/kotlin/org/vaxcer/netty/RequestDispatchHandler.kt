@@ -373,7 +373,7 @@ internal class RequestDispatchHandler(
             }
         }
         if (head) {
-            ctx.write(start)
+            ctx.write(start).addListener(ChannelFutureListener.CLOSE_ON_FAILURE)
             finish(ctx, reuse, body)
             return
         }
@@ -406,7 +406,7 @@ internal class RequestDispatchHandler(
     }
 
     private fun writeStream(ctx: ChannelHandlerContext, message: Any): ChannelFuture =
-        writeTimeout?.write(message) ?: ctx.writeAndFlush(message)
+        writeTimeout?.write(message) ?: ctx.writeAndFlush(message).addListener(ChannelFutureListener.CLOSE_ON_FAILURE)
 
     /** Flushes the end of the stream and checks whether the connection can be reused. */
     private fun finish(ctx: ChannelHandlerContext, keepAlive: Boolean, body: NettyBodyStream?) {
