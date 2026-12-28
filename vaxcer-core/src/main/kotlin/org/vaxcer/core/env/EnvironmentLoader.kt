@@ -29,6 +29,8 @@ import java.io.InputStream
 import java.nio.charset.CharacterCodingException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Collections
+import java.util.IdentityHashMap
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -77,12 +79,16 @@ public class EnvironmentLoader(
         fun environment(files: List<ConfigFile>, active: List<String>, final: Boolean = false): Environment {
             val bindings = buildMap { files.forEach { putAll(it.bindings) } }
             val keys = if (final) ConfigurationMetadata.load(classLoader) else null
-            val sources = high + mapEnvironment(bindings, keys, warn) + files.asReversed().map { it.source }
+            val sources = buildList {
+                addAll(high)
+                add(this@EnvironmentLoader.mapEnvironment(bindings, keys, warn))
+                files.asReversed().mapTo(this) { it.source }
+            }
             if (keys != null) {
                 for (source in high) keys.check(source, warn)
-                for (file in files) {
-                    keys.check(file.source, warn)
-                    for (binding in file.bindings.values) keys.warnIfUnknown(binding.key, file.source.name, warn)
+                for ((val source, val fileBindings = bindings) in files) {
+                    keys.check(source, warn)
+                    for (binding in fileBindings.values) keys.warnIfUnknown(binding.key, source.name, warn)
                 }
             }
             // A placeholder must not revive a missing binding through an exact environment name.
@@ -121,7 +127,7 @@ public class EnvironmentLoader(
             append(". Rename 'application' files to 'profile' (such as 'profile.toml' or 'profile-{profile}.toml'); support continues through vaxcer 1.6.0.")
             if (conflicts.isNotEmpty()) {
                 append(" Conflicting files at the same location: ")
-                append(conflicts.joinToString("; ") { (legacy, current) -> "$legacy < ${current.joinToString()}" })
+                append(conflicts.joinToString("; ") { [legacy, current] -> "$legacy < ${current.joinToString()}" })
                 append(" ('profile' files override only the keys they define).")
             }
         })
@@ -143,7 +149,7 @@ public class EnvironmentLoader(
         val result = LinkedHashMap<String, String>()
         val literalKeys = mutableSetOf<String>()
         val explicitNames = bindings.values.mapTo(mutableSetOf()) { it.name }
-        for ((name, value) in environmentVariables) {
+        for ([name, value] in environmentVariables) {
             val key = PropertyKeys.fromEnvironmentVariable(name) ?: continue
             if (PropertyKeys.canonical(key) !in bindings) {
                 // An explicitly bound variable can have an unrelated inferred name. Check its target in the file.
@@ -151,11 +157,11 @@ public class EnvironmentLoader(
                 result[key] = value
             }
         }
-        for (binding in bindings.values) {
-            val value = environmentVariables[binding.name] ?: continue
-            if (binding.ignoreBlank && value.isBlank()) continue
-            result[binding.key] = value
-            if (binding.literal) literalKeys += binding.key
+        for ((val key, val name, val literal, val ignoreBlank) in bindings.values) {
+            val value = environmentVariables[name] ?: continue
+            if (ignoreBlank && value.isBlank()) continue
+            result[key] = value
+            if (literal) literalKeys += key
         }
         return PropertySource("environment variables", result, literalKeys)
     }
@@ -199,7 +205,7 @@ public class EnvironmentLoader(
 
     private fun parse(name: String, extension: String, input: InputStream): ConfigFile {
         try {
-            val (properties, bindings) = when (extension) {
+            val [properties, bindings] = when (extension) {
                 "toml" -> parseToml(input)
                 "yaml", "yml" -> parseYaml(name, input)
                 "json" -> parseJson(name, input)
@@ -224,14 +230,14 @@ public class EnvironmentLoader(
     }
 
     private fun tomlValue(value: Any?): Any? = when (value) {
-        is TomlTable -> value.entrySet().associate { (k, v) -> k to tomlValue(v) }
+        is TomlTable -> value.entrySet().associate { [k, v] -> k to tomlValue(v) }
         else -> value
     }
 
     private fun flattenToml(prefix: String, value: Any, into: MutableMap<String, String>) {
         if (prefix == ENV_BINDINGS) return
         when (value) {
-            is TomlTable -> for ((key, item) in value.entrySet()) {
+            is TomlTable -> for ([key, item] in value.entrySet()) {
                 val seg = segment(key) { value.inputPositionOf(listOf(key)).toString() }
                 flattenToml(if (prefix.isEmpty()) seg else "$prefix.$seg", item, into)
             }
@@ -471,7 +477,7 @@ public class EnvironmentLoader(
             JSON_NUMBER.matches(content) -> JsonNumber(content)
             else -> throw JsonSyntaxException(-1)
         }
-        is JsonObject -> mapValues { (_, v) -> v.toValue() }
+        is JsonObject -> mapValues { [_, v] -> v.toValue() }
         is JsonArray -> map { it.toValue() }
     }
 
@@ -483,28 +489,45 @@ public class EnvironmentLoader(
     }
 
     private fun mergeBindings(into: MutableMap<String, EnvBinding>, parsed: Map<String, EnvBinding>) {
-        for ((canonical, binding) in parsed) {
+        for ([canonical, binding] in parsed) {
             require(into.put(canonical, binding) == null) { "Duplicate environment binding for property '${binding.key}'" }
         }
     }
 
-    private fun flattenMap(prefix: String, value: Any?, into: MutableMap<String, String>) {
+    private fun flattenMap(
+        prefix: String,
+        value: Any?,
+        into: MutableMap<String, String>,
+        ancestors: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap()),
+    ) {
         if (prefix == ENV_BINDINGS) return
         when (value) {
             null -> Unit
-            is Map<*, *> -> for ((rawKey, item) in value) {
-                val key = rawKey?.toString() ?: continue
-                val seg = segment(key)
-                flattenMap(if (prefix.isEmpty()) seg else "$prefix.$seg", item, into)
+            is Map<*, *> -> {
+                require(ancestors.add(value)) { "Circular reference at '$prefix'" }
+                try {
+                    for ([rawKey, item] in value) {
+                        val key = rawKey?.toString() ?: continue
+                        val seg = segment(key)
+                        flattenMap(if (prefix.isEmpty()) seg else "$prefix.$seg", item, into, ancestors)
+                    }
+                } finally {
+                    ancestors.remove(value)
+                }
             }
             is List<*> -> {
-                if (value.isEmpty()) into[prefix] = ""
-                value.forEachIndexed { index, item ->
-                    val itemPath = "$prefix[$index]"
-                    require(item != null) { "List item '$itemPath' cannot be null" }
-                    val sizeBefore = into.size
-                    flattenMap(itemPath, item, into)
-                    require(into.size > sizeBefore) { "List item '$itemPath' must define at least one non-null property" }
+                require(ancestors.add(value)) { "Circular reference at '$prefix'" }
+                try {
+                    if (value.isEmpty()) into[prefix] = ""
+                    value.forEachIndexed { index, item ->
+                        val itemPath = "$prefix[$index]"
+                        require(item != null) { "List item '$itemPath' cannot be null" }
+                        val sizeBefore = into.size
+                        flattenMap(itemPath, item, into, ancestors)
+                        require(into.size > sizeBefore) { "List item '$itemPath' must define at least one non-null property" }
+                    }
+                } finally {
+                    ancestors.remove(value)
                 }
             }
             else -> if (prefix.isNotEmpty()) into[prefix] = value.toString()
@@ -571,7 +594,7 @@ public class EnvironmentLoader(
             val rawKey = if (child.tagName == "entry" && child.hasAttribute("key")) child.getAttribute("key") else child.tagName
             grouped.getOrPut(segment(rawKey)) { ArrayList() }.add(child)
         }
-        for ((seg, items) in grouped) {
+        for ([seg, items] in grouped) {
             val path = if (prefix.isEmpty()) seg else "$prefix.$seg"
             if (items.size > 1 || items.any { it.getAttribute("list") == "true" }) {
                 items.forEachIndexed { index, child -> flattenXml("$path[$index]", child, into, bindings) }
@@ -620,7 +643,7 @@ public class EnvironmentLoader(
         if (raw == null) return emptyMap()
         require(raw is Map<*, *>) { "Expected a binding table under $ENV_BINDINGS" }
         return buildMap {
-            for ((rawKey, options) in raw) {
+            for ([rawKey, options] in raw) {
                 val key = rawKey?.toString().orEmpty()
                 require(key.isNotBlank() && options is Map<*, *>) {
                     "Expected a binding table for property '$key' under $ENV_BINDINGS"

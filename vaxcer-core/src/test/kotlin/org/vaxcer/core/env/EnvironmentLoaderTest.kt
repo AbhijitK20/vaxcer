@@ -446,6 +446,35 @@ class EnvironmentLoaderTest {
     }
 
     @Test
+    fun `YAML allows shared aliases across separate paths and rejects cyclic aliases with the file name`() {
+        val env = load(
+            "profile.yaml" to """
+                defaults: &endpoint
+                  port: 9090
+                ports: &ports
+                  - 80
+                  - 443
+                primary: *endpoint
+                secondary: *endpoint
+                backupPorts: *ports
+            """,
+        )
+        assertEquals(Endpoint(9090), env.property<Endpoint>("primary"))
+        assertEquals(Endpoint(9090), env.property<Endpoint>("secondary"))
+        assertEquals(listOf(80, 443), env.property<List<Int>>("backupPorts"))
+
+        for ((yaml, cyclePath) in listOf(
+            "app: &app\n  next: *app" to "app.next",
+            "&root\nself: *root" to "self",
+            "items: &items\n  - *items" to "items[0]",
+        )) {
+            val error = assertFailsWith<ConfigurationException>(yaml) { load("profile.yaml" to yaml) }
+            assertContains(error.message.orEmpty(), "classpath:profile.yaml")
+            assertContains(error.message.orEmpty(), cyclePath)
+        }
+    }
+
+    @Test
     fun `malformed YAML JSON and XML files and XML DOCTYPE declarations fail with the file name`() {
         assertEquals("8080", load("profile.yaml" to "---\nport: 8080\n...")["port"])
         assertEquals(emptyList(), load("profile.yaml" to "")["port"]?.let { listOf(it) } ?: emptyList())
