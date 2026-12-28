@@ -16,6 +16,11 @@ import org.vaxcer.web.http.HttpStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.slf4j.MDCContext
 import kotlin.test.assertEquals
@@ -37,7 +42,14 @@ class TracingFilterTest {
         method: HttpMethod = HttpMethod.GET,
         respond: () -> HttpResponse = { HttpResponse.status(HttpStatus.OK) },
     ) = runBlocking {
-        val request = object : HttpRequest {
+        filter.filter(request(path, *headers, method = method)) {
+            mdcTraceId = currentCoroutineContext()[MDCContext]?.contextMap?.get(TRACE_ID_MDC_KEY)
+            respond()
+        }
+    }
+
+    private fun request(path: String, vararg headers: Pair<String, String>, method: HttpMethod = HttpMethod.GET) =
+        object : HttpRequest {
             override val method = method
             override val path = path
             override val headers = HttpHeaders.of(*headers)
@@ -46,11 +58,6 @@ class TracingFilterTest {
             override val body = ByteArray(0)
             override val remoteAddress = "198.51.100.1"
         }
-        filter.filter(request) {
-            mdcTraceId = currentCoroutineContext()[MDCContext]?.contextMap?.get(TRACE_ID_MDC_KEY)
-            respond()
-        }
-    }
 
     @Test
     fun `when a request supplies a trace parent then the server span and logging context continue its trace`() {
@@ -90,5 +97,34 @@ class TracingFilterTest {
         assertEquals(StatusCode.ERROR, span.status.statusCode)
         val attributes = span.events.single().attributes.asMap().mapKeys { it.key.key }
         assertEquals(mapOf("exception.type" to IllegalStateException::class.java.name), attributes)
+    }
+
+    @Test
+    fun `when the caller cancels before the response then the server span status stays unset`() {
+        runBlocking {
+            val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                filter.filter(request("/slow")) { awaitCancellation() }
+            }
+            job.cancelAndJoin()
+        }
+        assertEquals(StatusCode.UNSET, exporter.finishedSpanItems.single().status.statusCode)
+    }
+
+    @Test
+    fun `when the caller cancels a response stream then the server span status stays unset`() {
+        runBlocking {
+            val response = filter.filter(request("/events")) { HttpResponse(stream = flow { awaitCancellation() }) }
+            val job = launch(start = CoroutineStart.UNDISPATCHED) { response.stream!!.collect {} }
+            job.cancelAndJoin()
+        }
+        assertEquals(StatusCode.UNSET, exporter.finishedSpanItems.single().status.statusCode)
+    }
+
+    @Test
+    fun `when a timeout cancels the request then the server span records an error`() {
+        runBlocking {
+            withTimeoutOrNull(10) { filter.filter(request("/slow")) { awaitCancellation() } }
+        }
+        assertEquals(StatusCode.ERROR, exporter.finishedSpanItems.single().status.statusCode)
     }
 }

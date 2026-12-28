@@ -17,8 +17,11 @@ import org.vaxcer.web.http.HttpHeader
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.slf4j.MDCContext
 import kotlinx.coroutines.withContext
 import org.slf4j.MDC
@@ -35,6 +38,9 @@ private val exceptionType = AttributeKey.stringKey("exception.type")
 internal fun Span.recordExceptionType(failure: Throwable) {
     addEvent("exception", Attributes.of(exceptionType, failure.javaClass.name))
 }
+
+internal suspend fun isCallerCancellation(failure: Throwable): Boolean =
+    failure is CancellationException && !currentCoroutineContext().isActive
 
 /**
  * Starts a SERVER span for each request and continues the trace from W3C `traceparent` headers (or the configured propagators).
@@ -69,7 +75,7 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
             }
         } catch (e: Throwable) {
             span.recordExceptionType(e)
-            span.setStatus(StatusCode.ERROR)
+            if (!isDisconnect(e)) span.setStatus(StatusCode.ERROR)
             span.end()
             throw e
         }
@@ -80,17 +86,22 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
         val stream = response.stream
         // The server never collects the stream of a HEAD response.
         if (stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
-            finish(span, response.status.code, failure = null)
+            finish(span, response.status.code, failure = null, disconnected = false)
             return response
         }
-        val traced = stream.onCompletion { cause -> finish(span, response.status.code, cause) }
+        val traced = stream.onCompletion { cause ->
+            finish(span, response.status.code, cause, disconnected = cause != null && isDisconnect(cause))
+        }
         return HttpResponse(response.status, response.headers, response.body, traced, response.webSocket)
     }
 
-    private fun finish(span: Span, status: Int, failure: Throwable?) {
+    private suspend fun isDisconnect(failure: Throwable): Boolean =
+        isCallerCancellation(failure) && failure !is TimeoutCancellationException
+
+    private fun finish(span: Span, status: Int, failure: Throwable?, disconnected: Boolean) {
         span.setAttribute("http.response.status_code", status.toLong())
         if (failure != null) span.recordExceptionType(failure)
-        if (status >= 500 || failure != null) span.setStatus(StatusCode.ERROR)
+        if (status >= 500 || (failure != null && !disconnected)) span.setStatus(StatusCode.ERROR)
         span.end()
     }
 

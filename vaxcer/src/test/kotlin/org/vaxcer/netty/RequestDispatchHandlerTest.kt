@@ -3,10 +3,14 @@ package org.vaxcer.netty
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelOutboundHandlerAdapter
+import io.netty.channel.ChannelPromise
 import io.netty.channel.embedded.EmbeddedChannel
 import io.netty.handler.codec.http.DefaultFullHttpRequest
 import io.netty.handler.codec.http.DefaultHttpRequest
 import io.netty.handler.codec.http.FullHttpResponse
+import io.netty.handler.codec.http.HttpContent
 import io.netty.handler.codec.http.HttpHeaderNames
 import io.netty.handler.codec.http.HttpMethod
 import io.netty.handler.codec.http.HttpUtil
@@ -14,20 +18,27 @@ import io.netty.handler.codec.http.HttpVersion
 import io.netty.handler.codec.http.LastHttpContent
 import io.netty.handler.codec.http.HttpResponse as NettyResponse
 import io.netty.handler.timeout.IdleStateEvent
+import io.netty.util.ReferenceCountUtil
 import org.vaxcer.web.WebHandler
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.server.ServerConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.isActive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.net.InetSocketAddress
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class RequestDispatchHandlerTest {
@@ -274,5 +285,49 @@ class RequestDispatchHandlerTest {
         val headers = channel.readOutbound<NettyResponse>().headers()
         assertEquals("chunked", headers.get(HttpHeaderNames.TRANSFER_ENCODING))
         assertTrue(channel.isActive)
+    }
+
+    @Test
+    fun `when a stream write fails with an IOException then the stream is cancelled`() {
+        var cause: Throwable? = null
+        var active = true
+        channel.pipeline().addFirst(object : ChannelOutboundHandlerAdapter() {
+            override fun write(ctx: ChannelHandlerContext, msg: Any, promise: ChannelPromise) {
+                if (msg !is HttpContent) {
+                    ctx.write(msg, promise)
+                    return
+                }
+                ReferenceCountUtil.release(msg)
+                promise.setFailure(IOException("Connection reset by peer"))
+            }
+        })
+        coEvery { web.handle(any()) } returns HttpResponse.stream(
+            flowOf(byteArrayOf(1)).onCompletion {
+                cause = it
+                active = currentCoroutineContext().isActive
+            },
+        )
+
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/stream"))
+        channel.runPendingTasks()
+
+        assertIs<CancellationException>(cause)
+        assertFalse(active)
+        assertFalse(channel.isActive)
+    }
+
+    @Test
+    fun `when a response stream exceeds its declared length then it fails with an IOException`() {
+        var cause: Throwable? = null
+        coEvery { web.handle(any()) } returns HttpResponse(
+            headers = HttpHeaders.of("Content-Length" to "1"),
+            stream = flowOf(byteArrayOf(1, 2)).onCompletion { cause = it },
+        )
+
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/stream"))
+        channel.runPendingTasks()
+
+        assertIs<IOException>(cause)
+        assertFalse(channel.isActive)
     }
 }

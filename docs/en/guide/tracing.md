@@ -36,13 +36,13 @@ Without an `OpenTelemetry` Vaxel, the module uses `GlobalOpenTelemetry`. Without
 | Name | The method and registered route pattern, such as `GET /users/{id}`. A request that matches no route uses the method alone. |
 | Kind | `SERVER` |
 | Attributes | `http.request.method`, `http.route`, `url.path`, `url.scheme`, `client.address`, `user_agent.original`, `http.response.status_code` |
-| Errors | Status 500 or higher sets the span status to `ERROR` |
+| Errors | Status 500 or higher sets the span status to `ERROR`. A failure also sets `ERROR`, including a request timeout. A cancellation such as a client disconnect or a response write timeout does not. A disconnect while a streaming response is still reading the request body can still set `ERROR`. |
 
 For a streaming response, the span ends when the stream ends. The query string is not recorded. With [forwarded headers](./server#behind-a-reverse-proxy) enabled, `client.address` and `url.scheme` hold the original client's values.
 
 ## Client spans
 
-The default `WebClient` and its `@HttpClient` proxies create a `CLIENT` span and add a `traceparent` header for each call. `url.full` preserves the percent-encoded path but omits user information, the query, and the fragment. A status code of 400 or higher sets the span status to `ERROR`.
+The default `WebClient` and its `@HttpClient` proxies create a `CLIENT` span and add a `traceparent` header for each call. `url.full` preserves the percent-encoded path but omits user information, the query, and the fragment. A status code of 400 or higher and a failed call set the span status to `ERROR`. A call that the caller cancels, including with `withTimeout`, does not.
 
 ## Exception events
 
