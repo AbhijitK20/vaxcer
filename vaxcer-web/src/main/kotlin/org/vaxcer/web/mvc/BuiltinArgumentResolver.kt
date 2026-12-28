@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.map
 import java.math.BigInteger
 import kotlin.reflect.KClass
-import kotlin.reflect.jvm.javaType
 
 /**
  * Built-in parameter binding rules.
@@ -131,24 +130,8 @@ internal class BuiltinArgumentResolver(
                 else if (parameter.classifier == Set::class) files.toSet() else files
             }
         }
-        if (type in COLLECTIONS) {
-            val element = elementType(parameter)
-                ?: throw IllegalStateException("$parameter: cannot determine the collection element type")
-            val converter = StringConverters.converterFor(element)
-                ?: throw IllegalStateException("$parameter: cannot convert a string to ${element.simpleName}")
-            return ArgumentBinder { request ->
-                val raw = Form.cached(request).fields[name].orEmpty()
-                if (raw.isEmpty() && (parameter.hasDefault || parameter.isNullable)) missing(parameter, description)
-                else raw.map { convert(converter, it, element, description) }.let { if (parameter.classifier == Set::class) it.toSet() else it }
-            }
-        }
-        val converter = StringConverters.converterFor(type)
-            ?: throw IllegalStateException("$parameter: cannot convert a string to ${type.simpleName}")
-        val isString = type == String::class
-        return ArgumentBinder { request ->
-            val raw = Form.cached(request).field(name)
-            if (raw == null || (raw.isEmpty() && !isString)) missing(parameter, description) else convert(converter, raw, type, description)
-        }
+        if (type in COLLECTIONS) return multiple(parameter, description) { Form.cached(it).fields[name].orEmpty() }
+        return single(parameter, type, description) { Form.cached(it).field(name) }
     }
 
     private fun single(
@@ -156,7 +139,7 @@ internal class BuiltinArgumentResolver(
         type: KClass<*>,
         description: String,
         strict: Boolean = false,
-        read: (HttpRequest) -> String?,
+        read: suspend (HttpRequest) -> String?,
     ): ArgumentBinder {
         val converter = converterFor(parameter, type, strict)
         val emptyIsMissing = !strict && type != String::class
@@ -174,7 +157,7 @@ internal class BuiltinArgumentResolver(
         parameter: MethodParameter,
         description: String,
         strict: Boolean = false,
-        read: (HttpRequest) -> List<String>,
+        read: suspend (HttpRequest) -> List<String>,
     ): ArgumentBinder {
         val element = elementType(parameter)
             ?: throw IllegalStateException("$parameter: cannot determine the collection element type")
@@ -247,12 +230,11 @@ internal class BuiltinArgumentResolver(
             String::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.bodyAsText() }
             ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
-        val javaType = parameter.type.javaType
         return ArgumentBinder { request ->
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) unsupported(contentType)
-            codec.read(request.body, javaType)
+            codec.read(request.body, parameter.type)
                 ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
         }
     }
@@ -277,7 +259,6 @@ internal class BuiltinArgumentResolver(
         if (elementClass == ByteArray::class) return ArgumentBinder { streamOf(it) }
         if (elementClass == String::class) return ArgumentBinder { request -> lines(streamOf(request)).map { it.toString(Charsets.UTF_8) } }
 
-        val javaType = element.javaType
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !isNdjson(contentType)) {
@@ -287,10 +268,10 @@ internal class BuiltinArgumentResolver(
             lines(streamOf(request)).map { bytes ->
                 line++
                 try {
-                    codec.read(bytes, javaType)
+                    codec.read(bytes, element)
                 } catch (e: BindingException) {
                     throw BindingException("Request body line $line: ${e.message}", e)
-                } ?: throw BindingException("Null JSON value on request body line $line")
+                } ?: if (element.isMarkedNullable) null else throw BindingException("Null JSON value on request body line $line")
             }
         }
     }

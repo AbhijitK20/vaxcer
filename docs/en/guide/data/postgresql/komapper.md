@@ -12,7 +12,7 @@ Apply the KSP plugin in the application's `build.gradle.kts`. The Komapper proce
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 ```
 
@@ -57,6 +57,8 @@ suspend fun byId(komapper: KomapperAdapter, id: Long): CatalogBook? = komapper.t
 Open the outer transaction with `komapper.transaction`. Inside the block, `db.sql`, `db.table`, and `db.transactional` on the same pool use Komapper's active connection. Run queries in sequence. Komapper rolls back both sets of changes if an exception escapes the block.
 
 Starting a Komapper transaction inside `db.transactional` throws an exception if the active transaction has a different owner. vaxcer queries do not automatically join separate transactions opened through `komapper.database`.
+
+`AFTER_COMMIT` listeners for events published in the block run after the outermost transaction commits. If the caller is cancelled during the commit, the outcome is unknown. Events of a rollback-only transaction are discarded. [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit)
 
 To customize the session or type mappings, pass a `R2dbcDatabaseConfig` to `KomapperAdapter(client, config)`. For transaction sharing, the session's connection factory must be the vaxcer pool or expose that pool through R2DBC's `Wrapped`.
 

@@ -22,11 +22,15 @@ dependencies {
     api(project(":vaxcer-runtime"))
     api(project(":vaxcer-web"))
     implementation(libs.slf4j.api)
+    // LogbackDefaults needs the API to compile. Applications can still exclude Logback at runtime.
+    compileOnly(libs.logback.classic)
     runtimeOnly(libs.logback.classic)
 
     api(platform(libs.netty.bom))
     implementation(libs.netty.codec.http)
     implementation(libs.netty.codec.http2)
+    // Only applications that enable HTTP/3 need the platform-specific QUIC libraries.
+    compileOnly(libs.netty.codec.http3)
     implementation(libs.netty.handler)
     api(libs.netty.transport)
     compileOnly(libs.netty.classes.epoll)
@@ -42,8 +46,11 @@ dependencies {
     // Only applications that use the default SMTP sender need a Jakarta Mail provider.
     compileOnly(libs.jakarta.mail.api)
 
-    testImplementation(libs.jakarta.mail.api)
     testImplementation(libs.logback.classic)
+    testImplementation(libs.jakarta.mail.api)
+    testImplementation(libs.netty.codec.http3) {
+        exclude(group = "io.netty", module = "netty-codec-native-quic")
+    }
     testRuntimeOnly(libs.angus.mail)
     // Exercise validator bootstrap with the EL API present and no implementation.
     testRuntimeOnly(libs.jakarta.el.api)

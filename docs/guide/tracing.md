@@ -36,13 +36,17 @@ class TelemetryConfiguration {
 | 이름 | `GET /users/{id}`처럼 메서드와 등록한 경로 패턴. 경로를 찾지 못한 요청은 메서드만 씁니다. |
 | 종류 | `SERVER` |
 | 속성 | `http.request.method`, `http.route`, `url.path`, `url.scheme`, `client.address`, `user_agent.original`, `http.response.status_code` |
-| 오류 | 상태 코드 500 이상이면 span 상태를 `ERROR`로 지정 |
+| 오류 | 상태 코드 500 이상이면 span 상태를 `ERROR`로 지정합니다. 처리에 실패하거나 요청 시간이 초과돼도 `ERROR`로 지정합니다. 클라이언트가 연결을 끊으면 지정하지 않으며, 스트리밍 응답이 요청 본문을 읽는 중이어도 같습니다. 응답 쓰기 시간 초과나 서버 종료로 요청이 끊기는 것처럼 서버가 시작한 취소는 `ERROR`로 지정합니다. |
 
 스트리밍 응답의 span은 스트림이 끝날 때 닫힙니다. 쿼리 문자열은 기록하지 않습니다. [forwarded 헤더 처리](./server#리버스-프록시-뒤에서-실행하기)를 켜면 `client.address`와 `url.scheme`은 원래 클라이언트의 값입니다.
 
 ## 클라이언트 span
 
-기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시는 호출마다 `CLIENT` span을 만들고 `traceparent` 헤더를 붙입니다. `url.full`에는 쿼리 문자열을 넣지 않습니다. 응답 상태가 400 이상이면 span 상태를 `ERROR`로 지정합니다.
+기본 `WebClient`와 이를 사용하는 `@HttpClient` 프록시는 호출마다 `CLIENT` span을 만들고 `traceparent` 헤더를 추가합니다. `url.full`에서 사용자 정보, 쿼리 문자열, 프래그먼트를 빼고 경로의 퍼센트 인코딩은 유지합니다. 응답 코드가 400 이상이거나 호출에 실패하면 span 상태를 `ERROR`로 설정합니다. `withTimeout`을 포함해 호출자가 취소한 호출은 `ERROR`로 설정하지 않습니다.
+
+## 예외 기록
+
+서버와 클라이언트의 HTTP span은 `exception` 이벤트에 예외 클래스 이름(`exception.type`)만 기록합니다. 예외 메시지와 스택 트레이스에는 인증 정보나 요청 URL이 포함될 수 있어 기록하지 않습니다.
 
 ## 로그에 trace ID 남기기
 

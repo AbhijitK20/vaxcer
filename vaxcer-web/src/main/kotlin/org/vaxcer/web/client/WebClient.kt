@@ -12,9 +12,9 @@ import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.bodyLines
 import org.vaxcer.web.http.isNdjson
-import org.vaxcer.web.json.JacksonJsonCodec
+import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -36,7 +36,9 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.Flow.Subscription
-import kotlin.reflect.javaType
+import kotlin.reflect.KType
+import kotlin.reflect.full.withNullability
+import kotlin.reflect.jvm.javaType
 import kotlin.reflect.typeOf
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -86,7 +88,7 @@ public class WebClient private constructor(
     private val owner: Boolean,
     public val baseUrl: String?,
     @PublishedApi internal val codec: JsonCodec,
-    private val defaultHeaders: Map<String, String>,
+    private val defaultHeaders: HttpHeaders,
     public val options: WebClientOptions,
     private val interceptors: List<ClientInterceptor>,
 ) : AutoCloseable {
@@ -95,9 +97,9 @@ public class WebClient private constructor(
     public fun withBaseUrl(baseUrl: String): WebClient =
         WebClient(http, false, validateBaseUrl(baseUrl), codec, defaultHeaders, options, interceptors)
 
-    /** Shares the connection pool and adds the [name] header to every request, for example to send an authentication token. */
+    /** Shares the connection pool and sets a default header. Header names are case-insensitive. */
     public fun withHeader(name: String, value: String): WebClient =
-        WebClient(http, false, baseUrl, codec, defaultHeaders + (name to value), options, interceptors)
+        WebClient(http, false, baseUrl, codec, defaultHeaders.copy().apply { this[name] = value }, options, interceptors)
 
     public fun withHeader(header: HttpHeader, value: String): WebClient = withHeader(header.fieldName, value)
 
@@ -116,7 +118,7 @@ public class WebClient private constructor(
             encodePath(uriVariables[index++].toString())
         }
         require(index == uriVariables.size) { "URI '$uri' has $index variables but received ${uriVariables.size} values" }
-        return ClientRequest(this, method, expanded).apply { defaultHeaders.forEach { (k, v) -> header(k, v) } }
+        return ClientRequest(this, method, expanded, defaultHeaders.copy())
     }
 
     internal fun resolve(path: String): URI {
@@ -183,7 +185,7 @@ public class WebClient private constructor(
 
         public fun create(
             baseUrl: String? = null,
-            codec: JsonCodec = JacksonJsonCodec(defaultJsonMapper()),
+            codec: JsonCodec = KotlinxJsonCodec(),
             options: WebClientOptions = WebClientOptions(),
             interceptors: List<ClientInterceptor> = emptyList(),
         ): WebClient {
@@ -191,7 +193,7 @@ public class WebClient private constructor(
                 .connectTimeout(options.connectTimeout.toJavaDuration())
                 .followRedirects(if (options.followRedirects) JdkHttpClient.Redirect.NORMAL else JdkHttpClient.Redirect.NEVER)
                 .build()
-            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, emptyMap(), options, interceptors.toList())
+            return WebClient(http, true, baseUrl?.let(::validateBaseUrl), codec, HttpHeaders(), options, interceptors.toList())
         }
 
         private fun validateBaseUrl(url: String): String {
@@ -209,8 +211,8 @@ public class ClientRequest internal constructor(
     private val client: WebClient,
     public val method: HttpMethod,
     private val path: String,
+    internal val headers: HttpHeaders,
 ) {
-    internal val headers: HttpHeaders = HttpHeaders.of()
     private val query = ArrayList<Pair<String, String>>()
     internal var body: ByteArray? = null
         private set
@@ -237,8 +239,13 @@ public class ClientRequest internal constructor(
     }
 
     /** Sends the object as JSON. */
-    public fun body(value: Any): ClientRequest = apply {
-        body = client.codec.write(value)
+    public fun body(value: Any): ClientRequest = jsonBody(client.codec.write(value))
+
+    /** Use the declared type when the JSON body contains type arguments or polymorphic values. */
+    public fun body(value: Any, type: KType): ClientRequest = jsonBody(client.codec.write(value, type))
+
+    private fun jsonBody(bytes: ByteArray): ClientRequest = apply {
+        body = bytes
         if (HttpHeaders.CONTENT_TYPE !in headers) headers[HttpHeaders.CONTENT_TYPE] = JsonCodec.CONTENT_TYPE
     }
 
@@ -280,11 +287,13 @@ public class ClientRequest internal constructor(
     /** Throws [WebClientDecodingException] if the body is JSON `null` and [T] does not allow null. */
     public suspend inline fun <reified T> retrieve(): T {
         val type = typeOf<T>()
-        @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return retrieve(type.javaType, type.isMarkedNullable) as T
+        return retrieve(type) as T
     }
 
+    public suspend fun retrieve(type: KType): Any? = exchange().requireSuccess().bodyAs(type)
+
+    // Previously compiled inline retrieve<T>() calls this overload.
     @PublishedApi
     internal suspend fun retrieve(type: Type, nullable: Boolean): Any? = exchange().requireSuccess().bodyAs(type, nullable)
 
@@ -293,25 +302,29 @@ public class ClientRequest internal constructor(
      * maximum response size as a per-line byte limit. Cancelling collection cancels the HTTP subscription.
      */
     public inline fun <reified T : Any> retrieveNdjson(): Flow<T> {
-        @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return retrieveNdjson(typeOf<T>().javaType) as Flow<T>
+        return retrieveNdjson(typeOf<T>()) as Flow<T>
     }
 
     /** Reads newline-delimited values of [type], preserving parameterized types. */
     public fun retrieveNdjson(type: Type): Flow<Any> =
         stream(MediaType.APPLICATION_NDJSON) { response, limit -> response.ndjson(type, limit) }
 
+    public fun retrieveNdjson(type: KType): Flow<Any> =
+        stream(MediaType.APPLICATION_NDJSON) { response, limit -> response.ndjson(type.javaType, limit, type) }
+
     /** Reads UTF-8 server-sent events. String data is returned as text, and other types are decoded as JSON. */
     public inline fun <reified T : Any> retrieveSse(): Flow<ServerSentEvent<T>> {
-        @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return retrieveSse(typeOf<T>().javaType) as Flow<ServerSentEvent<T>>
+        return retrieveSse(typeOf<T>()) as Flow<ServerSentEvent<T>>
     }
 
     /** Reads server-sent events with data of [type]. Each collection sends a fresh request. */
     public fun retrieveSse(type: Type): Flow<ServerSentEvent<Any>> =
         stream(MediaType.TEXT_EVENT_STREAM) { response, limit -> response.sse(type, limit) }
+
+    public fun retrieveSse(type: KType): Flow<ServerSentEvent<Any>> =
+        stream(MediaType.TEXT_EVENT_STREAM) { response, limit -> response.sse(type.javaType, limit, type) }
 
     private fun <T> stream(accept: String, read: (ClientResponse, Long) -> Flow<T>): Flow<T> {
         val snapshot = copyRequest()
@@ -329,8 +342,7 @@ public class ClientRequest internal constructor(
         }
     }
 
-    private fun copyRequest(): ClientRequest = ClientRequest(client, method, path).also { copy ->
-        headers.forEach { name, value -> copy.headers.add(name, value) }
+    private fun copyRequest(): ClientRequest = ClientRequest(client, method, path, headers.copy()).also { copy ->
         copy.query.addAll(query)
         copy.body = body
         copy.timeout = timeout
@@ -343,10 +355,15 @@ public class ClientRequest internal constructor(
         return response.requireSuccess().bodyAs(type)
     }
 
+    public suspend fun retrieveOrNull(type: KType): Any? {
+        val response = exchange()
+        if (response.status.code == 404) return null
+        return response.requireSuccess().bodyAs(type.withNullability(true))
+    }
+
     public suspend inline fun <reified T : Any> retrieveOrNull(): T? {
-        @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return retrieveOrNull(typeOf<T>().javaType) as T?
+        return retrieveOrNull(typeOf<T?>()) as T?
     }
 
     override fun toString(): String = "$method $path"
@@ -383,14 +400,24 @@ public class ClientResponse internal constructor(
      * Discards the body for `Unit`, returns text for `String` or bytes for `ByteArray`, and decodes other types as JSON.
      * Throws [WebClientDecodingException] if the response cannot supply the requested JSON value.
      */
-    public fun bodyAs(type: Type): Any? = when (type) {
+    public fun bodyAs(type: Type): Any? = decodeBody(type, null)
+
+    public fun bodyAs(type: KType): Any? =
+        decodeBody(type.javaType, type) ?: if (type.isMarkedNullable) null else throw WebClientDecodingException(method, uri, "Response body is null, expected $type")
+
+    // Previously compiled inline body<T>() calls this overload.
+    @PublishedApi
+    internal fun bodyAs(type: Type, nullable: Boolean): Any? =
+        bodyAs(type) ?: if (nullable) null else throw WebClientDecodingException(method, uri, "Response body is null, expected $type")
+
+    private fun decodeBody(type: Type, kotlinType: KType?): Any? = when (type) {
         Unit::class.java, Void::class.java, Void.TYPE -> Unit
         String::class.java -> bodyAsString()
         ByteArray::class.java -> body
         else -> {
             if (body.isEmpty()) throw WebClientDecodingException(method, uri, "Empty response body")
             try {
-                codec.read(body, type)
+                readJson(body, type, kotlinType)
             } catch (e: BindingException) {
                 throw WebClientDecodingException(method, uri, "Cannot decode response body as ${type.typeName}", e)
             }
@@ -400,17 +427,15 @@ public class ClientResponse internal constructor(
     /** Throws [WebClientDecodingException] if the body is JSON `null` and [T] does not allow null. */
     public inline fun <reified T> body(): T {
         val type = typeOf<T>()
-        @OptIn(ExperimentalStdlibApi::class)
         @Suppress("UNCHECKED_CAST")
-        return bodyAs(type.javaType, type.isMarkedNullable) as T
+        return bodyAs(type) as T
     }
 
-    @PublishedApi
-    internal fun bodyAs(type: Type, nullable: Boolean): Any? =
-        bodyAs(type) ?: if (nullable) null else throw WebClientDecodingException(method, uri, "Response body is null, expected ${type.typeName}")
+    private fun readJson(bytes: ByteArray, type: Type, kotlinType: KType?): Any? =
+        if (kotlinType == null) codec.read(bytes, type) else codec.read(bytes, kotlinType)
 
-    internal fun sse(type: Type, limit: Long): Flow<ServerSentEvent<Any>> = flow {
-        if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
+    internal fun sse(type: Type, limit: Long, kotlinType: KType? = null): Flow<ServerSentEvent<Any>> = flow {
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) return@flow
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
         if (contentType == null || baseType(contentType) != MediaType.TEXT_EVENT_STREAM) {
             throw WebClientException("$method $uri expected text/event-stream, got ${contentType ?: "no Content-Type"}")
@@ -423,7 +448,7 @@ public class ClientResponse internal constructor(
                 emit(event)
             } else {
                 val data = try {
-                    codec.read(event.data!!.encodeToByteArray(), type)
+                    readJson(event.data!!.encodeToByteArray(), type, kotlinType)
                 } catch (e: BindingException) {
                     throw WebClientDecodingException(method, uri, "Cannot decode SSE event $number as ${type.typeName}", e)
                 } ?: throw WebClientDecodingException(method, uri, "Null data at SSE event $number")
@@ -437,8 +462,8 @@ public class ClientResponse internal constructor(
         throw failure
     }
 
-    internal fun ndjson(type: Type, limit: Long): Flow<Any> = flow {
-        if (method == HttpMethod.HEAD || status.code == 204 || status.code == 205) return@flow
+    internal fun ndjson(type: Type, limit: Long, kotlinType: KType? = null): Flow<Any> = flow {
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) return@flow
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
         if (contentType != null && !isNdjson(contentType)) {
             throw WebClientException("$method $uri expected an NDJSON response, got $contentType")
@@ -450,7 +475,7 @@ public class ClientResponse internal constructor(
             .collect { line ->
                 number++
                 val value = try {
-                    codec.read(line, type)
+                    readJson(line, type, kotlinType)
                 } catch (e: BindingException) {
                     throw WebClientException("$method $uri returned invalid JSON at record $number", e)
                 }

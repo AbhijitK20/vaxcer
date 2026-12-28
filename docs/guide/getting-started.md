@@ -1,14 +1,19 @@
 ---
-description: Gradle로 vaxcer를 설치하고 첫 HTTP 요청 보내기
+description: GitHub 템플릿이나 CLI로 프로젝트를 만들거나 기존 Gradle 앱에 vaxcer를 추가하는 방법
 ---
 
 # 시작하기
 
-JDK 25로 컨트롤러를 작성하고 `/greet/kim`에 요청을 보냅니다. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
+JDK 25를 설치하세요. 새 프로젝트는 GitHub나 터미널에서 만들 수 있습니다.
+
+- [GitHub 템플릿](./project-templates)으로 Gradle 또는 Maven 프로젝트를 만들면 `/hello` 예제를 바로 실행할 수 있습니다.
+- [CLI](./project-cli)로 Gradle 프로젝트를 만들 때는 패키지 이름과 필요한 기능을 지정할 수 있습니다.
+
+아래 예제에서는 기존 Kotlin/JVM 프로젝트에 vaxcer를 추가하고 `/greet/kim`에 요청을 보냅니다.
 
 ## 의존성
 
-새 프로젝트가 필요하면 [CLI로 Gradle 래퍼가 포함된 앱을 생성하세요](./project-cli). 기존 Kotlin 앱에는 JDK 25와 Gradle 래퍼를 준비하고 `build.gradle.kts`에 아래 설정을 추가하세요.
+Gradle 래퍼가 있는 프로젝트의 `build.gradle.kts`에 다음 설정을 추가하세요. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
 
 릴리스 버전은 [Maven Central의 배포 목록](https://central.sonatype.com/artifact/org.vaxcer/vaxcer/versions)에서 확인하세요. `main`의 소스로 예제를 실행하려면 [로컬 체크아웃을 연결하세요](#build-from-source).
 
@@ -16,6 +21,7 @@ JDK 25로 컨트롤러를 작성하고 `/greet/kim`에 요청을 보냅니다. �
 // build.gradle.kts
 plugins {
     kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     application
 }
 
@@ -28,6 +34,61 @@ dependencies {
     implementation("org.vaxcer:vaxcer:1.5.0")
 }
 ```
+
+## 첫 애플리케이션
+
+`src/main/kotlin/com/example/App.kt`에 다음 코드를 저장하세요.
+
+```kotlin
+package com.example
+
+import kotlinx.serialization.Serializable
+import org.vaxcer.core.Service
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+
+@Serializable
+data class Greeting(val message: String)
+
+@Service
+class GreetingService {
+    fun greet(name: String) = Greeting("hello, $name")
+}
+
+@Controller
+class GreetingController(private val service: GreetingService) {
+    @GetMapping("/greet/{name}")
+    suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
+}
+
+class App
+
+fun main() {
+    runVaxcer<App>().awaitTermination()
+}
+```
+
+직렬화 플러그인은 `@Serializable`을 붙인 `Greeting` 클래스의 [JSON 직렬화기](./json)를 생성합니다. `runVaxcer<App>()`은 `App`의 패키지와 하위 패키지를 스캔합니다. `GreetingController`는 생성자로 `GreetingService`를 받고, `/greet/{name}` 요청에 `Greeting`을 JSON으로 반환합니다.
+
+프로젝트 루트에서 서버를 시작하세요.
+
+```bash
+./gradlew run
+```
+
+서버 시작 로그에 포트 번호 `8080`이 표시되면 다른 터미널에서 `/greet/kim`에 요청을 보내세요.
+
+```bash
+curl localhost:8080/greet/kim
+```
+
+```json
+{"message":"hello, kim"}
+```
+
+[데이터베이스 연결](./data/rdb/), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
 
 ## BOM으로 모듈 버전 관리하기 {#bom}
 
@@ -74,59 +135,6 @@ Maven에서는 `dependencyManagement`에서 BOM을 가져오세요.
 </dependencies>
 ```
 
-## 첫 애플리케이션
-
-`src/main/kotlin/com/example/App.kt`에 다음 코드를 저장하세요.
-
-```kotlin
-package com.example
-
-import org.vaxcer.core.Service
-import org.vaxcer.runVaxcer
-import org.vaxcer.web.annotation.Controller
-import org.vaxcer.web.annotation.GetMapping
-import org.vaxcer.web.annotation.PathVariable
-
-data class Greeting(val message: String)
-
-@Service
-class GreetingService {
-    fun greet(name: String) = Greeting("hello, $name")
-}
-
-@Controller
-class GreetingController(private val service: GreetingService) {
-    @GetMapping("/greet/{name}")
-    suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
-}
-
-class App
-
-fun main() {
-    runVaxcer<App>().awaitTermination()
-}
-```
-
-`runVaxcer<App>()`은 `App`의 패키지와 하위 패키지를 스캔합니다. `GreetingController`는 생성자로 `GreetingService`를 받고, `/greet/{name}` 요청에 `Greeting`을 JSON으로 반환합니다.
-
-프로젝트 루트에서 서버를 시작하세요.
-
-```bash
-./gradlew run
-```
-
-다른 터미널에서 `/greet/kim`에 요청을 보내세요.
-
-```bash
-curl localhost:8080/greet/kim
-```
-
-```json
-{"message":"hello, kim"}
-```
-
-[데이터베이스 연결](./data/rdb/), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
-
 ## 개발 스냅샷 {#development-snapshot}
 
 필요한 변경이 스냅샷 저장소에 배포되었다면 그 빌드를 사용할 수 있습니다. 아래의 `<version>-SNAPSHOT`을 배포된 버전 전체로 바꾸세요. 개발 중인 버전은 `main`의 [`gradle.properties`](https://github.com/vaxcer/vaxcer/blob/main/gradle.properties)에서 `releaseVersion`으로 확인할 수 있습니다. `vaxcer-ksp`나 데이터 모듈을 함께 쓰면 해당 의존성에도 같은 스냅샷 버전을 지정하세요.
@@ -161,7 +169,7 @@ Gradle은 의존성에 적은 버전과 관계없이 vaxcer 모듈을 로컬 소
 
 ## 로깅 구현체 교체 {#replace-the-logging-provider}
 
-`vaxcer` 의존성은 런타임에 Logback을 가져옵니다. 로그 레벨과 출력 형식은 앱의 `src/main/resources/logback.xml`에서 설정하세요.
+`vaxcer` 의존성은 런타임에 Logback을 가져옵니다. 설정 파일이 없으면 콘솔에 `INFO` 이상의 로그를 출력합니다. `DEBUG` 로그를 보거나 출력 형식을 바꾸려면 앱에 `src/main/resources/logback.xml`을 추가하세요. 이 파일의 설정이 기본값보다 우선합니다.
 
 다른 SLF4J 2.x 구현체를 쓰려면 앱의 `build.gradle.kts`에서 기본 Logback을 제외하세요. 예를 들어 아래 설정은 앱 실행과 테스트에 `slf4j-simple`을 사용합니다. 앱에 원하는 구현체가 이미 있으면 제외 설정만 추가하세요.
 
@@ -236,7 +244,7 @@ vaxcer를 빌드하려면 JDK 25가 필요합니다. 애플리케이션은 Java 
 |---|---|---|
 | Java 런타임 | 25 이상 | 25 (CI), 27 (샘플 앱) |
 | Kotlin (사용하는 프로젝트의 컴파일러) | 2.4 이상 | 2.4.21, 2.5.0. 2.3 이하는 메타데이터 버전이 맞지 않아 컴파일되지 않습니다 |
-| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.15 |
+| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.16 |
 | GraalVM (네이티브 이미지) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | 운영체제 | JDK를 실행할 수 있는 운영체제 | Linux, macOS |
 
@@ -246,7 +254,7 @@ vaxcer를 빌드하려면 JDK 25가 필요합니다. 애플리케이션은 Java 
 |---|---|
 | kotlinx-coroutines | 1.11.0 |
 | Netty | 4.2.22.Final |
-| Jackson | 3.3.0 (`tools.jackson`, Jackson 2와 패키지가 다릅니다) |
+| kotlinx-serialization-json | 1.13.0 |
 | SLF4J | 2.x API. `vaxcer`의 기본 런타임 구현은 Logback입니다. [구현체 교체](#replace-the-logging-provider) |
 
 Linux용 epoll과 macOS용 kqueue 네이티브 라이브러리는 각각 x86_64와 aarch64용으로 제공됩니다. 그 밖의 환경에서는 NIO를 사용합니다.

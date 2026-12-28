@@ -1,6 +1,8 @@
 package org.vaxcer.tracing
 
 import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
@@ -12,10 +14,13 @@ import org.vaxcer.web.HttpExchangeObservation
 import org.vaxcer.web.filter.FilterChain
 import org.vaxcer.web.filter.WebFilter
 import org.vaxcer.web.http.HttpHeader
+import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.slf4j.MDCContext
 import kotlinx.coroutines.withContext
 import org.slf4j.MDC
@@ -25,6 +30,16 @@ public const val TRACE_ID_MDC_KEY: String = "traceId"
 
 /** MDC key for the ID of the current span. */
 public const val SPAN_ID_MDC_KEY: String = "spanId"
+
+private val exceptionType = AttributeKey.stringKey("exception.type")
+
+/** Exception messages and stack traces can include request URLs, credentials, and response bodies. */
+internal fun Span.recordExceptionType(failure: Throwable) {
+    addEvent("exception", Attributes.of(exceptionType, failure.javaClass.name))
+}
+
+internal suspend fun isCallerCancellation(failure: Throwable): Boolean =
+    failure is CancellationException && !currentCoroutineContext().isActive
 
 /**
  * Starts a SERVER span for each request and continues the trace from W3C `traceparent` headers (or the configured propagators).
@@ -41,6 +56,7 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
     private val propagator = openTelemetry.propagators.textMapPropagator
 
     override suspend fun filter(request: HttpRequest, chain: FilterChain): HttpResponse {
+        val exchange = currentCoroutineContext()[HttpExchangeObservation]
         val parent = propagator.extract(Context.root(), request, RequestGetter)
         val builder = tracer.spanBuilder(request.method.name)
             .setParent(parent)
@@ -58,28 +74,31 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
                 chain.proceed(request)
             }
         } catch (e: Throwable) {
-            span.recordException(e)
-            span.setStatus(StatusCode.ERROR)
+            span.recordExceptionType(e)
+            if (exchange?.disconnected != true) span.setStatus(StatusCode.ERROR)
             span.end()
             throw e
         }
-        currentCoroutineContext()[HttpExchangeObservation]?.route?.let { route ->
+        exchange?.route?.let { route ->
             span.updateName("${request.method.name} $route")
             span.setAttribute("http.route", route)
         }
         val stream = response.stream
-        if (stream == null || response.webSocket != null) {
-            finish(span, response.status.code, failure = null)
+        // The server never collects the stream of a HEAD response.
+        if (stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
+            finish(span, response.status.code, failure = null, disconnected = false)
             return response
         }
-        val traced = stream.onCompletion { cause -> finish(span, response.status.code, cause) }
+        val traced = stream.onCompletion { cause ->
+            finish(span, response.status.code, cause, disconnected = exchange?.disconnected == true)
+        }
         return HttpResponse(response.status, response.headers, response.body, traced, response.webSocket)
     }
 
-    private fun finish(span: Span, status: Int, failure: Throwable?) {
+    private fun finish(span: Span, status: Int, failure: Throwable?, disconnected: Boolean) {
         span.setAttribute("http.response.status_code", status.toLong())
-        if (failure != null) span.recordException(failure)
-        if (status >= 500 || failure != null) span.setStatus(StatusCode.ERROR)
+        if (failure != null) span.recordExceptionType(failure)
+        if (status >= 500 || (failure != null && !disconnected)) span.setStatus(StatusCode.ERROR)
         span.end()
     }
 

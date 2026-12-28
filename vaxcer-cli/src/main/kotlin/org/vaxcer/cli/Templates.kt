@@ -46,6 +46,7 @@ private fun Project.buildScript(): String = buildString {
     val version = versions.getProperty("vaxcer")
     appendLine("plugins {")
     appendLine("""    kotlin("jvm") version "${versions.getProperty("kotlin")}"""")
+    appendLine("""    kotlin("plugin.serialization") version "${versions.getProperty("kotlin")}"""")
     if (KSP in features) appendLine("""    id("com.google.devtools.ksp") version "${versions.getProperty("ksp")}"""")
     appendLine("    application")
     appendLine("}")
@@ -86,6 +87,8 @@ private fun Project.configuration(): String = buildString {
         |# url = "r2dbc:postgresql://localhost:5432/app"
         |# username = "app"
         |# password = "${'$'}{DB_PASSWORD}"
+        |# Uncomment to start while the database is unreachable. /health and /health/ready return 503 until it responds.
+        |# fail-fast = false
     """.trimMargin())
     if (REDIS in features) appendLine("""
         |# Start Redis and uncomment this section to connect.
@@ -126,7 +129,7 @@ private fun Project.readme(): String = buildString {
         Edit `src/main/resources/application.toml` to change the server configuration.
     """.trimIndent())
     appendLine()
-    if (POSTGRES in features) appendLine("- Create the `app` database and user in PostgreSQL, set `DB_PASSWORD`, and uncomment the datasource section.")
+    if (POSTGRES in features) appendLine("- Create the `app` database and user in PostgreSQL, set `DB_PASSWORD`, and uncomment the datasource section. To start the app without a database, see https://vaxcer.org/en/guide/data/rdb/#local-startup.")
     if (REDIS in features) appendLine("- Start Redis on port 6379 and uncomment the Redis section.")
     if (SECURITY in features) appendLine("- JWT authentication is disabled. Set the issuer, audience and JWKS URL for your provider. Uncomment the route policy and enable security to require a token for `GET /hello`.")
     if (OPENAPI in features) appendLine("- Visit `http://localhost:8080/openapi.json` or `http://localhost:8080/swagger-ui` to see the OpenAPI document.")

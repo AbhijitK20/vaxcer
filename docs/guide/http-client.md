@@ -8,6 +8,8 @@ description: 선언형 @HttpClient 인터페이스와 WebClient
 
 두 방식 모두 JDK의 논블로킹 `HttpClient`를 사용합니다. 응답이 오면 요청을 보낸 코루틴이 재개되고, 코루틴을 취소하면 HTTP 요청도 취소됩니다. 기본 설정에서는 서버가 다른 서비스를 호출할 때 처리 중인 요청의 ID를 `X-Request-Id` 헤더에 담습니다.
 
+주입받은 두 클라이언트는 앱의 [JSON 코덱](./json)을 함께 사용합니다. 기본 코덱을 쓰려면 직렬화 플러그인을 적용하고 `User`, `CreateUser` 같은 DTO에 `@Serializable`을 붙이세요.
+
 ## @HttpClient
 
 [KSP](./ksp#validation)는 빌드할 때 매핑을 검사합니다.
@@ -72,14 +74,15 @@ class PaymentGateway(webClient: WebClient) {
 
 - URI의 `{name}`에는 인자를 전달한 순서대로 인코딩해 넣습니다.
 - JSON 본문은 `body(value)`, 바이트 본문은 `body(bytes, contentType)`, 텍스트 본문은 `textBody(text)`로 지정합니다.
-- `textBody(text, contentType)`은 `contentType`의 `charset`으로 문자열을 인코딩합니다. `charset`을 생략하면 UTF-8을 사용합니다. 이때 `text/event-stream`을 제외한 `text/*` 타입에는 `charset=UTF-8`을 추가합니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 요청을 보내기 전에 `IllegalArgumentException`이 발생합니다.
+- 요청 본문에 제네릭이나 다형 타입을 쓰면 `body(pets, typeOf<List<Pet>>())`처럼 선언한 타입을 `WebClient`에 전달하세요. `kotlin.reflect.typeOf`를 임포트하세요. `@HttpClient` 메서드는 파라미터에 선언한 타입을 자동으로 전달합니다.
+- `textBody(text, contentType)`는 `contentType`의 `charset`을 따릅니다. 생략하면 UTF-8로 인코딩하고 `text/event-stream`을 제외한 `text/*`에 `charset=UTF-8`을 붙입니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 요청을 보내기 전에 `IllegalArgumentException`이 발생합니다.
 - `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 2xx 이외의 응답을 받으면 `WebClientResponseException`이 발생합니다. 예외의 `status`, `headers`, `body`에서 응답을 확인할 수 있습니다.
 - `exchange()`는 상태 코드와 관계없이 `ClientResponse`를 반환합니다. 본문은 `body<T>()`나 `bodyAsString()`으로 읽고, 성공 여부는 `requireSuccess()`로 검사합니다.
 - 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
 - `body<String>()`은 본문을 텍스트로, `body<ByteArray>()`는 바이트로 읽습니다. `body<Unit>()`은 본문을 버립니다. 세 타입 모두 빈 본문을 허용합니다.
-- `bodyAsString()`, `body<String>()`, `WebClientResponseException.body`는 응답의 `Content-Type`에 지정된 `charset`으로 본문을 읽습니다. 문자셋이 없거나 이름이 잘못됐거나 지원하지 않는 문자셋이면 UTF-8을 사용합니다.
+- `bodyAsString()`, `body<String>()`, `WebClientResponseException.body`는 응답의 `Content-Type`에 지정한 `charset`을 따릅니다. 문자셋이 없거나 유효하지 않거나 지원되지 않으면 UTF-8로 읽습니다.
 - `Item`처럼 JSON으로 읽는 타입은 본문이 비어 있거나 타입이 맞지 않으면 `WebClientDecodingException`이 발생합니다. 본문이 JSON 값 `null`이면 `body<Item?>()`은 `null`을 반환하고 `body<Item>()`은 예외를 던집니다. `retrieve<T>()`와 선언형 클라이언트도 같은 규칙을 따릅니다. 게이트웨이에서는 이 예외를 `@ExceptionHandler`로 처리해 502를 반환할 수 있습니다.
-- `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
+- `withBaseUrl`과 `withHeader`는 연결 풀을 공유하는 새 클라이언트를 반환합니다. `withHeader`는 헤더 이름의 대소문자를 구분하지 않고 마지막에 지정한 값을 씁니다.
 
 ## NDJSON 응답을 스트림으로 읽기 {#ndjson}
 
@@ -96,7 +99,9 @@ import org.vaxcer.web.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Order(val id: Long, val amount: Int)
 
 @HttpClient(url = "\${services.orders.url}")
@@ -140,7 +145,9 @@ import org.vaxcer.web.http.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Price(val symbol: String, val amount: Long)
 
 @HttpClient(url = "\${services.market.url}")
