@@ -90,7 +90,6 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## Limitations
 
-- A HEAD operation can show `content` for an explicit `@ApiResponse` body or an automatic `@RateLimit` 429 response. The server sends no body.
 - `Flow<String>` and `Flow<ByteArray>` support JSON arrays with `Accept: application/json`, but the inferred list omits that format.
 - For a contract that targets both 3.1 and 3.2, use absolute URIs for external references that depend on the 3.2 `$self` base URI, or set them per version in the customizer. When preparing 3.1 output, Vaxcer can inline a reusable media type from the same document. An external media type reference leaves the media type without a schema.
 - The route-based generator uses reflection. In a native image, `vaxcer-web` provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.

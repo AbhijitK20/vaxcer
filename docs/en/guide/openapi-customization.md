@@ -61,7 +61,7 @@ To describe the entire request body, add `@Schema(description = "...")` to the `
 
 Set `ApiExample.value` to one JSON value. For a JSON string in Kotlin, use `value = "\"missing\""`. Invalid JSON prevents startup.
 
-For `application/json`, `ApiContent` takes precedence over `type` and `ref` on `@ApiResponse`. For 1xx, 204, 205, and 304 responses, the generator keeps only the description and headers.
+For `application/json`, `ApiContent` takes precedence over `type` and `ref` on `@ApiResponse`. For HEAD operations and 1xx, 204, 205, and 304 responses, the generator ignores body settings and keeps only the description and headers.
 
 The example's `@ApiResponse` documents a 404. Configure the [error handler](./errors) to send the documented `application/problem+json` body when an order is missing.
 

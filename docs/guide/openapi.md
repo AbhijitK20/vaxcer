@@ -90,7 +90,6 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## 제한 사항
 
-- HEAD 응답에는 본문이 없지만 `@ApiResponse`로 지정한 본문과 `@RateLimit`이 추가한 429 응답에는 `content`가 표시됩니다.
 - `Flow<String>`과 `Flow<ByteArray>`는 `Accept: application/json`으로 JSON 배열을 요청할 수 있지만 자동 생성 목록에는 이 형식이 빠집니다.
 - 3.1과 3.2에서 같은 계약을 쓸 때 외부 참조가 3.2의 `$self`를 기준으로 한다면 절대 URI를 쓰거나 커스터마이저에서 버전별로 URI를 지정하세요. 3.1 문서를 준비할 때 같은 문서의 미디어 타입 참조는 해당 위치에 펼칠 수 있습니다. 외부 미디어 타입을 참조하면 미디어 타입 이름만 남습니다.
 - 라우트에서 문서를 생성할 때 리플렉션을 사용합니다. 네이티브 이미지에서는 `vaxcer-web`이 설정 클래스와 어노테이션의 리플렉션 메타데이터를 제공하고, [KSP](./ksp)가 컨트롤러와 파라미터, 반환 타입의 메타데이터를 생성합니다. KSP 없이 빌드하면 컨트롤러 타입을 직접 등록해야 합니다.

@@ -61,7 +61,7 @@ class OrderController(private val orders: OrderService) {
 
 `ApiExample.value`에는 JSON 값 하나를 적으세요. 예를 들어 JSON 문자열은 Kotlin에서 `value = "\"missing\""`으로 씁니다. JSON 형식이 잘못되면 앱이 시작되지 않습니다.
 
-`application/json`에 지정한 `ApiContent`는 `@ApiResponse`의 `type`과 `ref`보다 우선합니다. 1xx, 204, 205, 304 응답에는 본문 설정을 무시하고 설명과 헤더만 기록합니다.
+`application/json`에 지정한 `ApiContent`는 `@ApiResponse`의 `type`과 `ref`보다 우선합니다. HEAD 작업과 1xx, 204, 205, 304 응답에서는 본문 설정을 무시하고 설명과 헤더만 기록합니다.
 
 예제의 `@ApiResponse`는 404 응답을 문서화합니다. 주문을 찾지 못했을 때 예제와 같은 `application/problem+json` 본문을 보내려면 [오류 핸들러](./errors)를 설정하세요.
 
