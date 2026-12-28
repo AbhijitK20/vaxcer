@@ -38,7 +38,7 @@ Without an `OpenTelemetry` Vaxel, the module uses `GlobalOpenTelemetry`. Without
 | Attributes | `http.request.method`, `http.route`, `url.path`, `url.scheme`, `client.address`, `user_agent.original`, `http.response.status_code` |
 | Errors | Status 500 or higher sets the span status to `ERROR`. A failure also sets `ERROR`, including a request timeout. A client disconnect does not, including while a streaming response is reading the request body. A cancellation that the server starts does, such as a response write timeout or a shutdown that cuts off a request. |
 
-For a streaming response, the span ends when the stream ends. The query string is not recorded. With [forwarded headers](./server#behind-a-reverse-proxy) enabled, `client.address` and `url.scheme` hold the original client's values.
+For a streaming response, the span ends when the stream ends. Calls made inside the stream belong to the same trace. The query string is not recorded. With [forwarded headers](./server#behind-a-reverse-proxy) enabled, `client.address` and `url.scheme` hold the original client's values.
 
 ## Client spans
 
@@ -50,7 +50,7 @@ Server and client HTTP spans record only the exception class name (`exception.ty
 
 ## Trace IDs in logs
 
-While a request runs, the MDC keys `traceId` and `spanId` hold the current span's IDs. Add them to your log pattern.
+While a request runs, the MDC keys `traceId` and `spanId` hold the current span's IDs. This includes code that runs inside a response stream. Add them to your log pattern.
 
 ```xml
 <pattern>%d %-5level [%X{traceId}] %logger - %msg%n</pattern>
