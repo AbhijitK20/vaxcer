@@ -50,7 +50,7 @@ Vaxcer reads the file once during startup and checks that it contains a single J
 | `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, and unannotated scalar parameters | Path parameters are always required. Other scalar parameters are required if they have no default and their type is non-nullable. |
 | `@RequestBody` | Objects use JSON, strings use plain text, and byte arrays use binary. A `Flow<T>` of objects uses NDJSON. With [`@Consumes`](./formats#request-body), the generator lists each declared media type with the request body schema. |
 | `@FormField` | A `multipart/form-data` schema if a field is a file, otherwise `application/x-www-form-urlencoded` |
-| Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. HEAD operations and 1xx, 204, 205, and 304 responses have no body schema. |
+| Return type | The generator infers the response schema from `T` in `ResponseEntity<T>`, `Flow<T>`, and similar types. `@ResponseStatus` sets the status. The generator skips body inference for HEAD and for 1xx, 204, 205, and 304 responses. |
 | Data classes | `components.schemas` reflects `@SerialName`, `@Transient`, nullability, enums, and generic type arguments. |
 
 List and set parameters in the query or headers, and collection-valued form fields, are optional by default. For example, omitting `@RequestParam tags: List<String>` gives the handler an empty list. Adding `@Size(min = 1)` in the default validation group marks this parameter as required. For a nullable query parameter such as `List<String>?` that receives `null` when omitted, `@Size` alone leaves the parameter optional.
@@ -67,7 +67,7 @@ The generator lists the default [streaming format](./streaming) first. For `Flow
 
 With [`@Produces`](./formats), the generator lists only the declared media types. For example, `application/json; charset=UTF-8` and `application/vnd.example+json` keep their declared names and use the JSON array schema for a stream. With the default codec, each `ByteArray` in the array is an array of integers. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
 
-A controller function gets the `operationId` `Controller.function` and a tag with the controller name. If several operations would share an ID, later ones get a number, such as `Controller.function_1`. The generator skips a number if the result is the ID of another function. A lambda route contributes only its path variables automatically.
+The generator uses the controller name as the tag and `Controller.function` as the `operationId`. For duplicate IDs it appends a number, starting with `Controller.function_1` and skipping IDs reserved for other functions. For lambda routes it infers only path variables.
 
 ## Customize the generated document
 
