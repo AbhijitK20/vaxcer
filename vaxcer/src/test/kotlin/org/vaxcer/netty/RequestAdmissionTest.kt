@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -107,6 +108,53 @@ class RequestAdmissionTest {
         assertEquals(200, first.status())
         assertEquals(503, first.status())
         assertEquals(0, runtime.active)
+    }
+
+    @Test
+    fun `when the header write fails then an idle producer releases its slot`() {
+        checkFailedWrite(emitChunk = false)
+    }
+
+    @Test
+    fun `when a chunk write fails on a writable channel then the producer releases its slot`() {
+        checkFailedWrite(emitChunk = true)
+    }
+
+    private fun checkFailedWrite(emitChunk: Boolean) {
+        lateinit var pending: ChannelPromise
+        first.pipeline().addFirst(object : ChannelOutboundHandlerAdapter() {
+            override fun write(ctx: ChannelHandlerContext, msg: Any, promise: ChannelPromise) {
+                if (emitChunk && msg !is HttpContent) {
+                    ctx.write(msg, promise)
+                    return
+                }
+                if (msg is HttpContent) msg.release()
+                pending = promise
+            }
+        })
+        var cancelled = false
+        coEvery { web.handle(any()) } returns HttpResponse.stream(flow {
+            try {
+                if (emitChunk) emit(byteArrayOf(1))
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        })
+        first.request()
+        assertTrue(first.isWritable)
+        assertEquals(1, runtime.active)
+
+        pending.setFailure(IOException("Stream stopped"))
+        first.runPendingTasks()
+
+        assertFalse(first.isActive)
+        assertTrue(cancelled)
+        assertEquals(0, runtime.active)
+        verify(exactly = 1) { observer.activeRequests(-1) }
+        coEvery { web.handle(any()) } returns HttpResponse.ok("done")
+        second.request()
+        assertEquals(200, second.status())
     }
 
     @Test
