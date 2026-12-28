@@ -45,7 +45,13 @@ Send `{"display_name":"Ada"}` with `Content-Type: application/json` to `POST /pr
 
 A nullable property accepts JSON `null`. To allow clients to omit it, give it a default value. Malformed JSON, a missing required property, or a value of the wrong type produces HTTP 400. If no serializer is available for your DTO, check the plugin and `@Serializable` in the module that declares it. The default codec cannot infer the fields of an unannotated data class.
 
-Declare the full body type. For example, `List<Profile?>` accepts null elements and `List<Profile>` rejects them.
+## Null values in request bodies {#null-values}
+
+Declare the full body type. For example, if you send `[null]` to a handler that takes `List<Profile>`, the server returns HTTP 400 before calling the handler. The error identifies the element at `[0]`. Use `List<Profile?>` to accept null elements.
+
+For [NDJSON requests](./streaming), the server checks each record as the handler collects the `Flow`. The handler can process earlier records before it reaches an invalid one. The error includes the line number.
+
+## Collections and dynamic values {#collections}
 
 The default codec reads and writes `Iterable<T>` and `Sequence<T>` bodies as JSON arrays. It reads the entire array before it calls the handler. A serializer you register for either interface in the [application's `Json` instance](#json-mapper) takes precedence.
 
@@ -92,6 +98,8 @@ class JsonConfig {
 Add the library to your application and register an `org.vaxcer.web.json.JsonCodec` Vaxel. The controllers and the injected [HTTP client](./http-client) use your codec. Your codec determines which DTO annotations and build plugins you need.
 
 Implement `read(bytes: ByteArray, type: Type)` and `write(value: Any?)`. Import `java.lang.reflect.Type`. Throw `BindingException` for malformed request bodies. To use Kotlin type arguments and nullability, override the overloads that take a `KType` as well.
+
+After a custom codec decodes a JSON request, the server checks the declared type arguments in collections, arrays, map values, and Kotlin properties. It skips properties declared only by a polymorphic subtype. Error paths use `@SerialName` or the Kotlin property name. They omit map keys.
 
 ## Distinguish a missing PATCH field from null {#patch-fields}
 

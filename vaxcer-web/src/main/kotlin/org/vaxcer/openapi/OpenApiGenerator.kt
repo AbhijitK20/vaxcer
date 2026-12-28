@@ -27,6 +27,7 @@ import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.isConcrete
 import org.vaxcer.web.json.toJsonValue
 import org.vaxcer.web.mvc.HandlerInfo
+import org.vaxcer.web.mvc.substitute
 import org.vaxcer.web.routing.ApiVersionConfig
 import org.vaxcer.web.routing.Route
 import org.vaxcer.web.template.View
@@ -518,20 +519,6 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         return if (type.isMarkedNullable) nullable(value) else value
     }
 
-    private fun substitute(type: KType, bindings: Map<KTypeParameter, KType?>): KType {
-        if (bindings.isEmpty()) return type
-        val classifier = type.classifier ?: return type
-        if (classifier is KTypeParameter) {
-            val bound = bindings[classifier] ?: return type
-            return if (type.isMarkedNullable) bound.withNullability(true) else bound
-        }
-        val arguments = type.arguments.map { projection ->
-            val argument = projection.type ?: return@map projection
-            KTypeProjection(projection.variance, substitute(argument, bindings))
-        }
-        return if (arguments == type.arguments) type else classifier.createType(arguments, type.isMarkedNullable, type.annotations)
-    }
-
     @OptIn(ExperimentalSerializationApi::class)
     private fun component(classifier: KClass<*>, type: KType): String {
         val arguments = type.arguments.map { it.type }
@@ -548,7 +535,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         val constructorParameters = classifier.primaryConstructor?.parameters.orEmpty().associateBy { it.name }
         val descriptor = descriptor(type)
         if (descriptor?.isInline == true && constructorParameters.size == 1) {
-            val wrapped = substitute(constructorParameters.values.single().type, bindings)
+            val wrapped = constructorParameters.values.single().type.substitute(bindings)
             schemas[name] = documentSchema(valueSchema(wrapped), classifier.findAnnotation<Schema>())
             return name
         }
@@ -562,7 +549,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             if (property.findAnnotation<Transient>() != null) continue
             val serialName = property.findAnnotation<SerialName>()?.value ?: property.name
             val constructorParameter = constructorParameters[property.name]
-            val propertyType = substitute(property.returnType, bindings)
+            val propertyType = property.returnType.substitute(bindings)
             val jsonName: String
             val isRequired: Boolean
             if (fields != null) {
