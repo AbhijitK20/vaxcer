@@ -327,12 +327,12 @@ internal class NettyHttpServer(
         if (runtime.active > 0) log.warn("Cancelling {} requests that exceeded the shutdown grace period", runtime.active)
 
         quicClosed?.awaitUninterruptibly((deadline - System.nanoTime()).coerceAtLeast(0), TimeUnit.NANOSECONDS)
-        udpChannel?.close()?.syncUninterruptibly()
         stopExtensions { stop((deadline - System.nanoTime()).coerceAtLeast(0).nanoseconds) }
         runCatching { shutdown.awaitUninterruptibly(awaitAfterCommitListeners) }
             .onFailure { log.warn("Failed to wait for after-commit listeners", it) }
         // Cancel remaining coroutines and shut down the event loops.
         runtime.scope.cancel()
+        udpChannel?.close()?.syncUninterruptibly()
         runtime.stopLagSamplers()
         runtime.monitor?.close()
         workerGroup?.shutdownGracefully(0, 2, TimeUnit.SECONDS)?.syncUninterruptibly()

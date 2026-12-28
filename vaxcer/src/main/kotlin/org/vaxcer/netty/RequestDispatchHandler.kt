@@ -38,6 +38,8 @@ import org.vaxcer.web.websocket.isWebSocketUpgrade
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -47,7 +49,6 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Converts Netty messages to [HttpRequest] and runs [WebHandler] in a coroutine for each request on this connection.
@@ -378,6 +379,7 @@ internal class RequestDispatchHandler(
             return
         }
         writeStream(ctx, start)
+        val job = currentCoroutineContext().job
         var written = 0L
         try {
             stream.collect { bytes ->
@@ -390,7 +392,7 @@ internal class RequestDispatchHandler(
                 do {
                     val size = minOf(chunkSize, bytes.size - offset)
                     val future = writeStream(ctx, DefaultHttpContent(Unpooled.wrappedBuffer(bytes, offset, size)))
-                    if (!channel.isWritable) future.awaitWritten()
+                    if (!channel.isWritable) future.awaitWritten(job)
                     offset += size
                 } while (offset < bytes.size)
             }
@@ -415,16 +417,17 @@ internal class RequestDispatchHandler(
         future.addListener(written(ctx, keep))
     }
 
-    private suspend fun ChannelFuture.awaitWritten() {
-        if (isDone) {
-            if (!isSuccess) throw IOException("Failed to write response", cause())
-            return
+    private suspend fun ChannelFuture.awaitWritten(job: Job) {
+        if (!isDone) {
+            suspendCancellableCoroutine { continuation -> addListener(ChannelFutureListener { continuation.resume(Unit) }) }
         }
-        suspendCancellableCoroutine { continuation ->
-            addListener(ChannelFutureListener { future ->
-                if (future.isSuccess) continuation.resume(Unit) else continuation.resumeWithException(IOException("Failed to write response", future.cause()))
-            })
+        if (isSuccess) return
+        if (cause() is IOException) {
+            if (job.isActive) exchange?.disconnected = true
+            job.cancel(CancellationException("Client disconnected", cause()))
+            job.ensureActive()
         }
+        throw IOException("Failed to write response", cause())
     }
 
     private fun copyHeaders(msg: NettyRequest): HttpHeaders {
@@ -436,6 +439,7 @@ internal class RequestDispatchHandler(
     }
 
     override fun channelInactive(ctx: ChannelHandlerContext) {
+        if (inFlight?.isActive == true) exchange?.disconnected = true
         reportExchange(false)
         inFlight?.cancel(CancellationException("Client disconnected"))
         while (pending.isNotEmpty()) ReferenceCountUtil.release(pending.removeFirst())
