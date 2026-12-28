@@ -467,6 +467,27 @@ class EnvironmentLoaderTest {
         }
     }
 
+    @Test
+    fun `JSON and YAML parser failures report file and location without exposing values or causes`() {
+        val secret = "synthetic-secret-value-98765"
+        for ((name, content, expectedLine) in listOf(
+            Triple("profile.json", "{\n  \"token\": \"$secret\",\n  \"broken\": }\n", "line 3"),
+            Triple("profile.json", "{\"token\": \"$secret", "line 1"),
+            Triple("profile.yaml", "token: \"$secret\"\nbroken: [1, 2\n", "line 2, column 14"),
+            Triple("profile.yaml", "token: \"$secret", "line 1"),
+            Triple("profile.yaml", "tokens:\n  $secret: 1\n  $secret: 2\n", "line 3"),
+            Triple("profile.yaml", "token: !!int \"$secret\"", ""),
+            Triple("profile.yaml", "token: \"$secret\u0000\"", "line 1"),
+        )) {
+            val error = assertFailsWith<ConfigurationException>(name) { load(name to content) }
+            assertContains(error.message.orEmpty(), "classpath:$name")
+            if (expectedLine.isNotEmpty()) assertContains(error.message.orEmpty(), expectedLine)
+            assertNull(error.cause)
+            assertFalse(secret in error.message.orEmpty())
+            assertFalse(secret in error.stackTraceToString())
+        }
+    }
+
     private fun load(
         vararg files: Pair<String, String>,
         overrides: Map<String, String> = emptyMap(),

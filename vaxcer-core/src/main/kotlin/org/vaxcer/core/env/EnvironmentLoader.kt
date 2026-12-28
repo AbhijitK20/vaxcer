@@ -1,7 +1,10 @@
 package org.vaxcer.core.env
 
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecodingException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -9,6 +12,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.slf4j.LoggerFactory
 import org.snakeyaml.engine.v2.api.Load
 import org.snakeyaml.engine.v2.api.LoadSettings
+import org.snakeyaml.engine.v2.exceptions.DuplicateKeyException
+import org.snakeyaml.engine.v2.exceptions.MarkedYamlEngineException
+import org.snakeyaml.engine.v2.exceptions.ReaderException
 import org.tomlj.Toml
 import org.tomlj.TomlArray
 import org.tomlj.TomlTable
@@ -16,8 +22,11 @@ import org.w3c.dom.CharacterData
 import org.w3c.dom.Comment
 import org.w3c.dom.Element
 import org.xml.sax.ErrorHandler
+import org.xml.sax.SAXException
 import org.xml.sax.SAXParseException
+import java.io.CharConversionException
 import java.io.InputStream
+import java.nio.charset.CharacterCodingException
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.xml.parsers.DocumentBuilderFactory
@@ -193,11 +202,13 @@ public class EnvironmentLoader(
             val (properties, bindings) = when (extension) {
                 "toml" -> parseToml(input)
                 "yaml", "yml" -> parseYaml(name, input)
-                "json" -> parseJson(input)
-                "xml" -> parseXml(input)
+                "json" -> parseJson(name, input)
+                "xml" -> parseXml(name, input)
                 else -> error("Unsupported configuration extension '$extension'")
             }
             return ConfigFile(PropertySource(name, properties), bindings)
+        } catch (e: ConfigurationException) {
+            throw e
         } catch (e: Exception) {
             throw ConfigurationException("Cannot read configuration file '$name': ${e.message}", e)
         }
@@ -238,9 +249,25 @@ public class EnvironmentLoader(
     }
 
     private fun parseYaml(name: String, input: InputStream): Pair<Map<String, String>, Map<String, EnvBinding>> {
-        val text = input.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
-        val loader = Load(LoadSettings.builder().setLabel(name).setAllowDuplicateKeys(false).build())
-        val documents = loader.loadAllFromString(text).toList()
+        val text = decodeUtf8(name, input)
+        // Parser exceptions can echo the offending line or scalar value; keep only line and column numbers.
+        val documents = try {
+            val loader = Load(LoadSettings.builder().setLabel(name).setAllowDuplicateKeys(false).build())
+            loader.loadAllFromString(text).toList()
+        } catch (e: DuplicateKeyException) {
+            val mark = e.problemMark.orElse(null) ?: e.contextMark.orElse(null)
+            val location = mark?.let { " at line ${it.line + 1}, column ${it.column + 1}" }.orEmpty()
+            throw ConfigurationException("Cannot read configuration file '$name': Duplicate YAML key$location")
+        } catch (e: MarkedYamlEngineException) {
+            val mark = e.problemMark.orElse(null) ?: e.contextMark.orElse(null)
+            val location = mark?.let { " at line ${it.line + 1}, column ${it.column + 1}" }.orEmpty()
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid YAML syntax$location")
+        } catch (e: ReaderException) {
+            val location = if (e.position >= 0) " at ${lineAndColumnFromCodePoint(text, e.position)}" else ""
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid YAML syntax$location")
+        } catch (_: Exception) {
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid YAML syntax")
+        }
         require(documents.size <= 1) { "Multiple YAML documents in one file are not supported" }
         val properties = LinkedHashMap<String, String>()
         val bindings = LinkedHashMap<String, EnvBinding>()
@@ -251,9 +278,18 @@ public class EnvironmentLoader(
         return properties to bindings
     }
 
-    private fun parseJson(input: InputStream): Pair<Map<String, String>, Map<String, EnvBinding>> {
-        val text = input.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
-        val root = Json.parseToJsonElement(text)
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun parseJson(name: String, input: InputStream): Pair<Map<String, String>, Map<String, EnvBinding>> {
+        val text = decodeUtf8(name, input)
+        // JsonDecodingException embeds an input snippet in its message; omit both the message and cause.
+        val root = try {
+            Json.parseToJsonElement(text)
+        } catch (e: JsonDecodingException) {
+            val location = if (e.offset >= 0) " at ${lineAndColumn(text, e.offset)}" else ""
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid JSON syntax$location")
+        } catch (_: SerializationException) {
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid JSON syntax")
+        }
         require(root is JsonObject) { "Expected a JSON object at the root" }
         val map = root.toValue() as Map<*, *>
         val properties = LinkedHashMap<String, String>()
@@ -261,6 +297,45 @@ public class EnvironmentLoader(
         extractMapBindings(map, bindings)
         flattenMap("", map, properties)
         return properties to bindings
+    }
+
+    private fun decodeUtf8(name: String, input: InputStream): String = try {
+        input.readBytes().decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+    } catch (_: CharacterCodingException) {
+        throw ConfigurationException("Cannot read configuration file '$name': Invalid UTF-8")
+    }
+
+    private fun lineAndColumn(text: String, offset: Int): String {
+        val end = offset.coerceIn(0, text.length)
+        var line = 1
+        var column = 1
+        var i = 0
+        while (i < end) {
+            when (text[i]) {
+                '\n' -> {
+                    line++
+                    column = 1
+                }
+                '\r' -> {
+                    if (i + 1 < text.length && text[i + 1] == '\n') i++
+                    line++
+                    column = 1
+                }
+                else -> column++
+            }
+            i++
+        }
+        return "line $line, column $column"
+    }
+
+    private fun lineAndColumnFromCodePoint(text: String, codePointOffset: Int): String {
+        var index = 0
+        var count = 0
+        while (index < text.length && count < codePointOffset) {
+            index += Character.charCount(text.codePointAt(index))
+            count++
+        }
+        return lineAndColumn(text, index)
     }
 
     private fun JsonElement.toValue(): Any? = when (this) {
@@ -306,7 +381,7 @@ public class EnvironmentLoader(
         }
     }
 
-    private fun parseXml(input: InputStream): Pair<Map<String, String>, Map<String, EnvBinding>> {
+    private fun parseXml(name: String, input: InputStream): Pair<Map<String, String>, Map<String, EnvBinding>> {
         val factory = DocumentBuilderFactory.newInstance().apply {
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             setFeature("http://xml.org/sax/features/external-general-entities", false)
@@ -315,7 +390,16 @@ public class EnvironmentLoader(
             isExpandEntityReferences = false
         }
         val builder = factory.newDocumentBuilder().apply { setErrorHandler(SilentSaxErrorHandler) }
-        val root = builder.parse(input).documentElement
+        val root = try {
+            builder.parse(input).documentElement
+        } catch (e: SAXParseException) {
+            val location = if (e.lineNumber > 0 && e.columnNumber > 0) " at line ${e.lineNumber}, column ${e.columnNumber}" else ""
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid XML syntax$location")
+        } catch (_: SAXException) {
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid XML syntax")
+        } catch (_: CharConversionException) {
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid UTF-8")
+        }
         val properties = LinkedHashMap<String, String>()
         val bindings = LinkedHashMap<String, EnvBinding>()
         flattenXml("", root, properties, bindings, isRoot = true)
