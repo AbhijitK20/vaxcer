@@ -8,6 +8,7 @@ import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
+import org.vaxcer.web.HttpExchangeObservation
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
@@ -23,6 +24,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.slf4j.MDCContext
+import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -100,24 +102,64 @@ class TracingFilterTest {
     }
 
     @Test
-    fun `when the caller cancels before the response then the server span status stays unset`() {
+    fun `when the client disconnects before the response then the server span status stays unset`() {
+        val exchange = HttpExchangeObservation(HttpMethod.GET)
         runBlocking {
-            val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            val job = launch(exchange, start = CoroutineStart.UNDISPATCHED) {
                 filter.filter(request("/slow")) { awaitCancellation() }
             }
+            exchange.disconnected = true
             job.cancelAndJoin()
         }
         assertEquals(StatusCode.UNSET, exporter.finishedSpanItems.single().status.statusCode)
     }
 
     @Test
-    fun `when the caller cancels a response stream then the server span status stays unset`() {
+    fun `when the client disconnects during a response stream then the server span status stays unset`() {
+        val exchange = HttpExchangeObservation(HttpMethod.GET)
+        runBlocking(exchange) {
+            val response = filter.filter(request("/events")) { HttpResponse(stream = flow { awaitCancellation() }) }
+            val job = launch(start = CoroutineStart.UNDISPATCHED) { response.stream!!.collect {} }
+            exchange.disconnected = true
+            job.cancelAndJoin()
+        }
+        assertEquals(StatusCode.UNSET, exporter.finishedSpanItems.single().status.statusCode)
+    }
+
+    @Test
+    fun `when a stream fails because the client disconnected then the server span status stays unset`() {
+        val exchange = HttpExchangeObservation(HttpMethod.GET)
+        runBlocking(exchange) {
+            val response = filter.filter(request("/echo")) {
+                HttpResponse(stream = flow {
+                    exchange.disconnected = true
+                    throw IOException("Client disconnected while sending the request body")
+                })
+            }
+            assertFailsWith<IOException> { response.stream!!.collect {} }
+        }
+        assertEquals(StatusCode.UNSET, exporter.finishedSpanItems.single().status.statusCode)
+    }
+
+    @Test
+    fun `when the server cancels before the response then the server span records an error`() {
         runBlocking {
+            val job = launch(HttpExchangeObservation(HttpMethod.GET), start = CoroutineStart.UNDISPATCHED) {
+                filter.filter(request("/slow")) { awaitCancellation() }
+            }
+            job.cancelAndJoin()
+        }
+        assertEquals(StatusCode.ERROR, exporter.finishedSpanItems.single().status.statusCode)
+    }
+
+    @Test
+    fun `when the server cancels a response stream then the server span records an error`() {
+        runBlocking(HttpExchangeObservation(HttpMethod.GET)) {
             val response = filter.filter(request("/events")) { HttpResponse(stream = flow { awaitCancellation() }) }
             val job = launch(start = CoroutineStart.UNDISPATCHED) { response.stream!!.collect {} }
             job.cancelAndJoin()
         }
-        assertEquals(StatusCode.UNSET, exporter.finishedSpanItems.single().status.statusCode)
+        assertEquals(StatusCode.ERROR, exporter.finishedSpanItems.single().status.statusCode)
     }
 
     @Test

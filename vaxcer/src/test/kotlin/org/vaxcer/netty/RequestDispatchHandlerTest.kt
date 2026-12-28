@@ -19,6 +19,7 @@ import io.netty.handler.codec.http.LastHttpContent
 import io.netty.handler.codec.http.HttpResponse as NettyResponse
 import io.netty.handler.timeout.IdleStateEvent
 import io.netty.util.ReferenceCountUtil
+import org.vaxcer.web.HttpExchangeObservation
 import org.vaxcer.web.WebHandler
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpRequest
@@ -26,6 +27,7 @@ import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.server.ServerConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.flow
@@ -291,6 +293,7 @@ class RequestDispatchHandlerTest {
     fun `when a stream write fails with an IOException then the stream is cancelled`() {
         var cause: Throwable? = null
         var active = true
+        var exchange: HttpExchangeObservation? = null
         channel.pipeline().addFirst(object : ChannelOutboundHandlerAdapter() {
             override fun write(ctx: ChannelHandlerContext, msg: Any, promise: ChannelPromise) {
                 if (msg !is HttpContent) {
@@ -305,6 +308,7 @@ class RequestDispatchHandlerTest {
             flowOf(byteArrayOf(1)).onCompletion {
                 cause = it
                 active = currentCoroutineContext().isActive
+                exchange = currentCoroutineContext()[HttpExchangeObservation]
             },
         )
 
@@ -312,8 +316,41 @@ class RequestDispatchHandlerTest {
         channel.runPendingTasks()
 
         assertIs<CancellationException>(cause)
+        assertIs<IOException>(cause?.cause)
+        assertEquals(true, exchange?.disconnected)
         assertFalse(active)
         assertFalse(channel.isActive)
+    }
+
+    @Test
+    fun `when the connection closes while a handler runs then the exchange is marked disconnected`() {
+        var exchange: HttpExchangeObservation? = null
+        coEvery { web.handle(any()) } coAnswers {
+            exchange = currentCoroutineContext()[HttpExchangeObservation]
+            awaitCancellation()
+        }
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/slow"))
+
+        channel.close()
+        channel.runPendingTasks()
+
+        assertEquals(true, exchange?.disconnected)
+    }
+
+    @Test
+    fun `when the server cancels a request then the exchange is not marked disconnected`() {
+        var exchange: HttpExchangeObservation? = null
+        coEvery { web.handle(any()) } coAnswers {
+            exchange = currentCoroutineContext()[HttpExchangeObservation]
+            awaitCancellation()
+        }
+        channel.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/slow"))
+
+        runtime.scope.cancel()
+        channel.runPendingTasks()
+
+        assertFalse(channel.isActive)
+        assertEquals(false, exchange?.disconnected)
     }
 
     @Test

@@ -36,7 +36,7 @@ Without an `OpenTelemetry` Vaxel, the module uses `GlobalOpenTelemetry`. Without
 | Name | The method and registered route pattern, such as `GET /users/{id}`. A request that matches no route uses the method alone. |
 | Kind | `SERVER` |
 | Attributes | `http.request.method`, `http.route`, `url.path`, `url.scheme`, `client.address`, `user_agent.original`, `http.response.status_code` |
-| Errors | Status 500 or higher sets the span status to `ERROR`. A failure also sets `ERROR`, including a request timeout. A cancellation such as a client disconnect or a response write timeout does not. A disconnect while a streaming response is still reading the request body can still set `ERROR`. |
+| Errors | Status 500 or higher sets the span status to `ERROR`. A failure also sets `ERROR`, including a request timeout. A client disconnect does not, including while a streaming response is reading the request body. A cancellation that the server starts does, such as a response write timeout or a shutdown that cuts off a request. |
 
 For a streaming response, the span ends when the stream ends. The query string is not recorded. With [forwarded headers](./server#behind-a-reverse-proxy) enabled, `client.address` and `url.scheme` hold the original client's values.
 

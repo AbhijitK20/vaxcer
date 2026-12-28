@@ -18,7 +18,6 @@ import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.isActive
@@ -57,6 +56,7 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
     private val propagator = openTelemetry.propagators.textMapPropagator
 
     override suspend fun filter(request: HttpRequest, chain: FilterChain): HttpResponse {
+        val exchange = currentCoroutineContext()[HttpExchangeObservation]
         val parent = propagator.extract(Context.root(), request, RequestGetter)
         val builder = tracer.spanBuilder(request.method.name)
             .setParent(parent)
@@ -75,11 +75,11 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
             }
         } catch (e: Throwable) {
             span.recordExceptionType(e)
-            if (!isDisconnect(e)) span.setStatus(StatusCode.ERROR)
+            if (exchange?.disconnected != true) span.setStatus(StatusCode.ERROR)
             span.end()
             throw e
         }
-        currentCoroutineContext()[HttpExchangeObservation]?.route?.let { route ->
+        exchange?.route?.let { route ->
             span.updateName("${request.method.name} $route")
             span.setAttribute("http.route", route)
         }
@@ -90,13 +90,10 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
             return response
         }
         val traced = stream.onCompletion { cause ->
-            finish(span, response.status.code, cause, disconnected = cause != null && isDisconnect(cause))
+            finish(span, response.status.code, cause, disconnected = exchange?.disconnected == true)
         }
         return HttpResponse(response.status, response.headers, response.body, traced, response.webSocket)
     }
-
-    private suspend fun isDisconnect(failure: Throwable): Boolean =
-        isCallerCancellation(failure) && failure !is TimeoutCancellationException
 
     private fun finish(span: Span, status: Int, failure: Throwable?, disconnected: Boolean) {
         span.setAttribute("http.response.status_code", status.toLong())

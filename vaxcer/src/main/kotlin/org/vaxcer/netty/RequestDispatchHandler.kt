@@ -423,7 +423,8 @@ internal class RequestDispatchHandler(
         }
         if (isSuccess) return
         if (cause() is IOException) {
-            job.cancel(CancellationException("Client disconnected"))
+            if (job.isActive) exchange?.disconnected = true
+            job.cancel(CancellationException("Client disconnected", cause()))
             job.ensureActive()
         }
         throw IOException("Failed to write response", cause())
@@ -438,6 +439,7 @@ internal class RequestDispatchHandler(
     }
 
     override fun channelInactive(ctx: ChannelHandlerContext) {
+        if (inFlight?.isActive == true) exchange?.disconnected = true
         reportExchange(false)
         inFlight?.cancel(CancellationException("Client disconnected"))
         while (pending.isNotEmpty()) ReferenceCountUtil.release(pending.removeFirst())

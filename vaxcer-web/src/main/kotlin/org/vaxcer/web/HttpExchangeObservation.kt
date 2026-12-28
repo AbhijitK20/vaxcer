@@ -27,6 +27,7 @@ public class HttpExchangeObservation(public val method: HttpMethod) : AbstractCo
     @Volatile public var route: String? = null
         internal set
     public var status: Int? = null
+    @Volatile public var disconnected: Boolean = false
 
     public companion object Key : CoroutineContext.Key<HttpExchangeObservation>
 }

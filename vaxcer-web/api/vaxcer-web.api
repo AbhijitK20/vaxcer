@@ -224,10 +224,12 @@ public abstract interface annotation class org/vaxcer/security/AccessPolicy : ja
 public final class org/vaxcer/web/HttpExchangeObservation : kotlin/coroutines/AbstractCoroutineContextElement {
 	public static final field Key Lorg/vaxcer/web/HttpExchangeObservation$Key;
 	public fun <init> (Lorg/vaxcer/web/http/HttpMethod;)V
+	public final fun getDisconnected ()Z
 	public final fun getMethod ()Lorg/vaxcer/web/http/HttpMethod;
 	public final fun getRoute ()Ljava/lang/String;
 	public final fun getStartedAt ()J
 	public final fun getStatus ()Ljava/lang/Integer;
+	public final fun setDisconnected (Z)V
 	public final fun setStatus (Ljava/lang/Integer;)V
 }
 
