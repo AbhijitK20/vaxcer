@@ -6,6 +6,8 @@ description: 매핑 어노테이션, 파라미터 바인딩, 타입 변환, 반�
 
 컨트롤러 클래스에 `@Controller`를 붙이고 각 함수에 HTTP 메서드와 경로를 지정하세요. 컨트롤러는 Vaxel로 등록되므로 예제의 `OrderService`처럼 필요한 서비스를 생성자로 받을 수 있습니다. 주문 생성 요청의 필드를 `@Valid`로 검증하려면 [Hibernate Validator 의존성](./validation)을 추가하세요.
 
+기본 [JSON 코덱](./json)을 쓰려면 직렬화 플러그인을 적용하고 `CreateOrder`와 `Order`에 `@Serializable`을 붙이세요.
+
 ```kotlin
 import org.vaxcer.web.annotation.*
 import org.vaxcer.web.http.StandardHttpStatus
@@ -90,7 +92,7 @@ default-version = "1"         # Optional. Used when a request names no version.
 - 같은 메서드와 경로의 모든 버전은 요청 본문 스트리밍 여부가 같아야 합니다. 서버는 헤더를 읽기 전에 경로만으로 스트리밍 여부를 정하기 때문입니다.
 - `@ApiVersion` 핸들러가 있는데 `header`와 `query-parameter`가 모두 없으면 앱이 시작되지 않습니다.
 - [접근 정책](./security#access-policy)의 설정 파일 규칙은 모든 버전에 적용됩니다. `@AccessPolicy`는 버전별 핸들러에 따로 지정할 수 있습니다.
-- [OpenAPI 문서](./openapi#제한-사항)에는 메서드와 경로마다 핸들러 하나만 들어갑니다.
+- [OpenAPI 문서](./openapi#제한-사항)에는 메서드와 경로마다 핸들러 하나만 들어갑니다.
 - 람다 라우트에서는 `Router.add(method, path, version, handler)`로 버전을 지정합니다.
 
 ## 파라미터
@@ -101,7 +103,7 @@ default-version = "1"         # Optional. Used when a request names no version.
 | `@RequestParam q: String` | 쿼리 파라미터 `q`. `List<T>`로 선언하면 같은 이름의 값을 모두 받습니다 |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | `Authorization` 헤더 |
 | `@RequestHeader("X-Tenant") tenant: String` | 직접 지정한 이름의 헤더 |
-| `@RequestBody body: CreateOrder` | Jackson이 JSON을 DTO로 변환합니다. 필드를 검증하려면 `@Valid`를 붙이세요. XML이나 YAML도 받으려면 [`@Consumes`](./formats#request-body)를 사용합니다. |
+| `@RequestBody body: CreateOrder` | 기본 [JSON 코덱](./json)이 본문을 `@Serializable`을 붙인 DTO로 변환합니다. 필드를 검증하려면 `@Valid`를 붙이세요. 다른 형식도 받으려면 [`@Consumes`](./formats#request-body)를 사용하세요. |
 | `@RequestBody body: String` | 서버는 `Content-Type`의 `charset`으로 본문을 읽습니다. 생략하면 UTF-8을 사용합니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 415로 응답합니다. |
 | `@RequestBody body: ByteArray` | 요청 본문을 원본 바이트로 읽습니다. |
 | `@CookieValue session: String` | 쿠키 `session`. 이름을 바꾸려면 `@CookieValue("sid")` |
@@ -180,15 +182,17 @@ suspend fun list(@Pagination(defaultSize = 10, maxSize = 50) request: PageReques
 | `HttpResponse` | 그대로 |
 | `Flow<T>` | [스트리밍 응답](./streaming#응답). 각 요소가 준비되는 대로 전송 |
 
-XML, CSV, HTML 등으로 응답하려면 `@Produces`를 붙이세요. [요청과 응답 형식](./formats)
+CSV, HTML 등으로 응답하려면 `@Produces`를 붙이세요. [요청과 응답 형식](./formats)
 
 기본 상태 코드는 200입니다. 201로 응답하려면 `@ResponseStatus(status = StandardHttpStatus.CREATED)` 또는 `@ResponseStatus(201)`을 붙이세요. 사용자 정의 상태 코드도 `@ResponseStatus(499)`처럼 200~599 사이의 정수로 지정할 수 있습니다.
 
-1xx, 204, 205, 304 응답에는 본문이 없습니다. `HttpResponse`에 직접 지정한 바이트나 스트림도 무시합니다. 서버는 1xx와 204 응답에서 `Content-Length`를 제거하고 205 응답에서는 `0`으로 설정합니다.
+`@ResponseStatus`에 101 이외의 1xx 상태 코드(예: 103)를 지정하면 앱이 시작되지 않습니다. 실행 중에 서버는 [WebSocket 업그레이드](./websocket) 응답에만 101을 허용합니다. 핸들러가 그 밖의 1xx 응답을 반환하면 서버는 등록된 [`ErrorHandler`](./errors)에 오류를 전달합니다. 기본 오류 처리기는 500으로 응답합니다.
 
-1xx는 최종 응답 전에 보내는 중간 응답이므로 요청을 완료할 수 없습니다. `@ResponseStatus`에 103 같은 1xx 상태 코드를 지정하면 앱이 시작되지 않습니다. 핸들러가 실행 중에 1xx 상태 코드를 반환하면 서버는 등록된 [`ErrorHandler`](./errors)에 오류를 전달합니다. 기본 오류 처리기는 500으로 응답합니다. [WebSocket 업그레이드](./websocket)에 쓰는 101은 예외입니다.
+1xx, 204, 205, 304 응답에서는 `HttpResponse`에 지정한 바이트나 스트림을 무시합니다. `Content-Length`는 상태 코드에 따라 다릅니다.
 
-304 응답에서는 기본적으로 `Content-Length`를 생략합니다. 직접 지정할 때는 같은 요청에 200으로 응답했다면 보냈을 본문의 바이트 수를 쓰세요. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
+- 1xx, 204에서는 제거합니다.
+- 205에서는 `0`으로 설정합니다.
+- 304에서는 기본으로 생략합니다. 직접 지정할 때는 같은 요청에 200으로 응답할 때 보낼 본문의 바이트 수를 쓰세요. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
 어노테이션에 `org.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
 
@@ -205,7 +209,7 @@ suspend fun create(@RequestBody request: CreateOrder): ResponseEntity<Order> {
 <span id="json"></span>
 <span id="patch에서-필드-생략과-null-구분하기"></span>
 
-[JSON 요청과 응답](./json)에서 JSON 노드를 읽거나 매퍼를 설정하는 방법을 확인하세요. 선택적 PATCH 필드는 [필드 생략과 null 구분하기](./json#patch-fields)를 참고하세요.
+[JSON 요청과 응답](./json)에서 JSON 트리를 읽거나 코덱을 설정하는 방법을 확인하세요. 선택적 PATCH 필드는 [필드 생략과 null 구분하기](./json#patch-fields)를 참고하세요.
 
 ## 쿠키
 

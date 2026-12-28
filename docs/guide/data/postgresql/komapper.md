@@ -12,7 +12,7 @@ description: Komapper로 PostgreSQL의 테이블을 조회하고 같은 트랜�
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 ```
 
@@ -57,6 +57,8 @@ suspend fun byId(komapper: KomapperAdapter, id: Long): CatalogBook? = komapper.t
 바깥 트랜잭션을 `komapper.transaction`으로 여세요. 블록에서 같은 풀의 `db.sql`, `db.table`, `db.transactional`을 호출하면 Komapper의 활성 연결을 사용합니다. 쿼리를 순서대로 실행하세요. 예외가 블록 밖으로 나오면 Komapper가 양쪽 변경을 함께 롤백합니다.
 
 다른 소유자가 이미 `db.transactional`을 시작한 상태에서 Komapper 트랜잭션을 열면 예외가 발생합니다. `komapper.database`로 별도의 Komapper 트랜잭션을 열면 vaxcer 쿼리가 자동으로 참여하지 않습니다.
+
+블록에서 발행한 이벤트의 `AFTER_COMMIT` 리스너는 가장 바깥 트랜잭션이 커밋한 뒤 실행합니다. 커밋 도중 취소되면 커밋 결과를 알 수 없습니다. rollback-only 트랜잭션의 이벤트는 버립니다. [어댑터 트랜잭션의 커밋 후 리스너](/reference/data-access#orm-after-commit)
 
 세션이나 타입 매핑을 바꾸려면 `KomapperAdapter(client, config)`에 `R2dbcDatabaseConfig`를 전달하세요. 트랜잭션을 공유하려면 세션의 연결 팩터리가 vaxcer 풀이거나, R2DBC의 `Wrapped`로 같은 풀을 반환해야 합니다.
 
