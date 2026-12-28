@@ -61,6 +61,8 @@ To read the body as it arrives, use one of these types for an `@RequestBody` par
 
 `vaxcer.server.max-streaming-content-length` sets a separate limit for streaming bodies. The default is unlimited. The server returns 413 if the body exceeds the configured limit. `vaxcer.server.max-content-length` applies only to buffered request bodies.
 
+If an HTTP/3 upload ends before the server receives the declared `Content-Length`, the server resets the stream with `H3_MESSAGE_ERROR`. A streaming handler may already have read some chunks. To avoid saving a partial upload, commit the file only after collection completes successfully.
+
 ```kotlin
 @PostMapping("/files/{name}")
 suspend fun upload(@PathVariable name: String, @RequestBody body: Flow<ByteArray>): Stored =

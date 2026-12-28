@@ -61,6 +61,8 @@ fun prices(): Flow<ServerSentEvent<Price>> =
 
 스트리밍 본문에는 별도 한도인 `vaxcer.server.max-streaming-content-length`가 적용됩니다. 기본값은 무제한이고, 지정한 한도를 넘으면 413으로 응답합니다. `vaxcer.server.max-content-length`는 일반 요청 본문에만 적용됩니다.
 
+HTTP/3 업로드가 `Content-Length`에 지정한 바이트 수를 채우기 전에 끝나면 서버는 `H3_MESSAGE_ERROR`로 스트림을 재설정합니다. 스트리밍 핸들러는 이미 일부 청크를 읽었을 수 있습니다. 불완전한 파일을 저장하지 않으려면 본문 수집이 정상적으로 끝난 뒤에만 파일을 저장하세요.
+
 ```kotlin
 @PostMapping("/files/{name}")
 suspend fun upload(@PathVariable name: String, @RequestBody body: Flow<ByteArray>): Stored =

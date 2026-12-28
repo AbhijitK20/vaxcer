@@ -2,7 +2,7 @@ package org.vaxcer.netty
 
 import io.netty.bootstrap.Bootstrap
 import io.netty.channel.Channel
-import io.netty.channel.ChannelHandler
+import io.netty.channel.ChannelDuplexHandler
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInboundHandlerAdapter
 import io.netty.channel.ChannelInitializer
@@ -11,12 +11,16 @@ import io.netty.channel.ChannelPipeline
 import io.netty.channel.ChannelPromise
 import io.netty.channel.EventLoopGroup
 import io.netty.channel.group.ChannelGroup
+import io.netty.handler.codec.http.HttpContent
 import io.netty.handler.codec.http.HttpHeaderNames
+import io.netty.handler.codec.http.HttpRequest
 import io.netty.handler.codec.http.HttpResponse
+import io.netty.handler.codec.http.LastHttpContent
 import io.netty.handler.codec.http3.DefaultHttp3GoAwayFrame
 import io.netty.handler.codec.http3.DefaultHttp3SettingsFrame
 import io.netty.handler.codec.http3.Http3
 import io.netty.handler.codec.http3.Http3ErrorCode
+import io.netty.handler.codec.http3.Http3Exception
 import io.netty.handler.codec.http3.Http3FrameToHttpObjectCodec
 import io.netty.handler.codec.http3.Http3ServerConnectionHandler
 import io.netty.handler.codec.http3.Http3Settings
@@ -71,7 +75,7 @@ internal class Http3Server(
         val requests = object : ChannelInitializer<QuicStreamChannel>() {
             override fun initChannel(stream: QuicStreamChannel) {
                 if (!drain.accept(stream)) return
-                stream.pipeline().addLast(Http3FrameToHttpObjectCodec(true), Http3StreamCloser)
+                stream.pipeline().addLast(Http3FrameToHttpObjectCodec(true), Http3StreamHandler())
                 configureRequest(stream.pipeline(), ch.remoteSocketAddress() as InetSocketAddress)
             }
         }
@@ -103,8 +107,38 @@ internal class Http3Drain(private val shutdown: ServerShutdown) : ChannelInbound
     }
 }
 
-@ChannelHandler.Sharable
-internal object Http3StreamCloser : ChannelOutboundHandlerAdapter() {
+internal class Http3StreamHandler : ChannelDuplexHandler() {
+    private var remainingBytes = -1L
+
+    override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
+        if (msg is HttpRequest) remainingBytes = msg.headers().get(HttpHeaderNames.CONTENT_LENGTH)?.toLong() ?: -1L
+        if (msg is HttpContent && remainingBytes >= 0) {
+            // Netty checks the final length after the codec has already emitted LastHttpContent.
+            remainingBytes -= msg.content().readableBytes()
+            if (remainingBytes < 0 || (msg is LastHttpContent && remainingBytes != 0L)) {
+                msg.release()
+                rejectMessage(ctx)
+                return
+            }
+        }
+        ctx.fireChannelRead(msg)
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun exceptionCaught(ctx: ChannelHandlerContext, cause: Throwable) {
+        // Netty rejects excess DATA before it reaches channelRead.
+        if (cause is Http3Exception && cause.errorCode() == Http3ErrorCode.H3_MESSAGE_ERROR) rejectMessage(ctx)
+        else ctx.fireExceptionCaught(cause)
+    }
+
+    private fun rejectMessage(ctx: ChannelHandlerContext) {
+        val stream = ctx.channel() as QuicStreamChannel
+        if (stream.isActive) {
+            stream.shutdown(Http3ErrorCode.H3_MESSAGE_ERROR.code())
+            ctx.close()
+        }
+    }
+
     override fun close(ctx: ChannelHandlerContext, promise: ChannelPromise) {
         val stream = ctx.channel() as QuicStreamChannel
         // The codec sends FIN on the last content. An earlier close must not signal a complete response.
