@@ -283,7 +283,11 @@ public class EnvironmentLoader(
         val text = decodeUtf8(name, input)
         // JsonDecodingException embeds an input snippet in its message; omit both the message and cause.
         val root = try {
+            StrictJsonSyntax(text, Json.configuration.maxNestingDepth).validate()
             Json.parseToJsonElement(text)
+        } catch (e: JsonSyntaxException) {
+            val location = if (e.offset >= 0) " at ${lineAndColumn(text, e.offset)}" else ""
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid JSON syntax$location")
         } catch (e: JsonDecodingException) {
             val location = if (e.offset >= 0) " at ${lineAndColumn(text, e.offset)}" else ""
             throw ConfigurationException("Cannot read configuration file '$name': Invalid JSON syntax$location")
@@ -291,7 +295,11 @@ public class EnvironmentLoader(
             throw ConfigurationException("Cannot read configuration file '$name': Invalid JSON syntax")
         }
         require(root is JsonObject) { "Expected a JSON object at the root" }
-        val map = root.toValue() as Map<*, *>
+        val map = try {
+            root.toValue() as Map<*, *>
+        } catch (_: JsonSyntaxException) {
+            throw ConfigurationException("Cannot read configuration file '$name': Invalid JSON syntax")
+        }
         val properties = LinkedHashMap<String, String>()
         val bindings = LinkedHashMap<String, EnvBinding>()
         extractMapBindings(map, bindings)
@@ -338,9 +346,131 @@ public class EnvironmentLoader(
         return lineAndColumn(text, index)
     }
 
+    private class JsonNumber(private val text: String) {
+        override fun toString(): String = text
+    }
+
+    private class JsonSyntaxException(val offset: Int) : RuntimeException(null, null, false, false)
+
+    /** Checks RFC 8259 tokens before tree parsing so duplicate keys cannot hide malformed values. */
+    private class StrictJsonSyntax(private val input: String, private val maxDepth: Int) {
+        private var index = 0
+
+        fun validate() {
+            value(0)
+            if (next() != null) fail()
+        }
+
+        private fun value(depth: Int) {
+            when (next() ?: fail()) {
+                '"' -> string()
+                '{' -> {
+                    if (depth >= maxDepth) fail()
+                    index++
+                    if (next() == '}') {
+                        index++
+                        return
+                    }
+                    while (true) {
+                        if (next() != '"') fail()
+                        string()
+                        if (next() != ':') fail()
+                        index++
+                        value(depth + 1)
+                        when (next()) {
+                            ',' -> {
+                                index++
+                                if (next() == '}') fail()
+                            }
+                            '}' -> {
+                                index++
+                                return
+                            }
+                            else -> fail()
+                        }
+                    }
+                }
+                '[' -> {
+                    if (depth >= maxDepth) fail()
+                    index++
+                    if (next() == ']') {
+                        index++
+                        return
+                    }
+                    while (true) {
+                        value(depth + 1)
+                        when (next()) {
+                            ',' -> {
+                                index++
+                                if (next() == ']') fail()
+                            }
+                            ']' -> {
+                                index++
+                                return
+                            }
+                            else -> fail()
+                        }
+                    }
+                }
+                else -> {
+                    val start = index
+                    while (index < input.length && input[index] !in " \t\r\n,]}") index++
+                    if (index == start) fail(start)
+                    val literal = input.substring(start, index)
+                    if (literal != "null" && literal != "true" && literal != "false" && !JSON_NUMBER.matches(literal)) {
+                        fail(start)
+                    }
+                }
+            }
+        }
+
+        private fun string() {
+            index++
+            while (index < input.length) {
+                when (input[index++]) {
+                    '"' -> return
+                    '\\' -> {
+                        if (index >= input.length) fail(index - 1)
+                        when (input[index++]) {
+                            '"', '\\', '/', 'b', 'f', 'n', 'r', 't' -> Unit
+                            'u' -> {
+                                if (index + 4 > input.length) fail(index - 2)
+                                repeat(4) {
+                                    val ch = input[index++]
+                                    if (ch !in '0'..'9' && ch !in 'a'..'f' && ch !in 'A'..'F') fail(index - 1)
+                                }
+                            }
+                            else -> fail(index - 2)
+                        }
+                    }
+                    in '\u0000'..'\u001f' -> fail(index - 1)
+                }
+            }
+            fail(input.length)
+        }
+
+        private fun next(): Char? {
+            while (index < input.length) {
+                when (val ch = input[index]) {
+                    ' ', '\n', '\r', '\t' -> index++
+                    else -> return ch
+                }
+            }
+            return null
+        }
+
+        private fun fail(at: Int = index): Nothing = throw JsonSyntaxException(at)
+    }
+
     private fun JsonElement.toValue(): Any? = when (this) {
         is JsonNull -> null
-        is JsonPrimitive -> if (isString) content else content.toBooleanStrictOrNull() ?: content
+        is JsonPrimitive -> when {
+            isString -> content
+            content == "true" -> true
+            content == "false" -> false
+            JSON_NUMBER.matches(content) -> JsonNumber(content)
+            else -> throw JsonSyntaxException(-1)
+        }
         is JsonObject -> mapValues { (_, v) -> v.toValue() }
         is JsonArray -> map { it.toValue() }
     }
@@ -544,6 +674,7 @@ public class EnvironmentLoader(
         private val PROFILE_EXTENSIONS = listOf("xml", "json", "yml", "yaml", "toml")
         private val BINDING_OPTIONS = setOf("name", "literal", "ignore-blank")
         private val BOOLEAN_BINDING_OPTIONS = setOf("literal", "ignore-blank")
+        private val JSON_NUMBER = Regex("""-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?""")
         private val log = LoggerFactory.getLogger(EnvironmentLoader::class.java)
 
         @Deprecated(

@@ -488,6 +488,59 @@ class EnvironmentLoaderTest {
         }
     }
 
+    @Test
+    fun `JSON configuration rejects malformed unquoted literals while preserving quoted strings and valid scalars`() {
+        val env = load(
+            "profile.json" to """
+                {
+                  "vaxcer": { "health": { "enabled": "off" } },
+                  "active": true,
+                  "disabled": false,
+                  "missing": null,
+                  "zero": -0,
+                  "port": 8080,
+                  "delta": -12.5,
+                  "ratio": 1.5e-3
+                }
+            """,
+        )
+        assertEquals("off", env["vaxcer.health.enabled"])
+        assertEquals(false, env.property<Boolean>("vaxcer.health.enabled"))
+        assertEquals(true, env.property<Boolean>("active"))
+        assertEquals(false, env.property<Boolean>("disabled"))
+        assertNull(env["missing"])
+        assertEquals(0, env.property<Int>("zero"))
+        assertEquals(8080, env.property<Int>("port"))
+        assertEquals("-12.5", env["delta"])
+        assertEquals("1.5e-3", env["ratio"])
+
+        val secretToken = "unquotedSecretToken42"
+        for (invalid in listOf(
+            """{"vaxcer":{"health":{"enabled":off}}}""",
+            """{"vaxcer":{"health":{"enabled":True}}}""",
+            """{"vaxcer":{"health":{"enabled":NaN}}}""",
+            """{"vaxcer":{"health":{"enabled":Infinity}}}""",
+            """{"vaxcer":{"health":{"enabled":off,"enabled":true}}}""",
+            """{"port":01}""",
+            """{"port":+8080}""",
+            """{"ratio":.5}""",
+            """{"ratio":1.}""",
+            """{"token":$secretToken}""",
+        )) {
+            val error = assertFailsWith<ConfigurationException>(invalid) { load("profile.json" to invalid) }
+            assertContains(error.message.orEmpty(), "classpath:profile.json")
+            assertContains(error.message.orEmpty(), "line 1")
+            assertNull(error.cause)
+            assertFalse("off" in error.message.orEmpty())
+            assertFalse(secretToken in error.message.orEmpty())
+            assertFalse(secretToken in error.stackTraceToString())
+        }
+        val nonStringBinding = assertFailsWith<ConfigurationException> {
+            load("profile.json" to """{"vaxcer":{"env":{"app.key":{"name":123}}}}""")
+        }
+        assertContains(nonStringBinding.message.orEmpty(), "classpath:profile.json")
+    }
+
     private fun load(
         vararg files: Pair<String, String>,
         overrides: Map<String, String> = emptyMap(),
