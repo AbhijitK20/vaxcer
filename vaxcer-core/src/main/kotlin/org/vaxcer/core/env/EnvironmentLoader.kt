@@ -494,40 +494,48 @@ public class EnvironmentLoader(
         }
     }
 
+    private class MapFlattenState {
+        val ancestors: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap())
+        var visits: Int = 0
+    }
+
     private fun flattenMap(
         prefix: String,
         value: Any?,
         into: MutableMap<String, String>,
-        ancestors: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap()),
+        state: MapFlattenState = MapFlattenState(),
     ) {
         if (prefix == ENV_BINDINGS) return
+        require(++state.visits <= MAX_FLATTENED_NODES) {
+            "Configuration exceeds the maximum of $MAX_FLATTENED_NODES flattened nodes"
+        }
         when (value) {
             null -> Unit
             is Map<*, *> -> {
-                require(ancestors.add(value)) { "Circular reference at '$prefix'" }
+                require(state.ancestors.add(value)) { "Circular reference at '$prefix'" }
                 try {
                     for ([rawKey, item] in value) {
                         val key = rawKey?.toString() ?: continue
                         val seg = segment(key)
-                        flattenMap(if (prefix.isEmpty()) seg else "$prefix.$seg", item, into, ancestors)
+                        flattenMap(if (prefix.isEmpty()) seg else "$prefix.$seg", item, into, state)
                     }
                 } finally {
-                    ancestors.remove(value)
+                    state.ancestors.remove(value)
                 }
             }
             is List<*> -> {
-                require(ancestors.add(value)) { "Circular reference at '$prefix'" }
+                require(state.ancestors.add(value)) { "Circular reference at '$prefix'" }
                 try {
                     if (value.isEmpty()) into[prefix] = ""
                     value.forEachIndexed { index, item ->
                         val itemPath = "$prefix[$index]"
                         require(item != null) { "List item '$itemPath' cannot be null" }
                         val sizeBefore = into.size
-                        flattenMap(itemPath, item, into, ancestors)
+                        flattenMap(itemPath, item, into, state)
                         require(into.size > sizeBefore) { "List item '$itemPath' must define at least one non-null property" }
                     }
                 } finally {
-                    ancestors.remove(value)
+                    state.ancestors.remove(value)
                 }
             }
             else -> if (prefix.isNotEmpty()) into[prefix] = value.toString()
@@ -693,6 +701,7 @@ public class EnvironmentLoader(
         public const val PROFILES_KEY: String = "vaxcer.profiles.active"
         private const val BASE_NAME = "profile"
         private const val ENV_BINDINGS = "vaxcer.env"
+        private const val MAX_FLATTENED_NODES = 10_000
         // Ascending priority order: xml < json < yml < yaml < toml.
         private val PROFILE_EXTENSIONS = listOf("xml", "json", "yml", "yaml", "toml")
         private val BINDING_OPTIONS = setOf("name", "literal", "ignore-blank")

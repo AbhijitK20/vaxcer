@@ -446,7 +446,7 @@ class EnvironmentLoaderTest {
     }
 
     @Test
-    fun `YAML allows shared aliases across separate paths and rejects cyclic aliases with the file name`() {
+    fun `YAML allows shared aliases across separate paths and rejects cyclic or excessive alias expansion`() {
         val env = load(
             "profile.yaml" to """
                 defaults: &endpoint
@@ -472,6 +472,19 @@ class EnvironmentLoaderTest {
             assertContains(error.message.orEmpty(), "classpath:profile.yaml")
             assertContains(error.message.orEmpty(), cyclePath)
         }
+
+        val chain = buildString {
+            appendLine("l0: &l0")
+            appendLine("  port: 8080")
+            for (level in 1..16) {
+                appendLine("l$level: &l$level")
+                appendLine("  a: *l${level - 1}")
+                appendLine("  b: *l${level - 1}")
+            }
+        }
+        val expansionError = assertFailsWith<ConfigurationException> { load("profile.yaml" to chain) }
+        assertContains(expansionError.message.orEmpty(), "classpath:profile.yaml")
+        assertFalse("8080" in expansionError.message.orEmpty())
     }
 
     @Test
