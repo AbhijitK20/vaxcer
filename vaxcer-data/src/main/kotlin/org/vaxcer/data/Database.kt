@@ -102,11 +102,14 @@ private val abandonedConnections = CopyOnWriteArrayList<WeakReference<Any>>()
 
 /** Keeps this connection out of the pool after its owner releases it. */
 internal fun Connection.abandon() {
-    abandonedConnections.removeIf { it.get() == null }
     generateSequence<Any>(this) { (it as? Wrapped<*>)?.unwrap() }.forEach { abandonedConnections += WeakReference(it) }
 }
 
-internal fun Connection.isAbandoned(): Boolean = abandonedConnections.any { it.get() === this }
+internal fun Connection.isAbandoned(): Boolean {
+    // Every transaction and pool release runs this lookup, so drop collected entries here.
+    abandonedConnections.removeIf { it.get() == null }
+    return abandonedConnections.any { it.get() === this }
+}
 
 /** Transfers a pooled connection to the caller, or returns it to the pool if cancellation wins the handoff. */
 internal suspend fun ConnectionFactory.borrowConnection(): Connection = suspendCancellableCoroutine { waiting ->
