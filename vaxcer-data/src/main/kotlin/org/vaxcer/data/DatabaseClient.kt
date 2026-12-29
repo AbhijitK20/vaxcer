@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
@@ -41,6 +42,9 @@ import kotlin.time.toJavaDuration
 // R2DBC cleanup only awaits nonblocking driver operations. Resume on the callback thread so
 // a full application worker queue cannot reject rollback, session restoration or connection release.
 private val connectionCleanup = NonCancellable + Dispatchers.Unconfined
+
+/** Whether the query may still run. A flow collection that stops early also counts. */
+private suspend fun Throwable.isInterruption(): Boolean = this is CancellationException || !currentCoroutineContext().isActive
 
 /**
  * Executes SQL with suspending operations that leave the event loop free.
@@ -124,7 +128,7 @@ public class DatabaseClient(public val database: Database) {
         block: suspend CoroutineScope.() -> T,
     ): T {
         currentBinding()?.let { return join(it, block) }
-        val (result, listeners) = withConnection { runTransaction(it, isolation, readOnly, callerOwnsConnection = false, block) }
+        val (result, listeners) = borrow { runTransaction(it, isolation, readOnly, callerOwnsConnection = false, block) }
         listeners.join()
         return result
     }
@@ -238,12 +242,21 @@ public class DatabaseClient(public val database: Database) {
      * Inside [transactional], the surrounding transaction owns commit and rollback.
      * A release failure propagates after success and is suppressed on a failure from [block].
      * After a cancellation or an incomplete flow collection, the connection returns to the pool in the background once the database answers.
+     * The client cannot see a cancelled driver statement if [block] handles the cancellation. Let the exception leave [block].
      */
-    public suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
+    public suspend fun <T> withConnection(block: suspend (Connection) -> T): T = borrow(ownTransactions = true, block)
+
+    /** Set [ownTransactions] if [block] can leave a transaction open that this client did not start. */
+    internal suspend fun <T> borrow(ownTransactions: Boolean = false, block: suspend (Connection) -> T): T {
         currentTransactionConnection()?.let { return block(it) }
         val connection = database.connectionFactory.borrowConnection()
         val outcome = runCatching { block(connection) }
-        val interrupted = outcome.exceptionOrNull() is CancellationException || outcome.isFailure && !currentCoroutineContext().isActive
+        val interrupted = outcome.exceptionOrNull()?.isInterruption() == true || connection.isInterrupted()
+        if (ownTransactions && !interrupted && !connection.isAbandoned()) {
+            withContext(connectionCleanup) {
+                if (!rollbackOpenTransaction(connection).timeout(database.cleanupTimeout.toJavaDuration(), Mono.just(false)).awaitSingle()) connection.abandon()
+            }
+        }
         if (interrupted || connection.isAbandoned()) {
             // The driver can still wait for the database, so the caller does not wait for the release.
             releaseWhenIdle(connection)
@@ -261,6 +274,7 @@ public class DatabaseClient(public val database: Database) {
     /** Returns the connection to the pool once it answers. If it does not answer in time, the pool discards it. */
     private fun releaseWhenIdle(connection: Connection) {
         val idle = if (connection.isAbandoned()) Mono.just(false) else Mono.defer { Mono.from(connection.validate(ValidationDepth.REMOTE)) }
+            .flatMap { valid -> if (valid) rollbackOpenTransaction(connection) else Mono.just(false) }
             .timeout(database.cleanupTimeout.toJavaDuration())
             .onErrorReturn(false)
             .defaultIfEmpty(false)
@@ -271,6 +285,13 @@ public class DatabaseClient(public val database: Database) {
             LoggerFactory.getLogger(DatabaseClient::class.java).warn("Failed to release a connection after an interrupted operation", failure)
         })
     }
+
+    /**
+     * Rolls back before the release because the pool waits for its own rollback without a limit.
+     * Ignores a rollback error, as the pool does.
+     */
+    private fun rollbackOpenTransaction(connection: Connection): Mono<Boolean> =
+        Mono.defer { Mono.from(connection.rollbackTransaction()) }.thenReturn(true).onErrorReturn(true)
 
     private fun definition(isolation: IsolationLevel?, readOnly: Boolean) = object : TransactionDefinition {
         @Suppress("UNCHECKED_CAST")
@@ -384,10 +405,12 @@ public class Query @JvmOverloads internal constructor(
     }
 
     private suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
-        val borrowed = connection ?: return client.withConnection(block)
+        val borrowed = connection ?: return client.borrow(block = block)
         val active = client.currentTransactionConnection()
         check(active == null || active === borrowed) { "A different transaction is already active for this database" }
-        return block(borrowed)
+        // Inside a transaction, the commit or rollback waits for the unanswered query.
+        if (active != null) return block(borrowed)
+        return runCatching { block(borrowed) }.onFailure { if (it.isInterruption()) borrowed.markInterrupted() }.getOrThrow()
     }
 
     private fun statement(connection: Connection): Statement {

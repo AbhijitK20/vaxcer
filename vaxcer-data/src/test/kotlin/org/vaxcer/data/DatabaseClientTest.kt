@@ -31,6 +31,7 @@ import kotlinx.coroutines.reactive.asPublisher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
@@ -218,6 +219,7 @@ class DatabaseClientTest {
                 connection.beginTransaction(any<TransactionDefinition>())
                 connection.rollbackTransaction()
                 connection.validate(ValidationDepth.REMOTE)
+                connection.rollbackTransaction()
                 connection.close()
             }
         }
@@ -479,6 +481,50 @@ class DatabaseClientTest {
 
             verify(exactly = 1) { connection.close() }
             assertFalse(connection.isAbandoned())
+        }
+
+        @Test
+        fun `it keeps a supplied connection out of the pool when the callback handles the query timeout`() = runBlocking {
+            lateinit var answer: MonoSink<Boolean>
+            every { connection.createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.never<Result>() }
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.create { answer = it }
+
+            client.withConnection { withTimeoutOrNull(10) { client.sql(it, "SELECT 1").execute() } }
+            verify(exactly = 0) { connection.close() }
+            answer.success(true)
+
+            verify(exactly = 1) { connection.close() }
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it discards the connection when the rollback after a failed callback gets no answer`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.rollbackTransaction() } returns Mono.never()
+            // The pool waits for its own rollback here, so the connection must be abandoned before the release.
+            var abandonedAtRelease = false
+            every { connection.close() } answers { abandonedAtRelease = connection.isAbandoned(); closed.complete(Unit); Mono.empty() }
+
+            assertFailsWith<IllegalStateException> { client.withConnection { error("Work failed") } }
+
+            closed.await()
+            assertTrue(abandonedAtRelease)
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it discards the connection when the rollback after a cancelled callback gets no answer`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.just(true)
+            every { connection.rollbackTransaction() } returns Mono.never()
+            // The pool waits for its own rollback here, so the connection must be abandoned before the release.
+            var abandonedAtRelease = false
+            every { connection.close() } answers { abandonedAtRelease = connection.isAbandoned(); closed.complete(Unit); Mono.empty() }
+
+            assertFailsWith<TimeoutCancellationException> { client.withConnection { withTimeout(10) { awaitCancellation() } } }
+
+            closed.await()
+            assertTrue(abandonedAtRelease)
         }
 
         @Test

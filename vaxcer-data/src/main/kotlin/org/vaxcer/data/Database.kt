@@ -102,17 +102,36 @@ internal suspend fun Database.validateConnection(): Boolean =
     Mono.usingWhen(connectionFactory.create(), { Mono.from(it.validate(ValidationDepth.REMOTE)) }, Connection::close).awaitSingle()
 
 /** Connections that may still wait for the database. Includes wrapped connections because the pool releases the physical one. */
-private val abandonedConnections = CopyOnWriteArrayList<WeakReference<Any>>()
+private val abandonedConnections = ConnectionMarks()
+
+/** Supplied connections with a cancelled query. The caller can handle that cancellation before the release. */
+private val interruptedConnections = ConnectionMarks()
 
 /** Keeps this connection out of the pool after its owner releases it. */
 internal fun Connection.abandon() {
-    generateSequence<Any>(this) { (it as? Wrapped<*>)?.unwrap() }.forEach { abandonedConnections += WeakReference(it) }
+    generateSequence<Any>(this) { (it as? Wrapped<*>)?.unwrap() }.forEach(abandonedConnections::add)
 }
 
-internal fun Connection.isAbandoned(): Boolean {
-    // Every transaction and pool release runs this lookup, so drop collected entries here.
-    abandonedConnections.removeIf { it.get() == null }
-    return abandonedConnections.any { it.get() === this }
+internal fun Connection.isAbandoned(): Boolean = this in abandonedConnections
+
+/** Makes the release wait until this connection answers. */
+internal fun Connection.markInterrupted() = interruptedConnections.add(this)
+
+internal fun Connection.isInterrupted(): Boolean = this in interruptedConnections
+
+/** Marks connections by identity without keeping them in memory. */
+private class ConnectionMarks {
+    private val entries = CopyOnWriteArrayList<WeakReference<Any>>()
+
+    fun add(connection: Any) {
+        if (connection !in this) entries += WeakReference(connection)
+    }
+
+    operator fun contains(connection: Any): Boolean {
+        // Every transaction and pool release runs this lookup, so drop collected entries here.
+        entries.removeIf { it.get() == null }
+        return entries.any { it.get() === connection }
+    }
 }
 
 /** Transfers a pooled connection to the caller, or returns it to the pool if cancellation wins the handoff. */
