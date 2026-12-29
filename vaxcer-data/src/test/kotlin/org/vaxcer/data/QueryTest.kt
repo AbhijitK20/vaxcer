@@ -9,6 +9,7 @@ import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.Result
 import io.r2dbc.spi.Statement
+import io.r2dbc.spi.ValidationDepth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -20,9 +21,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.reactive.asPublisher
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import reactor.core.publisher.Mono
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.seconds
 
 class QueryTest {
     private val client = DatabaseClient(mockk<Database>())
@@ -86,12 +89,14 @@ class QueryTest {
         }
         val connection = mockk<Connection> {
             every { createStatement("SELECT 1") } returns statement
+            every { validate(ValidationDepth.REMOTE) } returns Mono.just(true)
             every { close() } returns emptyFlow<Void>().asPublisher()
         }
         val factory = mockk<ConnectionFactory> { every { create() } returns flowOf(connection).asPublisher() }
         val db = DatabaseClient(mockk<Database> {
             every { dialect } returns Dialect.POSTGRESQL
             every { connectionFactory } returns factory
+            every { cleanupTimeout } returns 5.seconds
         })
         val ids = RepositoryQuery(db, "SELECT 1", "Orders.ids").newQuery().mapTo<Long>().flow()
         val job = launch { ids.toList() }

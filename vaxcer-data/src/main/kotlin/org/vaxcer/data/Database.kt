@@ -20,6 +20,7 @@ import reactor.util.context.Context
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.resumeWithException
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /** Connection pool. The application closes it on shutdown. */
@@ -30,6 +31,9 @@ public class Database internal constructor(properties: DatabaseProperties, obser
     public val connectionFactory: ConnectionFactory
     private val pool: ConnectionPool
     internal val commitTimeout = properties.commitTimeout
+
+    /** Time for a connection to answer after a failure or cancellation. After that, the pool discards it. */
+    internal val cleanupTimeout = 5.seconds
 
     /** URL for logs that identifies only the connection target. */
     public val displayUrl: String
@@ -59,7 +63,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
             .maxAcquireTime(pool.maxAcquireTime.toJavaDuration())
             .apply { pool.validationQuery?.let { validationQuery(it) } }
             // The pool destroys the connection if this function throws. An error signal would let it continue with the release.
-            .preRelease { check(!it.isAbandoned()) { "The commit outcome is unknown" }; Mono.empty() }
+            .preRelease { check(!it.isAbandoned()) { "The connection did not answer in time" }; Mono.empty() }
             .apply {
                 // The Oracle driver leaves auto-commit off after a transaction ends. A later single write would stay uncommitted.
                 // Restore it on allocation because preRelease runs before the pool rolls back an open transaction.
@@ -97,7 +101,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
 internal suspend fun Database.validateConnection(): Boolean =
     Mono.usingWhen(connectionFactory.create(), { Mono.from(it.validate(ValidationDepth.REMOTE)) }, Connection::close).awaitSingle()
 
-/** Connections with an unacknowledged commit. Includes wrapped connections because the pool releases the physical one. */
+/** Connections that may still wait for the database. Includes wrapped connections because the pool releases the physical one. */
 private val abandonedConnections = CopyOnWriteArrayList<WeakReference<Any>>()
 
 /** Keeps this connection out of the pool after its owner releases it. */

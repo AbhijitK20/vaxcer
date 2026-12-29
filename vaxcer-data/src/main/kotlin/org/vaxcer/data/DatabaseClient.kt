@@ -3,11 +3,14 @@ package org.vaxcer.data
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.IsolationLevel
 import io.r2dbc.spi.Option
+import io.r2dbc.spi.R2dbcTimeoutException
 import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
+import io.r2dbc.spi.ValidationDepth
 import org.vaxcer.core.PendingEvents
 import org.vaxcer.core.TransactionElement
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.withContext
@@ -32,6 +36,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
+import kotlin.time.toJavaDuration
 
 // R2DBC cleanup only awaits nonblocking driver operations. Resume on the callback thread so
 // a full application worker queue cannot reject rollback, session restoration or connection release.
@@ -104,6 +109,7 @@ public class DatabaseClient(public val database: Database) {
 
     /**
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
+     * If the rollback gets no answer within 5 seconds, discards the connection. The database then ends the transaction.
      * Joins the current transaction if it belongs to the same database, even inside a transaction on another database.
      * A joined call records events into the joined transaction.
      * Cancellation during the commit does not interrupt it. The call waits for the commit to finish.
@@ -183,9 +189,16 @@ public class DatabaseClient(public val database: Database) {
         val failure = outcome.exceptionOrNull()
         try {
             withContext(connectionCleanup) {
-                if (failure != null) connection.rollbackTransaction().awaitFirstOrNull()
-                if (callerOwnsConnection && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
-                replacedH2Level?.let { setH2Level(connection, it) }
+                // These commands wait behind an unanswered query, so the caller needs a limit.
+                withTimeoutOrNull(database.cleanupTimeout) {
+                    if (failure != null) connection.rollbackTransaction().awaitFirstOrNull()
+                    if (callerOwnsConnection && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
+                    replacedH2Level?.let { setH2Level(connection, it) }
+                    true
+                } ?: run {
+                    connection.abandon()
+                    throw R2dbcTimeoutException("The connection did not finish its cleanup within ${database.cleanupTimeout}")
+                }
             }
         } catch (cleanup: Throwable) {
             if (failure == null) throw cleanup
@@ -224,16 +237,16 @@ public class DatabaseClient(public val database: Database) {
      * Use the supplied connection for all session-scoped work. Leave closing it to this client.
      * Inside [transactional], the surrounding transaction owns commit and rollback.
      * A release failure propagates after success and is suppressed on a failure from [block].
+     * After a cancellation or an incomplete flow collection, the connection returns to the pool in the background once the database answers.
      */
     public suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
         currentTransactionConnection()?.let { return block(it) }
         val connection = database.connectionFactory.borrowConnection()
         val outcome = runCatching { block(connection) }
-        if (connection.isAbandoned()) {
-            // The pool discards this connection. Closing it can wait for the unresponsive database.
-            Mono.defer { Mono.from(connection.close()) }.subscribe({}, { failure ->
-                LoggerFactory.getLogger(DatabaseClient::class.java).warn("Failed to discard a connection after a commit timeout", failure)
-            })
+        val interrupted = outcome.exceptionOrNull() is CancellationException || outcome.isFailure && !currentCoroutineContext().isActive
+        if (interrupted || connection.isAbandoned()) {
+            // The driver can still wait for the database, so the caller does not wait for the release.
+            releaseWhenIdle(connection)
             return outcome.getOrThrow()
         }
         try {
@@ -243,6 +256,20 @@ public class DatabaseClient(public val database: Database) {
             if (failure !== cleanup) failure.addSuppressed(cleanup)
         }
         return outcome.getOrThrow()
+    }
+
+    /** Returns the connection to the pool once it answers. If it does not answer in time, the pool discards it. */
+    private fun releaseWhenIdle(connection: Connection) {
+        val idle = if (connection.isAbandoned()) Mono.just(false) else Mono.defer { Mono.from(connection.validate(ValidationDepth.REMOTE)) }
+            .timeout(database.cleanupTimeout.toJavaDuration())
+            .onErrorReturn(false)
+            .defaultIfEmpty(false)
+        idle.flatMap {
+            if (!it) connection.abandon()
+            Mono.from(connection.close())
+        }.subscribe({}, { failure ->
+            LoggerFactory.getLogger(DatabaseClient::class.java).warn("Failed to release a connection after an interrupted operation", failure)
+        })
     }
 
     private fun definition(isolation: IsolationLevel?, readOnly: Boolean) = object : TransactionDefinition {

@@ -8,16 +8,19 @@ import io.mockk.verifySequence
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.IsolationLevel
+import io.r2dbc.spi.R2dbcTimeoutException
 import io.r2dbc.spi.Result
 import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
+import io.r2dbc.spi.ValidationDepth
 import org.vaxcer.core.EventListener
 import org.vaxcer.core.EventPhase
 import org.vaxcer.core.EventPublisher
 import org.vaxcer.core.container.VaxelContainer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -41,6 +44,8 @@ import java.util.Collections
 import java.util.function.BiFunction
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -66,6 +71,7 @@ class DatabaseClientTest {
         every { connectionFactory } returns factory
         every { dialect } returns Dialect.POSTGRESQL
         every { commitTimeout } returns null
+        every { cleanupTimeout } returns 5.seconds
     }
     private val client = DatabaseClient(database)
 
@@ -198,6 +204,7 @@ class DatabaseClientTest {
 
         @Test
         fun `it rolls back and releases the connection on cancellation`() = runBlocking {
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.just(true)
             val job = launch {
                 client.transactional {
                     cancel()
@@ -210,6 +217,7 @@ class DatabaseClientTest {
             verifySequence {
                 connection.beginTransaction(any<TransactionDefinition>())
                 connection.rollbackTransaction()
+                connection.validate(ValidationDepth.REMOTE)
                 connection.close()
             }
         }
@@ -450,6 +458,58 @@ class DatabaseClientTest {
     }
 
     @Nested
+    @DisplayName("When the database stops answering")
+    inner class Unresponsive {
+        private val closed = CompletableDeferred<Unit>()
+
+        init {
+            every { factory.create() } returns flowOf(connection).asPublisher()
+            every { connection.beginTransaction(any<TransactionDefinition>()) } returns Mono.empty()
+            every { connection.close() } answers { closed.complete(Unit); Mono.empty() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool until an interrupted query finishes`() = runBlocking {
+            lateinit var answer: MonoSink<Boolean>
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.create { answer = it }
+
+            assertFailsWith<TimeoutCancellationException> { client.withConnection { withTimeout(10) { awaitCancellation() } } }
+            verify(exactly = 0) { connection.close() }
+            answer.success(true)
+
+            verify(exactly = 1) { connection.close() }
+            assertFalse(connection.isAbandoned())
+        }
+
+        @Test
+        fun `it discards the connection of a cancelled caller when no answer arrives in time`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
+
+            launch { client.withConnection { cancel(); awaitCancellation() } }.join()
+            withTimeout(5.seconds) { closed.await() }
+
+            assertTrue(connection.isAbandoned())
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it keeps the block failure and discards the connection when the rollback gets no answer`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.rollbackTransaction() } returns Mono.never()
+            // Coroutine stack trace recovery cannot copy an anonymous exception.
+            val blockFailure = object : IllegalStateException("Work failed") {}
+
+            val thrown = assertFailsWith<IllegalStateException> { client.transactional { throw blockFailure } }
+
+            assertSame(blockFailure, thrown)
+            assertIs<R2dbcTimeoutException>(thrown.suppressed.single())
+            assertTrue(connection.isAbandoned())
+            verify(exactly = 1) { connection.close() }
+        }
+    }
+
+    @Nested
     @DisplayName("When a transaction publishes after-commit events")
     inner class AfterCommit {
         private val completed = emptyFlow<Void>().asPublisher()
@@ -460,6 +520,7 @@ class DatabaseClientTest {
             every { connectionFactory } returns otherFactory
             every { dialect } returns Dialect.POSTGRESQL
             every { commitTimeout } returns null
+            every { cleanupTimeout } returns 5.seconds
         })
         private val container = VaxelContainer().apply {
             registerInstance("signupListener", SignupListener(calls, listOf(client, other)))
