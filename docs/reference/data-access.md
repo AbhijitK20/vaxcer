@@ -378,7 +378,11 @@ suspend fun place(requestId: String, item: String) {
 
 `db.sql(connection, sql)`로 실행한 쿼리는 콜백 안에서 타임아웃을 처리해도 Vaxcer가 취소 여부를 추적합니다. `connection.createStatement(sql)` 같은 드라이버 statement는 추적하지 못합니다. 이런 쿼리를 취소했다면 예외를 콜백 밖으로 전달하세요. 그러지 않으면 쿼리가 끝나기 전에 풀이 연결을 재사용할 수 있습니다.
 
-세션 잠금을 유지하면서 스냅샷을 한 페이지씩 커밋하려면 `withConnection` 안에서 페이지마다 `db.transactional(connection) { … }`을 호출하세요. 처음에는 자동 커밋 상태인 연결을 전달하세요. 각 호출은 성공하면 커밋하고 실패하면 롤백합니다. 커밋 도중 코루틴이 취소되면 드라이버가 커밋을 마칠 때까지 기다립니다. 다음 페이지에서도 같은 연결을 사용할 수 있습니다. `UnknownCommitOutcomeException`이 발생하면 그 연결을 더 사용하지 마세요. `withConnection` 블록이 끝나면 Vaxcer가 연결을 폐기합니다. 직접 연 연결은 직접 폐기하세요. 이미 이 연결에서 실행 중인 Vaxcer 트랜잭션이 있으면 그 트랜잭션에 참여합니다.
+세션 잠금을 유지하면서 스냅샷을 한 페이지씩 커밋하려면 `withConnection` 안에서 페이지마다 `db.transactional(connection) { … }`을 호출하세요. 처음에는 자동 커밋 상태인 연결을 전달하세요. 각 호출은 성공하면 커밋하고 실패하면 롤백합니다. 커밋 도중 코루틴이 취소되면 드라이버가 커밋을 마칠 때까지 기다립니다. 다음 페이지에서도 같은 연결을 사용할 수 있습니다. `UnknownCommitOutcomeException`이 발생하면 그 연결을 더 사용하지 마세요. `withConnection` 블록이 끝나면 Vaxcer가 연결을 폐기합니다. 직접 연 연결은 직접 폐기하세요.
+
+롤백이나 자동 커밋 복원이 5초 안에 끝나지 않을 때도 연결이 아직 사용 중일 수 있으므로 똑같이 처리하세요. 이때 `R2dbcTimeoutException`은 원래 예외의 `suppressed` 목록에 들어갑니다. 이미 커밋했다면 `db.transactional(connection)`이 `R2dbcTimeoutException`을 직접 던집니다.
+
+이미 이 연결에서 실행 중인 Vaxcer 트랜잭션이 있으면 그 트랜잭션에 참여합니다.
 
 외부 데이터 접근 라이브러리가 기존 R2DBC 연결을 받아 사용할 수 있다면, `db.transactional` 안에서 `withConnection`으로 받은 연결을 전달하세요. 외부 라이브러리도 그 연결에서 작업을 끝내고 커밋과 연결 반환을 Vaxcer에 맡겨야 합니다. 외부 라이브러리가 풀에서 새 연결을 열면 별도 트랜잭션으로 실행됩니다.
 

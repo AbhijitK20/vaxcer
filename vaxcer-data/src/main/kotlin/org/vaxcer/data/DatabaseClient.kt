@@ -141,6 +141,8 @@ public class DatabaseClient(public val database: Database) {
      * `AFTER_COMMIT` event listeners run after the commit while the caller still holds [connection].
      *
      * After an [UnknownCommitOutcomeException], the commit may still be in flight on [connection]. The caller must discard it.
+     * The same applies if the rollback or the auto-commit reset gets no answer within 5 seconds. The [R2dbcTimeoutException]
+     * is suppressed on the original failure. If the transaction already committed, this method throws it.
      * If the connection comes from [withConnection], stop using it. The client discards it when that block returns.
      */
     public suspend fun <T> transactional(
