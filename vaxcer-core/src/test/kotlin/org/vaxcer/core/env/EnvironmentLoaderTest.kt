@@ -503,8 +503,11 @@ class EnvironmentLoaderTest {
             Triple("profile.yaml", "endpoints:\n  - port: null\n  - port: 443", "endpoints[0]"),
             Triple("profile.json", """{"ports": [80, null, 443]}""", "ports[1]"),
             Triple("profile.json", """{"endpoints": [{}, {"port": 443}]}""", "endpoints[0]"),
+            Triple("profile.json", """{"port": 80, "port": 81}""", "Duplicate JSON key"),
+            Triple("profile.json", """{"port": 80, "\u0070ort": 81}""", "Duplicate JSON key"),
             Triple("profile.json", "[1, 2, 3]", ""),
             Triple("profile.xml", "<profile>mixed<port>80</port></profile>", ""),
+            Triple("profile.xml", "<profile><vaxcer><env><entry key=\"app.k\" name=\"A\"><name>B</name></entry></env></vaxcer></profile>", "Duplicate option"),
             Triple("profile.xml", "<!DOCTYPE profile [<!ENTITY xxe \"secret\">]><profile><port>&xxe;</port></profile>", ""),
         )) {
             val error = assertFailsWith<ConfigurationException> { load(name to content) }
@@ -519,6 +522,8 @@ class EnvironmentLoaderTest {
         for ((name, content, expectedLine) in listOf(
             Triple("profile.json", "{\n  \"token\": \"$secret\",\n  \"broken\": }\n", "line 3"),
             Triple("profile.json", "{\"token\": \"$secret", "line 1"),
+            Triple("profile.json", "{\"token\": \"$secret\\x\"}", "line 1"),
+            Triple("profile.json", "{\"tokens\": {\"$secret\": 1, \"$secret\": 2}}", "line 1"),
             Triple("profile.yaml", "token: \"$secret\"\nbroken: [1, 2\n", "line 2, column 14"),
             Triple("profile.yaml", "token: \"$secret", "line 1"),
             Triple("profile.yaml", "tokens:\n  $secret: 1\n  $secret: 2\n", "line 3"),
