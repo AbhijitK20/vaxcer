@@ -494,6 +494,10 @@ class EnvironmentLoaderTest {
         for ((name, content, detail) in listOf(
             Triple("profile.toml", "endpoints = [{}, { port = 443 }]", "endpoints[0]"),
             Triple("profile.yaml", "port: 80\nport: 81", ""),
+            Triple("profile.yaml", "labels: {1: first, \"1\": second}", "Duplicate configuration key"),
+            Triple("profile.yaml", "flags: {true: first, \"true\": second}", "Duplicate configuration key"),
+            Triple("profile.yaml", "labels: {1: first, \"1\": [null]}", "Duplicate configuration key"),
+            Triple("profile.yaml", "labels:\n  null: first", "Configuration map key cannot be null"),
             Triple("profile.yaml", "ports: [80, 443]\n---\nports: [9090]", ""),
             Triple("profile.yaml", "ports: [null]", "ports[0]"),
             Triple("profile.yaml", "endpoints:\n  - port: null\n  - port: 443", "endpoints[0]"),

@@ -514,8 +514,11 @@ public class EnvironmentLoader(
             is Map<*, *> -> {
                 require(state.ancestors.add(value)) { "Circular reference at '$prefix'" }
                 try {
+                    val seenKeys = HashSet<String>(value.size)
                     for ([rawKey, item] in value) {
-                        val key = rawKey?.toString() ?: continue
+                        require(rawKey != null) { "Configuration map key cannot be null" }
+                        val key = rawKey.toString()
+                        require(seenKeys.add(key)) { "Duplicate configuration key" }
                         val seg = segment(key)
                         flattenMap(if (prefix.isEmpty()) seg else "$prefix.$seg", item, into, state)
                     }
