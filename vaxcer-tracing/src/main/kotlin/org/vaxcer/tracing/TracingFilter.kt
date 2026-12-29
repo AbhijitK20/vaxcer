@@ -19,6 +19,7 @@ import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.slf4j.MDCContext
@@ -46,7 +47,7 @@ internal suspend fun isCallerCancellation(failure: Throwable): Boolean =
  *
  * - The span name is `METHOD route`, such as `GET /users/{id}`. Unmatched requests use the method alone.
  * - Attributes follow the OpenTelemetry HTTP semantic conventions. Responses with status 500 or higher mark the span as an error.
- * - For a streaming response, the span ends when the stream ends.
+ * - For a streaming response, the span ends when the stream ends. The stream runs in the same trace context and MDC as the handler.
  * - The trace and span IDs are in the MDC under [TRACE_ID_MDC_KEY] and [SPAN_ID_MDC_KEY].
  */
 public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
@@ -69,8 +70,10 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
         val span = builder.startSpan()
         val ids = mapOf(TRACE_ID_MDC_KEY to span.spanContext.traceId, SPAN_ID_MDC_KEY to span.spanContext.spanId)
 
+        val context = parent.with(span).asContextElement() + MDCContext(MDC.getCopyOfContextMap().orEmpty() + ids)
+
         val response = try {
-            withContext(parent.with(span).asContextElement() + MDCContext(MDC.getCopyOfContextMap().orEmpty() + ids)) {
+            withContext(context) {
                 chain.proceed(request)
             }
         } catch (e: Throwable) {
@@ -89,7 +92,8 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
             finish(span, response.status.code, failure = null, disconnected = false)
             return response
         }
-        val traced = stream.onCompletion { cause ->
+        // The server collects the stream after the filters return, outside the context above.
+        val traced = stream.flowOn(context).onCompletion { cause ->
             finish(span, response.status.code, cause, disconnected = exchange?.disconnected == true)
         }
         return HttpResponse(response.status, response.headers, response.body, traced, response.webSocket)

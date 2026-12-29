@@ -1,5 +1,6 @@
 package org.vaxcer.tracing
 
+import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.slf4j.MDCContext
 import java.io.IOException
@@ -88,6 +90,29 @@ class TracingFilterTest {
     fun `when a HEAD response has a stream then the span ends without collecting it`() {
         call("/export", method = HttpMethod.HEAD) { HttpResponse(stream = flow { error("collected") }) }
         assertEquals("HEAD", exporter.finishedSpanItems.single().name)
+    }
+
+    @Test
+    fun `when a response streams then its body runs in the server span and its logging context`() {
+        var streamSpanId: String? = null
+        var streamMdc: Map<String, String>? = null
+        val response = call("/export") {
+            HttpResponse.stream(flow {
+                streamSpanId = Span.current().spanContext.spanId
+                streamMdc = currentCoroutineContext()[MDCContext]?.contextMap
+                emit(ByteArray(1))
+            })
+        }
+        var spanAfterStream: Span? = null
+        runBlocking {
+            response.stream!!.collect()
+            spanAfterStream = Span.current()
+        }
+
+        val span = exporter.finishedSpanItems.single()
+        assertEquals(span.spanId, streamSpanId)
+        assertEquals(mapOf(TRACE_ID_MDC_KEY to span.traceId, SPAN_ID_MDC_KEY to span.spanId), streamMdc)
+        assertEquals(Span.getInvalid(), spanAfterStream)
     }
 
     @Test

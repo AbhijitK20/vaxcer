@@ -38,7 +38,7 @@ class TelemetryConfiguration {
 | 속성 | `http.request.method`, `http.route`, `url.path`, `url.scheme`, `client.address`, `user_agent.original`, `http.response.status_code` |
 | 오류 | 상태 코드 500 이상이면 span 상태를 `ERROR`로 지정합니다. 처리에 실패하거나 요청 시간이 초과돼도 `ERROR`로 지정합니다. 클라이언트가 연결을 끊으면 지정하지 않으며, 스트리밍 응답이 요청 본문을 읽는 중이어도 같습니다. 응답 쓰기 시간 초과나 서버 종료로 요청이 끊기는 것처럼 서버가 시작한 취소는 `ERROR`로 지정합니다. |
 
-스트리밍 응답의 span은 스트림이 끝날 때 닫힙니다. 쿼리 문자열은 기록하지 않습니다. [forwarded 헤더 처리](./server#리버스-프록시-뒤에서-실행하기)를 켜면 `client.address`와 `url.scheme`은 원래 클라이언트의 값입니다.
+스트리밍 응답의 span은 스트림이 끝날 때 닫힙니다. 스트림 안에서 보낸 호출도 같은 trace에 속합니다. 쿼리 문자열은 기록하지 않습니다. [forwarded 헤더 처리](./server#리버스-프록시-뒤에서-실행하기)를 켜면 `client.address`와 `url.scheme`은 원래 클라이언트의 값입니다.
 
 ## 클라이언트 span
 
@@ -50,7 +50,7 @@ class TelemetryConfiguration {
 
 ## 로그에 trace ID 남기기
 
-요청을 처리하는 동안 MDC의 `traceId`, `spanId` 키에 현재 span의 ID가 들어갑니다. 로그 패턴에 추가하세요.
+요청을 처리하는 동안 MDC의 `traceId`, `spanId` 키에 현재 span의 ID가 들어갑니다. 응답 스트림 안에서 실행되는 코드도 마찬가지입니다. 로그 패턴에 추가하세요.
 
 ```xml
 <pattern>%d %-5level [%X{traceId}] %logger - %msg%n</pattern>
