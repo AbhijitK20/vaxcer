@@ -17,6 +17,7 @@ import org.vaxcer.core.EventPhase
 import org.vaxcer.core.EventPublisher
 import org.vaxcer.core.container.VaxelContainer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.reactive.asPublisher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.AfterEach
@@ -506,6 +508,26 @@ class DatabaseClientTest {
             client.withTransactionConnection(connection) { events.publish(Created(3)) }
 
             assertTrue(calls.none { it.startsWith("listener") })
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it runs no listener when the commit times out, even after a late acknowledgment`() = runBlocking {
+            lateinit var acknowledgment: MonoSink<Void>
+            every { database.commitTimeout } returns 10.milliseconds
+            every { connection.commitTransaction() } answers { calls += "commit"; Mono.create { acknowledgment = it } }
+
+            assertFailsWith<UnknownCommitOutcomeException> {
+                client.transactional {
+                    events.publish(Created(1))
+                    client.transactional { events.publish(Created(2)) }
+                }
+            }
+            acknowledgment.success()
+            // Closing waits for running listeners. Block another thread so that a listener could still run on this one.
+            withContext(Dispatchers.IO) { container.close() }
+
+            assertEquals(listOf("begin", "commit", "close"), calls)
         }
 
         @Test
