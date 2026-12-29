@@ -1,7 +1,14 @@
 package org.vaxcer.startup
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.slf4j.LoggerFactory
 import org.vaxcer.core.env.Environment
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.PrintStream
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -61,6 +68,35 @@ class BannerPrinterTest {
         val environment = Environment.of("vaxcer.banner.mode" to "off", "vaxcer.banner.location" to "classpath:missing")
         val printer = BannerPrinter(environment, BannerMode.LOG, Banner { "Welcome to $it" }, resources())
         assertEquals("Welcome to Orders", printer.render("Orders"))
+    }
+
+    @Test
+    fun `each mode writes the banner only to its own output`() {
+        assertEquals("Hello Orders" + System.lineSeparator() to emptyList(), printed(BannerMode.CONSOLE))
+        assertEquals("" to listOf(Level.INFO to "\nHello Orders"), printed(BannerMode.LOG))
+        assertEquals("" to emptyList(), printed(BannerMode.OFF))
+    }
+
+    /** Returns the standard output and the log events of one [BannerPrinter.print] call. */
+    private fun printed(mode: BannerMode): Pair<String, List<Pair<Level, String>>> {
+        val logger = LoggerFactory.getLogger(BannerPrinter::class.java) as Logger
+        val events = ListAppender<ILoggingEvent>().apply { start() }
+        val output = ByteArrayOutputStream()
+        val (stdout, level, additive) = Triple(System.out, logger.level, logger.isAdditive)
+        logger.addAppender(events)
+        logger.level = Level.INFO
+        // Keep the event away from the console appender, which also writes to standard output.
+        logger.isAdditive = false
+        System.setOut(PrintStream(output, true))
+        try {
+            BannerPrinter(Environment.empty(), mode, Banner { "Hello $it" }).print("Orders")
+        } finally {
+            System.setOut(stdout)
+            logger.isAdditive = additive
+            logger.level = level
+            logger.detachAppender(events)
+        }
+        return output.toString() to events.list.map { it.level to it.formattedMessage }
     }
 
     private fun resources(vararg files: Pair<String, String>): ClassLoader = object : ClassLoader(null) {
