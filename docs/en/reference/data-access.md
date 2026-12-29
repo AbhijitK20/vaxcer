@@ -315,7 +315,7 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 - If an exception escapes the block, vaxcer rolls back the transaction and propagates the exception to the caller.
 - If the calling coroutine is cancelled during the commit, vaxcer waits for the commit to finish and then releases the connection. It does not roll back a successful commit. By default, this wait has no time limit. [Limit the commit wait](#commit-timeout)
 - If the rollback gets no answer within 5 seconds, vaxcer discards the pooled connection and propagates the original exception. The database ends the transaction when the connection closes. A cancelled call can therefore take up to 5 seconds to return.
-- If a query is cancelled, for example by `withTimeout`, the pool does not reuse its connection until the database answers. If no answer arrives within 5 seconds, vaxcer discards the connection.
+- If a query stops before it finishes, for example because of `withTimeout` or an exception in a flow collector, the pool does not reuse its connection until the database answers. If no answer arrives within 5 seconds, vaxcer discards the connection.
 - Transactions opened on other pools commit or roll back independently.
 - Set the isolation level and read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. On H2 and SQL Server, the read-only flag does not prevent writes.
 - Run queries sequentially on the transaction's connection. Avoid running them concurrently from multiple coroutines.

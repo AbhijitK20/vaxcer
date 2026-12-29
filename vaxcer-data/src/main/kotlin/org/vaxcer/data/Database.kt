@@ -104,7 +104,7 @@ internal suspend fun Database.validateConnection(): Boolean =
 /** Connections that may still wait for the database. Includes wrapped connections because the pool releases the physical one. */
 private val abandonedConnections = ConnectionMarks()
 
-/** Supplied connections with a cancelled query. The caller can handle that cancellation before the release. */
+/** Connections with a query that stopped before its end. The caller can handle that failure before the release. */
 private val interruptedConnections = ConnectionMarks()
 
 /** Keeps this connection out of the pool after its owner releases it. */

@@ -3,6 +3,7 @@ package org.vaxcer.data
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.IsolationLevel
 import io.r2dbc.spi.Option
+import io.r2dbc.spi.R2dbcException
 import io.r2dbc.spi.R2dbcTimeoutException
 import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
@@ -404,18 +405,35 @@ public class Query @JvmOverloads internal constructor(
                         described = metadata
                     }
                     mapper.map(Row(row, columns))
-                }.asFlow().buffer(batchSize).collect { emit(it) }
+                }.asFlow().buffer(batchSize).collect {
+                    try {
+                        emit(it)
+                    } catch (e: Throwable) {
+                        // Rows can remain. The collector can also throw a driver exception from another query.
+                        markUnfinished(connection)
+                        throw e
+                    }
+                }
             }
         }
     }
 
     private suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
-        val borrowed = connection ?: return client.borrow(block = block)
+        if (connection == null) return client.borrow { track(it, block) }
         val active = client.currentTransactionConnection()
-        check(active == null || active === borrowed) { "A different transaction is already active for this database" }
-        // Inside a transaction, the commit or rollback waits for the unanswered query.
-        if (active != null) return block(borrowed)
-        return runCatching { block(borrowed) }.onFailure { if (it.isInterruption()) borrowed.markInterrupted() }.getOrThrow()
+        check(active == null || active === connection) { "A different transaction is already active for this database" }
+        return track(connection, block)
+    }
+
+    private suspend fun <T> track(connection: Connection, block: suspend (Connection) -> T): T =
+        runCatching { block(connection) }
+            // A driver exception is the answer of the database. After any other failure, the query can still run.
+            .onFailure { if (it !is R2dbcException || it.isInterruption()) markUnfinished(connection) }
+            .getOrThrow()
+
+    /** Inside a transaction, the commit or rollback already waits for the query. */
+    private suspend fun markUnfinished(connection: Connection) {
+        if (client.currentTransactionConnection() == null) connection.markInterrupted()
     }
 
     private fun statement(connection: Connection): Statement {

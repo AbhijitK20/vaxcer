@@ -8,6 +8,7 @@ import io.mockk.verifySequence
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.IsolationLevel
+import io.r2dbc.spi.R2dbcNonTransientException
 import io.r2dbc.spi.R2dbcTimeoutException
 import io.r2dbc.spi.Result
 import io.r2dbc.spi.RowMetadata
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.core.publisher.MonoSink
 import java.sql.SQLException
@@ -540,6 +542,42 @@ class DatabaseClientTest {
             caller.join()
 
             verify(exactly = 1) { connection.close() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool when a collector fails before the last row`() = runBlocking {
+            // The collector can fail with a driver exception from another query.
+            val failure = object : R2dbcNonTransientException("Insert failed") {}
+            stubRows(Flux.concat(Mono.just(1L), Mono.never()))
+
+            assertSame(failure, runCatching { client.sql("SELECT 1").mapTo<Long>().flow().collect { throw failure } }.exceptionOrNull())
+
+            verify(exactly = 0) { connection.close() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool when a row cannot be mapped`() = runBlocking {
+            stubRows(Flux.error(IllegalStateException("Cannot map")))
+
+            assertFailsWith<IllegalStateException> { client.sql("SELECT 1").mapTo<Long>().list() }
+
+            verify(exactly = 0) { connection.close() }
+        }
+
+        @Test
+        fun `it releases the connection without a validation when the database rejects the query`() = runBlocking {
+            stubRows(Flux.error(object : R2dbcNonTransientException("Syntax error") {}))
+
+            assertFailsWith<R2dbcNonTransientException> { client.sql("SELECT 1").mapTo<Long>().list() }
+
+            verify(exactly = 0) { connection.validate(any()) }
+            verify(exactly = 1) { connection.close() }
+        }
+
+        private fun stubRows(rows: Flux<Any>) {
+            val result = mockk<Result> { every { map(any<BiFunction<io.r2dbc.spi.Row, RowMetadata, Any>>()) } returns rows }
+            every { connection.createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.just(result) }
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
         }
 
         @Test
