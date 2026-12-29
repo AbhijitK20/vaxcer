@@ -348,6 +348,8 @@ suspend fun place(requestId: String, item: String) {
 
 If the row exists, the commit succeeded. If it is missing, the commit may still finish later. Retry with the same key so that the `UNIQUE` constraint rejects a duplicate.
 
+`commit-timeout` does not limit this lookup. If the database or network still does not respond, the lookup can also stall.
+
 The setting applies to commits that `DatabaseClient` makes. It does not apply to transactions owned by Exposed, Komapper, MongoDB, or the caller of `withTransactionConnection`.
 
 ### After-commit event listeners {#after-commit-listeners}

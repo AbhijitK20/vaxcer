@@ -348,6 +348,8 @@ suspend fun place(requestId: String, item: String) {
 
 행이 있으면 커밋이 성공한 것입니다. 행이 없어도 커밋이 나중에 끝날 수 있습니다. 같은 키로 재시도하면 `UNIQUE` 제약 조건이 중복 저장을 막습니다.
 
+이 조회에는 `commit-timeout`이 적용되지 않습니다. DB나 네트워크가 계속 응답하지 않으면 조회도 끝나지 않을 수 있습니다.
+
 이 설정은 `DatabaseClient`가 실행하는 커밋에 적용됩니다. Exposed, Komapper, MongoDB, `withTransactionConnection`을 호출한 쪽이 소유한 트랜잭션에는 적용되지 않습니다.
 
 ### 커밋 후 이벤트 리스너 {#after-commit-listeners}
