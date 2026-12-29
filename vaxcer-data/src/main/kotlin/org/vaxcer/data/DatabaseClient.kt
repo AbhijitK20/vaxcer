@@ -254,18 +254,21 @@ public class DatabaseClient(public val database: Database) {
         val connection = database.connectionFactory.borrowConnection()
         val outcome = runCatching { block(connection) }
         val interrupted = outcome.exceptionOrNull()?.isInterruption() == true || connection.isInterrupted()
-        if (ownTransactions && !interrupted && !connection.isAbandoned()) {
-            withContext(connectionCleanup) {
-                if (!rollbackOpenTransaction(connection).timeout(database.cleanupTimeout.toJavaDuration(), Mono.just(false)).awaitSingle()) connection.abandon()
-            }
-        }
         if (interrupted || connection.isAbandoned()) {
             // The driver can still wait for the database, so the caller does not wait for the release.
             releaseWhenIdle(connection)
             return outcome.getOrThrow()
         }
         try {
-            withContext(connectionCleanup) { connection.close().awaitFirstOrNull() }
+            // A cancelled caller leaves withContext with an exception, so keep the rollback and the release in one block.
+            withContext(connectionCleanup) {
+                if (ownTransactions && !rollbackOpenTransaction(connection).timeout(database.cleanupTimeout.toJavaDuration(), Mono.just(false)).awaitSingle()) {
+                    connection.abandon()
+                    releaseWhenIdle(connection)
+                } else {
+                    connection.close().awaitFirstOrNull()
+                }
+            }
         } catch (cleanup: Throwable) {
             val failure = outcome.exceptionOrNull() ?: throw cleanup
             if (failure !== cleanup) failure.addSuppressed(cleanup)

@@ -528,6 +528,21 @@ class DatabaseClientTest {
         }
 
         @Test
+        fun `it releases the connection when the caller is cancelled during the rollback`() = runBlocking {
+            val started = CompletableDeferred<Unit>()
+            lateinit var rollback: MonoSink<Void>
+            every { connection.rollbackTransaction() } returns Mono.create { rollback = it; started.complete(Unit) }
+
+            val caller = launch { client.withConnection { } }
+            started.await()
+            caller.cancel()
+            rollback.success()
+            caller.join()
+
+            verify(exactly = 1) { connection.close() }
+        }
+
+        @Test
         fun `it discards the connection of a cancelled caller when no answer arrives in time`() = runBlocking {
             every { database.cleanupTimeout } returns 10.milliseconds
             every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
