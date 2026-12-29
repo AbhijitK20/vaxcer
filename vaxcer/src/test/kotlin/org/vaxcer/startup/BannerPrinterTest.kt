@@ -77,8 +77,14 @@ class BannerPrinterTest {
         assertEquals("" to emptyList(), printed(BannerMode.OFF))
     }
 
+    @Test
+    fun `a failing renderer logs a warning and prints no banner`() {
+        val failing = Banner { error("Cannot read the build information") }
+        assertEquals("" to listOf(Level.WARN to "Cannot render the startup banner"), printed(BannerMode.CONSOLE, failing))
+    }
+
     /** Returns the standard output and the log events of one [BannerPrinter.print] call. */
-    private fun printed(mode: BannerMode): Pair<String, List<Pair<Level, String>>> {
+    private fun printed(mode: BannerMode, banner: Banner = Banner { "Hello $it" }): Pair<String, List<Pair<Level, String>>> {
         val logger = LoggerFactory.getLogger(BannerPrinter::class.java) as Logger
         val events = ListAppender<ILoggingEvent>().apply { start() }
         val output = ByteArrayOutputStream()
@@ -89,7 +95,7 @@ class BannerPrinterTest {
         logger.isAdditive = false
         System.setOut(PrintStream(output, true))
         try {
-            BannerPrinter(Environment.empty(), mode, Banner { "Hello $it" }).print("Orders")
+            BannerPrinter(Environment.empty(), mode, banner).print("Orders")
         } finally {
             System.setOut(stdout)
             logger.isAdditive = additive

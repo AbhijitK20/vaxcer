@@ -23,7 +23,12 @@ internal class BannerPrinter(
 
     fun render(applicationName: String): String? {
         if (mode == BannerMode.OFF) return null
-        val template = banner?.render(applicationName) ?: resource() ?: DEFAULT_BANNER
+        val template = if (banner == null) resource() ?: DEFAULT_BANNER else try {
+            banner.render(applicationName)
+        } catch (e: Exception) {
+            log.warn("Cannot render the startup banner", e)
+            return null
+        }
         // Only expand public startup facts. A banner must never interpolate arbitrary environment variables.
         return placeholder.replace(template.trimEnd('\r', '\n')) { match ->
             when (match.groupValues[1]) {

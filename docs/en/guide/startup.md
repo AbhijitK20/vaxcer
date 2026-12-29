@@ -54,6 +54,8 @@ fun main() {
 }
 ```
 
+If the function throws an exception, vaxcer logs a warning and starts the application without a banner.
+
 ## Choose entries {#entries}
 
 `runVaxcer` logs each stage as it completes. The HTTP server can accept requests before all workers start. Look for `started` to confirm that all workers have started.
