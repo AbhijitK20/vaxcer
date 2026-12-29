@@ -339,16 +339,18 @@ suspend fun place(requestId: String, item: String) {
                 .bind("requestId", requestId).bind("item", item).execute()
         }
     } catch (e: UnknownCommitOutcomeException) {
-        val saved = db.sql("select count(*) from orders where request_id = :requestId")
-            .bind("requestId", requestId).mapTo<Long>().one()
-        if (saved == 0L) throw e
+        val saved = withTimeoutOrNull(5.seconds) {
+            db.sql("select count(*) from orders where request_id = :requestId")
+                .bind("requestId", requestId).mapTo<Long>().one()
+        }
+        if (saved != 1L) throw e
     }
 }
 ```
 
 If the row exists, the commit succeeded. If it is missing, the commit may still finish later. Retry with the same key so that the `UNIQUE` constraint rejects a duplicate.
 
-`commit-timeout` does not limit this lookup. If the database or network still does not respond, the lookup can also stall.
+`commit-timeout` does not limit this lookup, so the example sets its own limit with `withTimeoutOrNull`. If the lookup also times out, the outcome is still unknown.
 
 The setting applies to commits that `DatabaseClient` makes. It does not apply to transactions owned by Exposed, Komapper, MongoDB, or the caller of `withTransactionConnection`.
 

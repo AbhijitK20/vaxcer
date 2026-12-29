@@ -339,16 +339,18 @@ suspend fun place(requestId: String, item: String) {
                 .bind("requestId", requestId).bind("item", item).execute()
         }
     } catch (e: UnknownCommitOutcomeException) {
-        val saved = db.sql("select count(*) from orders where request_id = :requestId")
-            .bind("requestId", requestId).mapTo<Long>().one()
-        if (saved == 0L) throw e
+        val saved = withTimeoutOrNull(5.seconds) {
+            db.sql("select count(*) from orders where request_id = :requestId")
+                .bind("requestId", requestId).mapTo<Long>().one()
+        }
+        if (saved != 1L) throw e
     }
 }
 ```
 
 행이 있으면 커밋이 성공한 것입니다. 행이 없어도 커밋이 나중에 끝날 수 있습니다. 같은 키로 재시도하면 `UNIQUE` 제약 조건이 중복 저장을 막습니다.
 
-이 조회에는 `commit-timeout`이 적용되지 않습니다. DB나 네트워크가 계속 응답하지 않으면 조회도 끝나지 않을 수 있습니다.
+이 조회에는 `commit-timeout`이 적용되지 않으므로 예제에서는 `withTimeoutOrNull`로 시간을 따로 제한합니다. 조회도 시간 안에 끝나지 않으면 커밋 결과는 여전히 알 수 없습니다.
 
 이 설정은 `DatabaseClient`가 실행하는 커밋에 적용됩니다. Exposed, Komapper, MongoDB, `withTransactionConnection`을 호출한 쪽이 소유한 트랜잭션에는 적용되지 않습니다.
 
