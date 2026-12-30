@@ -63,7 +63,9 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 
 두 3.2 버전 모두 `itemSchema`로 NDJSON 요청·응답의 각 항목과 SSE 응답의 각 이벤트 형식을 나타냅니다. `HttpMethod.QUERY`로 등록한 라우트는 `query`에, `CONNECT` 라우트는 `additionalOperations.CONNECT`에 들어갑니다.
 
-`Flow<T>`에는 요소 타입의 기본 형식과 SSE, NDJSON을 표시합니다. `Flow<ServerSentEvent<T>>`에는 SSE만 표시합니다. [`@Produces`](./formats)를 지정하면 선언한 형식만 표시합니다. `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 명시하세요.
+생성기는 기본 [스트리밍 형식](./streaming)을 먼저 기록합니다. `Flow<String>`과 `Flow<ByteArray>`에는 기본 형식 외에 JSON 배열, SSE, NDJSON도 기록합니다. 다른 객체 스트림의 기본 형식은 JSON 배열입니다. `Flow<ServerSentEvent<T>>`에는 SSE만 기록합니다.
+
+[`@Produces`](./formats)가 있으면 지정한 미디어 타입만 기록합니다. 예를 들어 스트림에 `application/json; charset=UTF-8`이나 `application/vnd.example+json`을 지정하면 지정한 이름을 그대로 쓰고 JSON 배열 스키마를 적용합니다. 기본 코덱은 배열 안의 각 `ByteArray`를 정수 배열로 변환합니다. 핸들러에서 `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 실제 응답 형식을 명시하세요.
 
 생성기는 컨트롤러 이름을 태그로, `컨트롤러.함수`를 `operationId`로 씁니다. ID가 겹치면 두 번째 작업부터 `컨트롤러.함수_1`처럼 번호를 붙입니다. 다른 함수가 이미 쓰는 ID는 건너뜁니다. 람다 라우트에서는 경로 변수만 자동으로 문서화합니다.
 
@@ -90,7 +92,6 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## 제한 사항
 
-- `Flow<String>`과 `Flow<ByteArray>`는 `Accept: application/json`으로 JSON 배열을 요청할 수 있지만 자동 생성 목록에는 이 형식이 빠집니다.
 - 3.1과 3.2에서 같은 계약을 쓸 때 외부 참조가 3.2의 `$self`를 기준으로 한다면 절대 URI를 쓰거나 커스터마이저에서 버전별로 URI를 지정하세요. 3.1 문서를 준비할 때 같은 문서의 미디어 타입 참조는 해당 위치에 펼칠 수 있습니다. 외부 미디어 타입을 참조하면 미디어 타입 이름만 남습니다.
 - 라우트에서 문서를 생성할 때 리플렉션을 사용합니다. 네이티브 이미지에서는 `vaxcer-web`이 설정 클래스와 어노테이션의 리플렉션 메타데이터를 제공하고, [KSP](./ksp)가 컨트롤러와 파라미터, 반환 타입의 메타데이터를 생성합니다. KSP 없이 빌드하면 컨트롤러 타입을 직접 등록해야 합니다.
 - 파라미터가 있는 컨트롤러 함수에는 기본 응답과 함께 400 응답을 표시합니다. 오류 응답의 본문 스키마는 `@ApiResponse`로 지정합니다.

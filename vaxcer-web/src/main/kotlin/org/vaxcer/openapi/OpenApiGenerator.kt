@@ -440,8 +440,12 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         val produces = handler.findAnnotation<Produces>()?.value.orEmpty()
         if (produces.isEmpty()) return inferred
         val stream = (type.arguments.firstOrNull()?.type.takeIf { type.classifier == ResponseEntity::class } ?: type).classifier == Flow::class
-        // The formats of one value share a schema. Stream formats differ, so only a listed format that the generator infers has one.
-        return produces.associateWith { mediaType -> inferred[mediaType] ?: if (stream) emptyMap<String, Any?>() else inferred.values.first() }
+        if (!stream) return produces.associateWith { inferred.values.first() }
+        // Keep the declared media type in the document. The stream writer uses the same array format for all JSON types.
+        return produces.associateWith { mediaType ->
+            val format = if (JsonCodec.isJson(mediaType)) JsonCodec.CONTENT_TYPE else mediaType
+            inferred[format] ?: emptyMap<String, Any?>()
+        }
     }
 
     private fun responseContent(type: KType): Map<String, Any?>? {
@@ -467,8 +471,8 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             when (element?.classifier) {
                 String::class -> put("text/plain", mapOf("schema" to mapOf("type" to "string")))
                 ByteArray::class -> put("application/octet-stream", mapOf("schema" to binarySchema))
-                else -> put("application/json", mapOf("schema" to mapOf("type" to "array", "items" to item)))
             }
+            put(JsonCodec.CONTENT_TYPE, mapOf("schema" to mapOf("type" to "array", "items" to item)))
             put("text/event-stream", events)
             put("application/x-ndjson", if (isOpenApi32) mapOf("itemSchema" to item) else emptyMap())
         }
