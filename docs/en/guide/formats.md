@@ -4,9 +4,9 @@ description: Read JSON and CBOR requests, return CSV and other formats, and serv
 
 # Request and response formats
 
-By default, the server reads and writes objects as [JSON](./json). To respond in another format, annotate the handler or its controller class with `@Produces`. To read a request body in another format, use [`@Consumes`](#request-body).
+To respond with an object in a format other than [JSON](./json), such as CSV or CBOR, annotate the handler or its controller class with `@Produces`. To read a request body in another format, use [`@Consumes`](#request-body).
 
-The following controller offers JSON and CBOR for one user, and JSON and CSV for the list. Apply the [serialization plugin](./json) and add the CBOR dependency to your application's `build.gradle.kts`.
+The following controller offers JSON and CBOR for one user, and JSON and CSV for the list. Apply the [serialization plugin](./json) and add the CBOR dependency in your application's `build.gradle.kts`.
 
 ```kotlin
 dependencies {
@@ -52,37 +52,19 @@ class UserController(private val users: UserService) {
 | [HTML template](./templates) | `text/html` | `View` | A template engine |
 | NDJSON, SSE | See [Streaming](./streaming#responses) | `Flow<T>` | None |
 
-The server treats a `String`, `ByteArray`, or file as a finished body and does not convert it. The server sends strings as UTF-8. For example, a handler that returns a string with `@Produces(MediaType.TEXT_HTML)` sends `Content-Type: text/html; charset=UTF-8`. The server skips the charset parameter for SSE, raw bytes, and files.
+The server sends a `String`, `ByteArray`, or file without conversion. It encodes a string with the `charset` in the `Content-Type`, or with UTF-8 if there is none. A handler that returns a string with `@Produces(MediaType.TEXT_HTML)` sends `Content-Type: text/html; charset=UTF-8`. The server does not add a `charset` to SSE or bytes.
 
-When a handler returns an object and lists CSV or CBOR in `@Produces`, the server checks at startup whether a writer supports the declared return type. If no writer supports it, the application fails to start. For `Any` or `ResponseEntity<*>`, the server checks the body type when it handles the request. The default JSON codec looks up the serializer when it reads a request body or writes a response body.
+The application does not start if the return type cannot be written in the CSV or CBOR format listed in `@Produces`. A type without a JSON serializer is not checked at startup. The server returns 500 when it handles the request.
 
-For generic CSV or CBOR bodies, declare all type arguments. For example, use `List<User>` or `ResponseEntity<List<User>>`. If a handler returns a list as `Any` or `ResponseEntity<*>`, the built-in writers cannot determine the element type. The server selects a format that can encode the list, such as JSON. If none of the declared formats can encode it, the server returns 500.
+To send a list as CSV or CBOR, declare all type arguments, as in `List<User>` or `ResponseEntity<List<User>>`. With `Any` or `ResponseEntity<*>`, the server checks the type when it handles the request and cannot know the element type of a list. It then responds in a format from `@Produces` that can encode the list, such as JSON, or returns 500 if there is none.
 
-With `KotlinxJsonCodec`, the built-in CBOR codec uses the serializers you register in the [application's `Json` instance](./json#json-mapper). Use CBOR-compatible serializers for DTOs that you send or receive as CBOR. Types such as `JsonObject` use JSON-only serializers.
+With `KotlinxJsonCodec`, the built-in CBOR codec uses the serializers you register in the [application's `Json` instance](./json#json-mapper). A type with a JSON-only serializer, such as `JsonObject`, cannot be written as CBOR.
 
 The built-in CBOR codec reads and writes `ByteArray` properties as byte strings. If your Kotlin client uses `kotlinx.serialization`, configure it with `Cbor { alwaysUseByteString = true }`.
 
 ## CSV {#csv}
 
-With `KotlinxJsonCodec`, the CSV writer uses the application's `Json` naming strategy and serializers for both column headers and row values. For an `@Contextual` field, register its serializer in the same `Json` instance.
-
-CSV responses default to UTF-8. If you set `@Produces("text/csv; charset=EUC-KR")`, the writer silently replaces characters that EUC-KR cannot encode. For example, `김똠` becomes `김?`. Use UTF-8 to preserve the text.
-
-If the [native image](./native-image) lacks the requested charset, the server returns 500. The image includes UTF-8, UTF-16, US-ASCII, ISO-8859-1, and the build environment's default charset. For other charsets such as EUC-KR, add this option to `build.gradle.kts`. It includes all JDK charsets and can increase the executable size.
-
-```kotlin
-graalvmNative {
-    binaries.named("main") {
-        buildArgs.add("-H:+AddAllCharsets")
-    }
-}
-```
-
-The first line contains the column names. Columns come from the serializer for the declared return type, so an empty list still sends the header line. A nested object becomes columns such as `address.city`. The writer joins plain values in a list with semicolons in one cell. This also applies to value classes that wrap plain values, such as `UInt`.
-
-The CSV writer includes default values even if you set `encodeDefaults = false` for JSON. If a serializer omits a field, the export fails. For example, `@EncodeDefault(EncodeDefault.Mode.NEVER)` omits a field when its value matches the default. Remove the annotation or use a separate type for CSV.
-
-The writer leaves cells empty for `null` values. If a row has only one cell and that cell is empty, the writer emits `""` so CSV readers can distinguish the row from a blank line.
+If you return a list of the following `Contact` as CSV, the first line contains the column names.
 
 ```kotlin
 import kotlinx.serialization.Serializable
@@ -100,11 +82,25 @@ Kim,Seoul,,a;b
 Lee,,,
 ```
 
-Lists of objects, `Map` properties, and types that refer to themselves have no fixed set of columns. The application fails to start if you declare `text/csv` for a type with such a property.
+- An empty list still sends the column names.
+- A nested object becomes separate columns such as `address.city`. A list of plain values goes into one cell, joined with semicolons.
+- `null` becomes an empty cell. If a row has only one column and its value is empty, the writer emits `""` to distinguish the row from a blank line.
+- A list of objects, a `Map`, or a type that refers to itself has no fixed set of columns. The application does not start if you declare `text/csv` for a type with such a property.
 
-If a value supplied by a user starts with `=`, `+`, `-`, or `@`, a spreadsheet application can run it as a formula. If people open your CSV in a spreadsheet, register this Vaxel. It puts an apostrophe (`'`) in front of such text. Numbers stay unchanged.
+With `KotlinxJsonCodec`, the naming strategy and serializers in the application's `Json` instance also apply to CSV column names and values. Register the serializer of a `@Contextual` field in the same `Json` instance.
+
+`encodeDefaults = false` does not apply to CSV, so default values are written. If a serializer omits a value, as it does for a field with `@EncodeDefault(EncodeDefault.Mode.NEVER)`, the CSV conversion fails. Remove the annotation or use a separate type for CSV.
+
+### Prevent spreadsheet formulas
+
+If a value supplied by a user starts with `=`, `+`, `-`, or `@`, a spreadsheet application can run it as a formula. If people open your CSV in a spreadsheet, register this Vaxel. It puts an apostrophe (`'`) in front of text that starts with one of these characters, a tab, or a carriage return. Numbers stay unchanged.
 
 ```kotlin
+import org.vaxcer.core.Configuration
+import org.vaxcer.core.Vaxel
+import org.vaxcer.web.mvc.CsvBodyWriter
+import org.vaxcer.web.mvc.MessageBodyWriter
+
 @Configuration
 class CsvConfig {
     @Vaxel
@@ -112,7 +108,21 @@ class CsvConfig {
 }
 ```
 
-This setting applies when the writer converts objects to CSV. The default is `false` because a program that reads the CSV would see `'+8210...` instead of `+8210...`.
+A program that reads this CSV sees `'+8210...` instead of `+8210...`. For this reason, `escapeFormulas` defaults to `false`.
+
+### Charset
+
+CSV responses use UTF-8 by default. If you set another charset, as in `@Produces("text/csv; charset=EUC-KR")`, characters that it cannot encode are replaced without an error. In EUC-KR, for example, `김똠` becomes `김?`. Use UTF-8 to preserve the text.
+
+If the [native image](./native-image) does not contain the requested charset, the server returns 500. The image contains UTF-8, UTF-16, US-ASCII, ISO-8859-1, and the default charset of the build environment. For another charset such as EUC-KR, add this option to `build.gradle.kts`. It includes all JDK charsets, so the executable becomes larger.
+
+```kotlin
+graalvmNative {
+    binaries.named("main") {
+        buildArgs.add("-H:+AddAllCharsets")
+    }
+}
+```
 
 ## How the format is chosen {#precedence}
 
@@ -121,7 +131,7 @@ This setting applies when the writer converts objects to CSV. The default is `fa
 3. `@Produces` on the class
 4. The default format of the return type
 
-Set the header to choose a format at run time.
+To choose a format at run time, set the `Content-Type` header on a `ResponseEntity`.
 
 ```kotlin
 @GetMapping("/{id}/export")
@@ -137,7 +147,9 @@ A class-level `@Produces` does not apply to error responses. To change an error 
 
 When `@Produces` lists several formats, the server uses the most specific matching range in `Accept` to find the `q` weight for each format. It sends the format with the highest weight. For the JSON and CSV handler above, `Accept: application/json;q=0.1, */*;q=0.5` gives JSON a weight of 0.1 and CSV a weight of 0.5, so the server sends CSV.
 
-Ties follow the order in `Accept`. If the same range matches several formats, their order in `@Produces` decides. When `Accept` is missing or no format has a positive weight, the server uses the first format in `@Produces`. The server includes `Accept` in `Vary` unless `Vary` is already `*`.
+Ties follow the order in `Accept`. If the same range matches several formats, their order in `@Produces` decides. When `Accept` is missing or no format has a positive weight, the server uses the first format in `@Produces` instead of returning 406. The server adds `Accept` to the `Vary` header of the response.
+
+Request CSV from the controller above.
 
 ```sh
 curl -H 'Accept: text/csv' http://localhost:8080/users
@@ -149,11 +161,11 @@ id,name
 2,Lee
 ```
 
-Without `@Produces`, or with a single format, the server does not use `Accept` to choose the format of an object.
+Without `@Produces`, or with a single format, the server does not check `Accept`.
 
 ## Files {#files}
 
-Return a `Path` or `File` to send the file's contents. The extension determines the `Content-Type`. Call `attachment` with a file name to make the browser save the file.
+Return a `Path` or `File` to send the file's contents. If you do not set a `Content-Type`, the file extension determines it. Call `attachment` with a file name to make the browser save the file.
 
 ```kotlin
 @GetMapping("/reports/{id}")
@@ -187,15 +199,15 @@ suspend fun documents(@PathVariable id: Long): ResponseEntity<Flow<ByteArray>> {
 
 `zip` sets the `Content-Type` and the download name. In this example, `@Produces` makes the OpenAPI document show `application/zip`.
 
+- The server sends the status before it runs the ZIP block. If the block throws, the server closes the connection on HTTP/1.1 or the affected stream on HTTP/2 and HTTP/3. To report a lookup or validation failure with a status code, finish that work before you call `zip`.
 - The server compresses and sends the archive in chunks, so it does not hold a large file in memory. The block runs on the blocking worker pool.
-- The server sends the status before running the ZIP block. If the block throws, the server closes the connection on HTTP/1.1 or just the affected stream on HTTP/2 and HTTP/3. Finish lookups and checks before calling `zip` to report failures with an HTTP status.
 - Use a relative entry name such as `reports/invoice.pdf`, with `/` as the separator. Empty path segments and the segments `.` and `..` are invalid.
 
 ## Request bodies {#request-body}
 
 List the accepted formats in `@Consumes`. The server then reads `@RequestBody` according to the request's `Content-Type`. To accept CBOR, include [the CBOR dependency](#formats).
 
-Add this method to the `UserController` above. `POST /users/preview` reads JSON or CBOR and returns the user as JSON.
+If you add this method to the `UserController` above, `POST /users/preview` reads JSON or CBOR and returns the user as JSON.
 
 ```kotlin
 @PostMapping("/preview")
@@ -203,7 +215,7 @@ Add this method to the `UserController` above. `POST /users/preview` reads JSON 
 fun preview(@RequestBody user: User): User = user
 ```
 
-For example, read an existing user as CBOR and send those bytes to the handler.
+To check it, get a user as CBOR and send those bytes to the handler.
 
 ```sh
 curl -s -H 'Accept: application/cbor' http://localhost:8080/users/1 -o user.cbor
@@ -218,9 +230,9 @@ curl -H 'Content-Type: application/cbor' --data-binary @user.cbor http://localho
 
 ## Add a format {#custom}
 
-To handle objects in XML, YAML, Smile, or another format, register a `MessageBodyWriter` Vaxel for responses and a `MessageBodyReader` Vaxel for requests. Use the library of your choice in each implementation. A reader must throw `BindingException` for malformed input. Declare its media types in `@Consumes`.
+To send or receive objects in XML, YAML, or another format, register a `MessageBodyWriter` Vaxel for responses and a `MessageBodyReader` Vaxel for requests. List the media type in the handler's `@Produces` or `@Consumes`. A reader must throw `BindingException` for a malformed body so that the server returns 400.
 
-This example writes a `Contact` as a vCard.
+This example writes a `Contact` as a vCard. `VCardFormatter` is a type that your application implements.
 
 ```kotlin
 import org.vaxcer.core.Component
@@ -236,4 +248,4 @@ class VCardWriter(private val cards: VCardFormatter) : MessageBodyWriter {
 }
 ```
 
-If several writers support the same format and type, the one with the lowest [`@Order`](./di) value applies. To change JSON encoding, register a [`JsonCodec` Vaxel](./json#custom-codec). The application fails to start if a `MessageBodyWriter` or `MessageBodyReader` declares a JSON media type.
+If several writers support the same format and type, the one with the lowest [`@Order`](./di) value applies. To change JSON encoding, register a [`JsonCodec` Vaxel](./json#custom-codec). The application does not start if a `MessageBodyWriter` or `MessageBodyReader` declares a JSON media type.

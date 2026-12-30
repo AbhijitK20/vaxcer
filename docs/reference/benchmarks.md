@@ -1,38 +1,46 @@
 ---
-description: Vaxcer, Ktor, Spring WebFlux의 처리량, 지연 시간, 요청당 서버 CPU 비교
+description: vaxcer, Ktor, Spring WebFlux의 처리량, 지연 시간, 요청당 서버 CPU 비교
 ---
 
 # 벤치마크
 
-2026년 12월 23일에 Vaxcer 1.5.0-SNAPSHOT, Ktor 3.6.2, Spring Boot 4.2.0의 WebFlux를 한 장비에서 차례로 실행했습니다. Vaxcer는 같은 컨트롤러를 리플렉션으로 호출하는 앱과 KSP로 호출 코드를 생성한 앱을 따로 빌드했습니다.
+vaxcer 1.5.0-SNAPSHOT, Ktor 3.6.2, Spring Boot 4.2.0의 WebFlux를 한 장비에서 차례로 측정한 결과입니다. 2026년 12월 23일에 측정했습니다. vaxcer는 같은 컨트롤러를 리플렉션으로 호출하는 앱과 KSP로 호출 코드를 생성한 앱을 따로 빌드했습니다.
 
-프레임워크 비교, 조회 경로 단독 측정, 스트리밍 라우트 실험에는 커밋 [`1711104f`](https://github.com/vaxcer/vaxcer/tree/1711104f1d465d1e6ecb7e171cfd9d335c0aac51)을 사용했습니다. HTTP 요청당 비용과 네이티브 이미지 기동 시간은 커밋 [`2297be1d`](https://github.com/vaxcer/vaxcer/tree/2297be1df339b57c58d49c8252c38c3c5d23adb6)에서 측정했습니다.
+| 실험 | 측정 커밋 |
+|---|---|
+| 프레임워크 비교, 조회 경로 단독 측정, 스트리밍 라우트 | [`1711104f`](https://github.com/vaxcer/vaxcer/tree/1711104f1d465d1e6ecb7e171cfd9d335c0aac51) |
+| [HTTP 요청당 비용](#http-costs), [대용량 JSON 전송](#json-uploads), 네이티브 이미지 기동 시간 | [`2297be1d`](https://github.com/vaxcer/vaxcer/tree/2297be1df339b57c58d49c8252c38c3c5d23adb6) |
+| 증분 빌드, `@Blocking` | 기록되지 않음 |
+| 요청 제한 필터 | 기록되지 않음. 커밋을 지정해 이전 필터와 비교한 결과는 [별도 문서](https://github.com/vaxcer/vaxcer/blob/main/benchmarks/rate-limit.md)에 있습니다. |
 
-Vaxcer의 [HTTP 요청당 힙 할당량과 GC](#http-costs), [대용량 JSON 전송 중 다른 요청의 지연 시간](#json-uploads)을 확인하세요.
+이후 커밋에서는 결과가 달라질 수 있습니다. 같은 코드와 라이브러리 버전으로 다시 측정하려면 해당 커밋을 체크아웃하세요.
 
 ## 측정 환경과 방법
 
-- Apple M4 Pro(14코어), macOS 27.2.1, JetBrains Runtime 25.0.5.1에서 측정했습니다. 각 서버의 힙 설정은 `-Xms1g -Xmx1g`입니다. 서버와 부하 생성기는 CPU를 공유했습니다.
-- 앱마다 새 JVM을 시작하고 네 경로를 표 순서대로 한 번씩 측정했습니다. 각 경로를 5초간 워밍업한 뒤 10초간 측정했습니다. Netty 부하 생성기는 스레드 6개를 사용했습니다. 각 keep-alive 연결은 응답을 받으면 다음 요청을 보냈습니다.
-- Vaxcer와 WebFlux는 어노테이션 컨트롤러를 사용했습니다. Vaxcer는 kotlinx.serialization 1.13.0을 사용했습니다. Ktor는 라우팅 DSL과 `ContentNegotiation` 플러그인으로 kotlinx.serialization 1.11.0을 사용했습니다. WebFlux는 Jackson 3.1.8을 사용했습니다.
+- Apple M4 Pro(14코어), macOS 27.2.1, JetBrains Runtime 25.0.5.1에서 측정했습니다. 각 서버의 힙 설정은 `-Xms1g -Xmx1g`입니다.
+- 서버와 부하 생성기는 CPU를 공유했습니다. 부하 생성기가 처리량을 제한할 수 있으므로 표의 처리량은 서버의 최대 처리량이 아닙니다.
+- 앱마다 새 JVM을 시작하고 네 경로를 표 순서대로 한 번씩 측정했습니다. 한 번만 측정했으므로 프레임워크 사이의 차이에는 실행 간 편차도 포함됩니다. 각 경로를 5초간 워밍업한 뒤 10초간 측정했습니다. Netty 부하 생성기는 스레드 6개를 사용했습니다. 각 keep-alive 연결은 응답을 받으면 다음 요청을 보냈습니다.
+- vaxcer와 WebFlux는 어노테이션 컨트롤러를 사용했습니다. vaxcer는 kotlinx.serialization 1.13.0을 사용했습니다. Ktor는 라우팅 DSL과 `ContentNegotiation` 플러그인으로 kotlinx.serialization 1.11.0을 사용했습니다. WebFlux는 Jackson 3.1.8을 사용했습니다.
 - 모든 연결 시도가 끝난 뒤 측정을 시작했습니다. 처리량과 지연 시간에는 측정 구간 안에서 요청을 보내고 응답까지 받은 경우만 포함했습니다. 오류 수에는 연결 실패, 예외, HTTP 200 이외의 응답이 포함됩니다. 이 비교에서는 응답 본문을 검증하지 않았습니다.
 - 러너는 `ps -o time=`으로 서버 프로세스의 사용자 시간과 시스템 시간을 읽습니다. GC를 포함한 CPU 시간 증가량을 완료한 요청 수로 나눴습니다.
 
 `GET /users/42?q=hello`는 경로 변수와 쿼리를 읽고 JSON을 반환합니다. 데이터베이스를 조회하지 않으므로 이 결과로 SQL 행 매핑 비용을 판단할 수 없습니다.
 
-`JAVA_HOME`을 JDK 25로 설정하고 저장소 루트에서 다음 명령을 실행하세요. 네 앱을 측정하고 단일 경로 실험에 쓸 러너를 설치합니다. KSP를 제외하려면 `-PbenchArgs`를 생략하세요. 보고서는 `build/benchmarks/run-<timestamp>.md`에 저장됩니다. Linux에서 보고서의 CPU 모델 자리에 `sysctl` 오류가 표시되면 `lscpu`로 모델을 확인하세요.
+다시 측정하려면 `JAVA_HOME`을 JDK 25로 설정하고 저장소 루트에서 다음 명령을 실행하세요. 네 앱을 측정하고 단일 경로 실험에 쓸 러너를 설치합니다.
 
 ```sh
 ./gradlew :benchmarks:runner:installDist :benchmarks:runner:bench \
     '-PbenchArgs=--targets vaxcer,ksp,ktor,spring'
 ```
 
+보고서는 `build/benchmarks/run-<timestamp>.md`에 저장됩니다. KSP를 제외하려면 `-PbenchArgs`를 생략하세요. Linux에서 보고서의 CPU 모델 자리에 `sysctl` 오류가 표시되면 `lscpu`로 모델을 확인하세요.
+
 ## plaintext (`GET /plaintext`, 연결 128)
 
 | 프레임워크 | req/s | p50 | p99 | p99.9 | 서버 CPU / 요청 | 오류 |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (리플렉션) | 154,618 | 0.82 ms | 1.11 ms | 2.33 ms | 17.0 µs | 0 |
-| Vaxcer (KSP) | 155,456 | 0.82 ms | 1.13 ms | 1.61 ms | 16.9 µs | 0 |
+| vaxcer (리플렉션) | 154,618 | 0.82 ms | 1.11 ms | 2.33 ms | 17.0 µs | 0 |
+| vaxcer (KSP) | 155,456 | 0.82 ms | 1.13 ms | 1.61 ms | 16.9 µs | 0 |
 | Ktor (Netty) | 145,667 | 0.87 ms | 1.40 ms | 2.70 ms | 58.8 µs | 0 |
 | Spring WebFlux | 151,179 | 0.84 ms | 1.07 ms | 1.59 ms | 22.4 µs | 0 |
 
@@ -40,8 +48,8 @@ Vaxcer의 [HTTP 요청당 힙 할당량과 GC](#http-costs), [대용량 JSON 전
 
 | 프레임워크 | req/s | p50 | p99 | p99.9 | 서버 CPU / 요청 | 오류 |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (리플렉션) | 153,613 | 0.83 ms | 1.10 ms | 1.37 ms | 17.1 µs | 0 |
-| Vaxcer (KSP) | 153,702 | 0.83 ms | 1.13 ms | 1.35 ms | 17.2 µs | 0 |
+| vaxcer (리플렉션) | 153,613 | 0.83 ms | 1.10 ms | 1.37 ms | 17.1 µs | 0 |
+| vaxcer (KSP) | 153,702 | 0.83 ms | 1.13 ms | 1.35 ms | 17.2 µs | 0 |
 | Ktor (Netty) | 146,721 | 0.87 ms | 1.33 ms | 2.02 ms | 59.4 µs | 0 |
 | Spring WebFlux | 151,056 | 0.85 ms | 1.04 ms | 1.58 ms | 23.2 µs | 0 |
 
@@ -49,8 +57,8 @@ Vaxcer의 [HTTP 요청당 힙 할당량과 GC](#http-costs), [대용량 JSON 전
 
 | 프레임워크 | req/s | p50 | p99 | p99.9 | 서버 CPU / 요청 | 오류 |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (리플렉션) | 154,746 | 0.83 ms | 1.09 ms | 1.38 ms | 17.5 µs | 0 |
-| Vaxcer (KSP) | 154,132 | 0.83 ms | 1.10 ms | 1.36 ms | 17.5 µs | 0 |
+| vaxcer (리플렉션) | 154,746 | 0.83 ms | 1.09 ms | 1.38 ms | 17.5 µs | 0 |
+| vaxcer (KSP) | 154,132 | 0.83 ms | 1.10 ms | 1.36 ms | 17.5 µs | 0 |
 | Ktor (Netty) | 145,957 | 0.87 ms | 1.33 ms | 1.93 ms | 60.9 µs | 0 |
 | Spring WebFlux | 148,883 | 0.86 ms | 1.02 ms | 1.69 ms | 26.2 µs | 0 |
 
@@ -58,8 +66,8 @@ Vaxcer의 [HTTP 요청당 힙 할당량과 GC](#http-costs), [대용량 JSON 전
 
 | 프레임워크 | req/s | p50 | p99 | p99.9 | 서버 CPU / 요청 | 오류 |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (리플렉션) | 76,838 | 13.23 ms | 14.61 ms | 15.64 ms | 33.7 µs | 0 |
-| Vaxcer (KSP) | 76,317 | 13.32 ms | 14.81 ms | 16.17 ms | 32.0 µs | 0 |
+| vaxcer (리플렉션) | 76,838 | 13.23 ms | 14.61 ms | 15.64 ms | 33.7 µs | 0 |
+| vaxcer (KSP) | 76,317 | 13.32 ms | 14.81 ms | 16.17 ms | 32.0 µs | 0 |
 | Ktor (Netty) | 76,716 | 12.94 ms | 15.80 ms | 16.54 ms | 33.3 µs | 0 |
 | Spring WebFlux | 81,650 | 12.40 ms | 13.86 ms | 15.12 ms | 38.2 µs | 0 |
 
@@ -67,8 +75,8 @@ Vaxcer의 [HTTP 요청당 힙 할당량과 GC](#http-costs), [대용량 JSON 전
 
 | 프레임워크 | 첫 응답까지 | 측정 후 RSS |
 |---|---:|---:|
-| Vaxcer (리플렉션) | 1,034 ms | 785 MiB |
-| Vaxcer (KSP) | 1,019 ms | 765 MiB |
+| vaxcer (리플렉션) | 1,034 ms | 785 MiB |
+| vaxcer (KSP) | 1,019 ms | 765 MiB |
 | Ktor (Netty) | 879 ms | 757 MiB |
 | Spring WebFlux | 1,325 ms | 800 MiB |
 
@@ -78,7 +86,7 @@ Vaxcer의 [HTTP 요청당 힙 할당량과 GC](#http-costs), [대용량 JSON 전
 
 ### 실행 순서와 워밍업에 따른 차이
 
-네 앱을 비교할 때는 리플렉션 앱을 먼저 실행했습니다. 두 Vaxcer 앱 모두 `/plaintext`와 `/json`을 처리한 뒤 `GET /users/42?q=hello`를 처리했습니다. 두 번째 실험에서는 앱마다 새 JVM을 시작했습니다. KSP 앱부터 `GET /users/42?q=hello`만 측정했습니다. KSP 앱의 기동 로그에서 핸들러 4개가 모두 생성된 호출 코드를 사용하는 것을 확인했습니다.
+네 앱을 비교할 때는 리플렉션 앱을 먼저 실행했습니다. 두 vaxcer 앱 모두 `/plaintext`와 `/json`을 처리한 뒤 `GET /users/42?q=hello`를 처리했습니다. 두 번째 실험에서는 앱마다 새 JVM을 시작했습니다. KSP 앱부터 `GET /users/42?q=hello`만 측정했습니다. KSP 앱의 기동 로그에서 핸들러 4개가 모두 생성된 호출 코드를 사용하는 것을 확인했습니다.
 
 | 실행 조건 | 앱 | 첫 응답까지 | 조회 req/s | 조회 p99 | 요청당 서버 CPU |
 |---|---|---:|---:|---:|---:|
@@ -95,8 +103,8 @@ Vaxcer의 [HTTP 요청당 힙 할당량과 GC](#http-costs), [대용량 JSON 전
 
 | 앱 | 증분 빌드 중앙값 | 최솟값–최댓값 |
 |---|---:|---:|
-| Vaxcer (리플렉션) | 971.5 ms | 833–1,027 ms |
-| Vaxcer (KSP) | 1,007.5 ms | 982–1,463 ms |
+| vaxcer (리플렉션) | 971.5 ms | 833–1,027 ms |
+| vaxcer (KSP) | 1,007.5 ms | 982–1,463 ms |
 
 두 프로젝트는 임시 소스 디렉터리를 공유하고 컴파일 결과는 별도 디렉터리에 저장했습니다. 각 결과는 이 작은 앱을 네 번 빌드한 값입니다.
 
@@ -109,7 +117,7 @@ python3 benchmarks/measure-ksp-build.py
 
 ## 스트리밍 입력 라우트의 라우팅 비용
 
-같은 Vaxcer 바이너리에 요청을 보내지 않는 `POST /body-probe` 라우트 하나를 등록했습니다. `streaming` 모드에서는 이 라우트가 입력을 스트리밍하므로 서버가 요청 헤더를 받을 때 라우터를 탐색합니다. `buffered` 모드에서는 모든 라우트가 입력을 버퍼링하므로 첫 탐색을 생략합니다. 두 모드 모두 `GET /users/42?q=hello`만 호출했습니다. 각 실행은 새 JVM에서 시작합니다. 다음 명령은 측정에 사용한 순서대로 모드를 세 번씩 실행합니다.
+같은 vaxcer 바이너리에 요청을 보내지 않는 `POST /body-probe` 라우트 하나를 등록했습니다. `streaming` 모드에서는 이 라우트가 입력을 스트리밍하므로 서버가 요청 헤더를 받을 때 라우터를 탐색합니다. `buffered` 모드에서는 모든 라우트가 입력을 버퍼링하므로 첫 탐색을 생략합니다. 두 모드 모두 `GET /users/42?q=hello`만 호출했습니다. 각 실행은 새 JVM에서 시작합니다. 다음 명령은 측정에 사용한 순서대로 모드를 세 번씩 실행합니다.
 
 ```sh
 for mode in streaming buffered buffered streaming streaming buffered; do
@@ -136,17 +144,19 @@ done
 | 3 | 워커 스레드 (`@Blocking`) | 2.051 ms | 62.290 ms |
 | 4 | 이벤트 루프 | 56.535 ms | 61.352 ms |
 
-표는 실제 요청 발송부터 응답 본문을 다 받을 때까지의 p99입니다. 한 라운드에서 조회 1,200건과 동기 호출 120건을 측정했습니다. 총 5,280건 모두 HTTP 200과 예상 본문을 반환했습니다. 동기 호출을 이벤트 루프 밖에서 실행하면 같은 서버의 빠른 조회가 50ms 대기를 피할 수 있었습니다.
+표는 실제 요청 발송부터 응답 본문을 다 받을 때까지의 p99입니다. 한 라운드에서 조회 1,200건과 동기 호출 120건을 측정했습니다. 총 5,280건 모두 HTTP 200과 예상 본문을 반환했습니다. 빠른 조회의 p99는 이벤트 루프에서 동기 호출을 실행한 두 라운드에서 56ms대, `@Blocking`을 붙인 두 라운드에서 약 2ms였습니다.
 
-Python 3을 설치한 뒤 다음 명령을 실행하세요. 결과는 `benchmarks/mixed/build/results/<UTC>/`에 저장됩니다. 표와 비교하려면 `rounds.json`에서 `phase`가 `measure`인 항목의 `fast.sent_to_done_p99_ms`와 `slow.sent_to_done_p99_ms`를 확인하세요. 콘솔에 표시되는 빠른 조회 p99는 `fast.scheduled_to_done_p99_ms`로, 클라이언트에 예약된 시각부터 실제 발송까지의 대기도 포함합니다. 요청별 기록은 `samples.csv`에 있습니다.
+다시 측정하려면 Python 3을 설치한 뒤 다음 명령을 실행하세요.
 
 ```sh
 ./gradlew :benchmarks:mixed:bench
 ```
 
-## Vaxcer HTTP 요청당 힙 할당량과 GC {#http-costs}
+결과는 `benchmarks/mixed/build/results/<UTC>/`에 저장됩니다. 표와 비교하려면 `rounds.json`에서 `phase`가 `measure`인 항목의 `fast.sent_to_done_p99_ms`와 `slow.sent_to_done_p99_ms`를 확인하세요. 콘솔에 표시되는 빠른 조회 p99는 `fast.scheduled_to_done_p99_ms`로, 클라이언트에 예약된 시각부터 실제 발송까지의 대기도 포함합니다. 요청별 기록은 `samples.csv`에 있습니다.
 
-같은 장비에서 리플렉션 앱을 실행했습니다. 부하 조건은 프레임워크 비교와 다릅니다.
+## vaxcer HTTP 요청당 힙 할당량과 GC {#http-costs}
+
+같은 장비에서 커밋 `2297be1d`의 리플렉션 앱을 단계마다 한 번씩 측정했습니다. 부하 조건이 프레임워크 비교와 달라 두 결과를 직접 비교할 수 없습니다.
 
 서버는 G1과 512MiB 힙, I/O 스레드 2개를 사용했습니다. Netty 클라이언트는 별도 JVM에서 스레드 4개로 실행했습니다.
 
@@ -184,6 +194,8 @@ Python 3을 설치한 뒤 다음 명령을 실행하세요. 결과는 `benchmark
 
 ### 대용량 JSON 전송 중 다른 요청의 지연 시간 {#json-uploads}
 
+이 실험은 1MiB 이상의 JSON 본문도 이벤트 루프에서 디코딩하던 커밋 `2297be1d`에서 측정했습니다. 현재 `main`은 [큰 본문을 다른 스레드에서 디코딩](../guide/json#large-bodies)할 수 있으며, 변경 후의 값은 이 문서에 없습니다.
+
 연결 32개로 `/plaintext`를 호출했을 때 p99는 업로드 전 0.43ms, 업로드 후 0.45ms였습니다. 연결 2개로 4초 동안 `/body`에 POST 요청 2,834건을 추가로 보냈습니다. 이때 조회 p99는 6.24ms, p99.9는 6.45ms였습니다. 각 POST 요청의 JSON 객체에는 ASCII 문자로 채운 1MiB 크기의 이름을 넣었습니다.
 
 `mixed` 행의 지연 시간과 처리량은 조회 요청만 집계합니다. 프로세스 전체의 카운터로는 두 경로의 비용을 분리할 수 없어 요청당 비용 두 칸은 비워 둡니다. 동시 전송 구간에 GC가 166번 발생했고 일시 정지 시간은 총 54.47ms였습니다.
@@ -219,7 +231,12 @@ python3 benchmarks/measure-native-startup.py
 
 ## 요청 제한 필터의 락 경합
 
-같은 장비에서 힙을 512MiB로 고정하고 [요청 제한 필터 벤치마크](https://github.com/vaxcer/vaxcer/blob/63acafb77441a6acf9cd9715fde43bc615b68067/benchmarks/rate-limit.md)를 실행했습니다. 미리 만든 요청으로 HTTP 전송 없이 필터를 호출했습니다. 워커마다 20만 번 워밍업한 뒤 라운드당 100만 번 호출했습니다. 표는 세 라운드의 중앙값입니다.
+같은 장비에서 힙을 512MiB로 고정하고 [요청 제한 필터 벤치마크](https://github.com/vaxcer/vaxcer/blob/main/benchmarks/rate-limit.md)를 실행했습니다. 미리 만든 요청으로 HTTP 전송 없이 필터를 호출했습니다. 워커마다 20만 번 워밍업한 뒤 라운드당 100만 번 호출했습니다. 표는 세 라운드의 중앙값입니다.
+
+- `SINGLE`: 모든 호출이 키 하나를 사용합니다.
+- `UNIFORM`: 키 4,096개를 차례로 사용합니다.
+- `SKEWED`: 호출 열 번 중 아홉 번이 같은 키를 사용합니다.
+- `RESET`: 키 4,096개를 차례로 사용하고 1ms마다 제한 구간을 초기화합니다.
 
 | 워커 수 | 부하 | 초당 호출 수(백만) | p99(µs) | p99.9(µs) | 호출당 모니터 대기(ns) |
 |---:|---|---:|---:|---:|---:|
@@ -232,8 +249,9 @@ python3 benchmarks/measure-native-startup.py
 | 8 | `SKEWED` | 5.78 | 10.88 | 25.50 | 0 |
 | 8 | `RESET` | 7.56 | 2.29 | 146.50 | 381 |
 
-위의 Vaxcer 벤치마크 앱을 설치한 뒤 저장소 루트에서 다음 명령을 실행하세요.
+다시 측정하려면 저장소 루트에서 다음 명령을 실행하세요. 첫 번째 명령은 벤치마크 앱을 설치합니다.
 
 ```sh
+./gradlew :benchmarks:vaxcer-app:installDist
 java -Xms512m -Xmx512m -cp 'benchmarks/vaxcer-app/build/install/vaxcer-app/lib/*' bench.ratelimit.RateLimitBenchKt
 ```

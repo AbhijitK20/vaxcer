@@ -6,10 +6,12 @@ description: 클래스패스나 디렉터리의 정적 파일 제공, 캐시 헤
 
 `src/main/resources/static`에 파일을 두면 별도 설정 없이 제공됩니다. `static/index.html`은 `/`에서, `static/css/site.css`는 `/css/site.css`에서 응답합니다.
 
+다른 디렉터리를 추가하거나 캐시 헤더를 지정하려면 `profile.toml`을 수정하세요. 다음 예제는 `/var/www/public`의 파일도 제공합니다.
+
 ```toml
 [vaxcer.static]
 enabled = true
-locations = ["classpath:static", "file:/var/www/uploads"]
+locations = ["classpath:static", "file:/var/www/public"]
 path = "/"
 cache-control = "max-age=3600"
 precompressed = true
@@ -26,11 +28,10 @@ precompressed = true
 ## 동작 규칙
 
 - 등록된 라우트가 우선합니다. 어떤 라우트와도 맞지 않는 GET, HEAD 요청만 정적 파일을 찾습니다. 파일도 없으면 404로 응답합니다.
-- `/`나 `/docs/`처럼 디렉터리 경로를 요청하면 그 디렉터리의 `index.html`을 제공합니다.
+- `/`나 `/docs/`처럼 디렉터리 경로를 요청하면 그 디렉터리의 `index.html`을 제공합니다. 끝에 슬래시가 없는 `/docs`는 디렉터리로 처리하지 않습니다.
 - `Content-Type`은 파일 확장자로 정합니다. 모르는 확장자는 `application/octet-stream`입니다.
 - 파일의 수정 시각을 알 수 있으면 `Last-Modified`를 보냅니다. 파일 크기까지 알 수 있으면 `ETag`도 보냅니다.
-- `If-None-Match` 헤더가 여러 줄이면 그중 하나의 태그라도 파일의 `ETag`와 일치할 때 304를 반환합니다. `If-None-Match: *`이면 파일에 `ETag`가 없어도 파일이 존재하면 304를 반환합니다.
-- `If-None-Match`가 없을 때만 `If-Modified-Since`를 확인합니다. 파일 수정 시각이 지정한 시각과 같거나 이전이면 304를 반환합니다.
+- 요청의 `If-None-Match`에 파일의 `ETag`와 일치하는 태그가 있으면 304를 반환합니다. `If-None-Match`가 없으면 `If-Modified-Since`를 확인하고, 그 시각 이후 파일이 바뀌지 않았으면 304를 반환합니다.
 - 크기가 1MiB(1,048,576바이트)를 넘거나 크기를 알 수 없는 파일은 나눠 보냅니다.
 
 ## 범위 요청
@@ -51,7 +52,8 @@ precompressed = true
 
 `precompressed = true`이면 빌드 단계에서 만든 압축 파일을 제공합니다. `app.js` 요청에 `Accept-Encoding: br`이 있고 같은 위치에 `app.js.br`이 있으면 그 파일을 보냅니다. `gzip`이면 `app.js.gz`를 찾습니다.
 
-- 응답에는 `Content-Encoding`과 원본 파일의 `Content-Type`이 붙습니다. 캐시가 인코딩별로 응답을 구분하도록 `Vary: Accept-Encoding`도 붙입니다.
+- 응답에는 `Content-Encoding`과 원본 파일의 `Content-Type`이 붙습니다.
+- 캐시가 인코딩별로 응답을 구분하도록 모든 정적 응답에 `Vary: Accept-Encoding`을 붙입니다.
 - 클라이언트가 둘 다 받아들이면 `q` 값이 높은 쪽을 고릅니다. 같으면 요청에 먼저 쓴 쪽을 고릅니다.
 - 원본 파일이 없으면 압축 파일만 있어도 404로 응답합니다.
 - 압축 파일 응답은 범위 요청을 지원하지 않습니다.

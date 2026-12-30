@@ -4,7 +4,7 @@ description: Create a GitHub repository from a Gradle or Maven template and chec
 
 # Create a project from a GitHub template
 
-The Gradle and Maven templates include a Kotlin app that returns JSON for `GET /hello`. Both use a vaxcer release from Maven Central. When you add code from other examples, check the package names in your imports against the [stable guide](https://vaxcer.org/en/guide/getting-started).
+The Gradle and Maven templates include a Kotlin app that returns JSON for `GET /hello`. Both use a vaxcer release from Maven Central.
 
 ## Create a repository
 
@@ -35,6 +35,8 @@ Press Ctrl+C in the terminal to stop the server.
 ## Change the response
 
 In `src/main/kotlin/com/example/HelloController.kt`, replace `Hello, Vaxcer!` with `Hello, Kotlin!`. Restart the server and refresh the page. The value of `message` changes to `Hello, Kotlin!`.
+
+The package names in imports can differ between vaxcer versions. Before you add code from another example, check the version in `build.gradle.kts` or `pom.xml` and use the code from the [stable guide](https://vaxcer.org/en/guide/getting-started). To add data classes that you read or write as JSON, follow the stable [JSON guide](https://vaxcer.org/en/guide/json).
 
 ## License
 

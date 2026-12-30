@@ -4,11 +4,11 @@ description: Query MySQL/MariaDB with Exposed and share the R2DBC transaction wi
 
 # Exposed with MySQL/MariaDB
 
-Add `vaxcer-data-exposed` and [configure the MySQL / MariaDB connection](./). The module includes `vaxcer-data`. You can inject `ExposedAdapter` to run Exposed queries on the same pool as `DatabaseClient`.
+Inject `ExposedAdapter` to run Exposed queries on the same connection pool as `DatabaseClient`.
 
 ## Add dependencies
 
-Use the dependency block for your database.
+Add the `vaxcer-data-exposed` module and [configure the MySQL / MariaDB connection](./). The module includes `vaxcer-data`.
 
 ### MySQL
 

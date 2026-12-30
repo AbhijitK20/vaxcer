@@ -6,29 +6,36 @@ description: HTTP error responses and exception handler resolution
 
 ## Default error response
 
-Without a custom exception handler, the server returns a JSON response like this one.
+To respond with an error status from a handler, throw `ResponseStatusException`.
+
+```kotlin
+import org.vaxcer.web.error.ResponseStatusException
+import org.vaxcer.web.http.HttpStatus
+
+suspend fun find(id: Long): User =
+    repository.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User $id was not found")
+```
+
+The server responds with this JSON.
 
 ```json
 {"status":404,"error":"Not Found","message":"User 99 was not found","path":"/users/99"}
 ```
 
+Each error has the following status code.
+
 | Condition | HTTP response |
 |---|---|
 | `ResponseStatusException(status, reason)` | Specified status, with `reason` as the `message` |
 | Binding failure (conversion error, missing required value, or invalid JSON) | 400 |
-| Validation failure | 400 with an additional `errors: [{"field":..., "message":...}]` array |
-| No registered route | 404 |
+| <span id="validation"></span>[Validation failure](./validation) | 400 with an additional `errors: [{"field":..., "message":...}]` array |
+| No matching route | 404 |
 | Path exists but does not support the request method | 405 with the supported methods in the `Allow` header |
-| The [blocking worker queue](./execution-model#limit-the-worker-queue) is full or the wait expires | 503 before the server sends headers. If streaming has started, the server stops the transfer. |
+| The [blocking worker queue](./execution-model#limit-the-worker-queue) is full or the wait expires | 503. If streaming has started, the server stops the transfer. |
 | The [local cache](./local-cache#limit-concurrent-loads) rejects a new load at its concurrency limit | 503 without a `message` field |
 | Other exception | 500 without a `message` field. The server logs the stack trace. |
 
-```kotlin
-suspend fun find(id: Long): User =
-    repository.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User $id was not found")
-```
-
-To change the error format, register an `ErrorHandler` Vaxel. It replaces `DefaultErrorHandler`.
+To change the error format, register an `ErrorHandler` Vaxel. It replaces the default handler, `DefaultErrorHandler`.
 
 ## Problem Details format {#problem-details}
 
@@ -53,15 +60,25 @@ The default error handler responds with `Content-Type: application/problem+json`
 | `path` | `instance` |
 | None | `type`. Always `about:blank` |
 
-A validation failure adds the same `errors` array. An unexpected exception produces a 500 response without `detail`. If you throw a `ResponseStatusException` with a reason, the response includes that reason in `detail`, even for status 500.
+A validation failure adds the same `errors` array. An unexpected exception produces a 500 response without `detail`. The reason of a `ResponseStatusException` appears in `detail`, even for status 500.
 
-This setting applies only to responses from `DefaultErrorHandler`. It does not change the return value of an `@ExceptionHandler`, a custom `ErrorHandler`, the 401 and 403 responses of the [security module](./security#error-responses), or the 429 responses of [rate limiting](./rate-limiting). `ControllerTestClient` always uses the default format.
+This setting applies only to responses from `DefaultErrorHandler`. It does not change the return value of an `@ExceptionHandler`, a custom `ErrorHandler`, the 401 and 403 responses that token authentication and form login in the [security module](./security#error-responses) send, or the 429 responses of [rate limiting](./rate-limiting). `ControllerTestClient` always uses the default format.
 
 ## @ExceptionHandler
 
-Attach `@ExceptionHandler` to a controller method to handle exceptions from that controller. Put the method in a `@ControllerAdvice` class to share it across controllers.
+To turn an exception into another response, write a function with `@ExceptionHandler`. In a controller, it handles only exceptions from that controller. To share it across controllers or to handle exceptions from filters and interceptors, put it in a `@ControllerAdvice` class.
 
 ```kotlin
+import org.vaxcer.web.annotation.ControllerAdvice
+import org.vaxcer.web.annotation.ExceptionHandler
+import org.vaxcer.web.annotation.ResponseStatus
+import org.vaxcer.web.http.HttpRequest
+import org.vaxcer.web.http.HttpStatus
+import org.vaxcer.web.http.ResponseEntity
+import org.vaxcer.web.http.StandardHttpStatus
+
+class DuplicateKeyException(val key: String) : RuntimeException()
+
 @ControllerAdvice
 class ApiErrors {
     @ExceptionHandler
@@ -74,13 +91,9 @@ class ApiErrors {
 }
 ```
 
-- Pass exception types to `@ExceptionHandler(...)`. If omitted, vaxcer uses the type of the method's exception parameter.
+- Pass exception types to `@ExceptionHandler(...)`. If you omit them, vaxcer uses the type of the function's exception parameter.
 - The handler can receive the exception, `HttpRequest`, `HttpHeaders`, and `RequestContext`.
-- Return values use the same response conversion rules as regular controller handlers.
-- The server looks in the controller first, then in `@ControllerAdvice`. Within each scope, the closest matching exception type wins. If neither scope has a match, `ErrorHandler` handles the exception.
-- A handler that declares `ResponseStatusException` also handles its subtypes. To handle binding errors separately, declare `BindingException`. A catch-all handler for `Exception` skips this exception family.
-- Mark a handler with `@Blocking` to run it on the worker pool.
-
-## Validation
-
-See [Request validation](./validation) for examples of constraints on body fields, path variables, query parameters, and headers, and the resulting `errors` array.
+- Return values follow the [same rules as controller handlers](./controllers#return-values). A `@Produces` on the controller class does not apply.
+- The server looks in the controller first, then in `@ControllerAdvice`. Within each scope, it selects the handler that declares the closest type in the exception's class hierarchy. If no handler matches, `ErrorHandler` handles the exception.
+- A handler that declares only `Exception` does not receive `ResponseStatusException` or its subtypes. These include 404, 405, binding failures, and validation failures. To handle them, declare `ResponseStatusException` or a subtype such as `BindingException`.
+- If a handler calls blocking code, add `@Blocking` to run it on the worker pool.

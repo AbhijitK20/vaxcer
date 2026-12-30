@@ -1,32 +1,30 @@
 ---
-description: Choose which startup messages to log and add a message when the application is ready
+description: Choose which startup messages to log and add a message when the app is ready
 ---
 
 # Startup logs and banners
 
-List the IDs to hide in `vaxcer.startup.exclude` in `profile.toml`. This example hides the active profiles and route count.
+To hide startup log entries, list their [IDs](#entries) in `vaxcer.startup.exclude` in `profile.toml`. This example hides the active profiles and route count.
 
 ```toml
 [vaxcer.startup]
 exclude = ["profiles", "routes"]
 ```
 
-Set `enabled = false` in the same section to turn off startup logs, including the migration warning. Other warnings, errors, access logs, and shutdown messages keep their own settings.
+To turn off all startup logs, set `enabled = false` in the same section. The banner, access logs, shutdown messages, and other warnings and errors still appear.
 
 ## Customize the banner {#banner}
 
-`runVaxcer` prints the Vaxcer logo and framework version once before the startup messages. Web and worker applications use this default. A standalone HTTP server prints its banner when you call `start()`.
-
-To replace the logo, create `src/main/resources/banner.txt` in UTF-8. The banner preserves indentation. It expands these three placeholders and leaves other placeholders unchanged.
+`runVaxcer` prints the vaxcer logo and version before the startup logs. To use another banner, save `src/main/resources/banner.txt` in UTF-8. The banner can contain these three placeholders. Other placeholders are printed unchanged.
 
 ```text
 ${application.name}
-Vaxcer ${vaxcer.version} | Java ${java.version}
+vaxcer ${vaxcer.version} | Java ${java.version}
 ```
 
-`${application.name}` is the simple name of the class passed to `runVaxcer`. A standalone server uses `Vaxcer`. The versions come from the Vaxcer build and the Java runtime.
+`${application.name}` is the name of the class passed to `runVaxcer`, without the package name. In a standalone server created with `vaxcer { … }`, the value is `Vaxcer`.
 
-To use a different resource and send the banner through your logger, put the following settings in `application.toml`.
+To change the location of the banner file and how it is printed, add the following settings to `profile.toml`.
 
 ```toml
 [vaxcer.banner]
@@ -34,11 +32,17 @@ mode = "log"
 location = "classpath:branding/orders.txt"
 ```
 
-- `console` writes to standard output. `log` sends one INFO message through SLF4J. `off` skips the banner and its resource lookup. To disable it from the environment, set `VAXCER_BANNER_MODE=off`.
-- If you omit `location`, Vaxcer looks for `banner.txt` and falls back to the built-in logo. If you set `location`, the resource must exist on the classpath. For native images, include custom paths in your resource metadata. The default path is already included.
-- `vaxcer.startup.enabled` controls the other startup messages independently. Shell commands and one-shot contexts skip banners. `startTestApplication` sets the mode to `OFF` by default.
+| `mode` | Behavior |
+|---|---|
+| `console` (default) | Writes to standard output |
+| `log` | Sends one `INFO` message to the SLF4J logger |
+| `off` | Does not print a banner |
 
-To set the mode and text in Kotlin, use the builder. Its settings take precedence over the configured mode and file.
+`location` accepts only `classpath:` paths. If the file does not exist, the app fails to start. When you build a native image, add this path to your resource metadata. You do not need to add the default location, `banner.txt`.
+
+[Shell commands](./shell) and [single tasks](./application-modes) do not print a banner. `startTestApplication`, which you use in tests, also turns it off by default.
+
+A banner set in code takes precedence over the configuration file and the banner file.
 
 ```kotlin
 import org.vaxcer.runVaxcer
@@ -54,26 +58,26 @@ fun main() {
 }
 ```
 
-If the function throws an exception, vaxcer logs a warning and starts the application without a banner.
+If the `banner` function throws an exception, vaxcer logs a warning and starts the app without a banner.
 
 ## Choose entries {#entries}
 
-`runVaxcer` logs each stage as it completes. The HTTP server can accept requests before all workers start. Look for `started` to confirm that all workers have started.
+`runVaxcer` logs each startup stage. The HTTP server can accept requests before all workers start. To confirm that the app has fully started, look for the `started` entry.
 
 | ID | Information |
 |---|---|
 | `application`, `profiles`, `configuration` | Application class and Java version, active profiles, and configuration file names |
-| `namespace-migration` | Temporary WARN message about [updating dependencies and imports](../reference/releases/v1-5-0). Appears once per launch, even after migration. |
-| `modules`, `discovery` | Discovered extension modules and the number of [KSP definitions](./ksp) when available |
-| `vaxels`, `handlers`, `routes` | Vaxel count after initialization, handler counts when generated invokers are in use, and HTTP route count |
-| `server`, `grpc` | HTTP listener address, transport and protocols, and the dedicated or shared gRPC port |
+| `namespace-migration` | `WARN` message about [updating dependencies and imports](../reference/releases/v1-5-0). Appears at every launch, even in apps that already made the change |
+| `modules`, `discovery` | Names of the extension modules found on the classpath, and the number of [definitions generated by KSP](./ksp) (only with KSP) |
+| `vaxels`, `handlers`, `routes` | Vaxel count, handler count (only when the app uses calls generated by KSP), and HTTP route count |
+| `server`, `grpc` | Address, transport, and protocols of the HTTP server, and the port of the gRPC server |
 | `started` | Application name and elapsed startup time |
 
-[Worker mode](./application-modes) omits the HTTP and gRPC server entries. A standalone `vaxcer { … }` server logs startup when you call `start()`. Standalone shell commands and one-shot contexts skip startup logs.
+[Worker mode](./application-modes) does not print the `handlers`, `routes`, `server`, and `grpc` entries. A standalone server created with `vaxcer { … }` prints the banner and startup logs when you call `start()`. Shell commands and single tasks do not write startup logs.
 
 ## Add a message {#custom}
 
-Use `entry` to log a message when the app is ready. To see the route count in this example, remove `routes` from the earlier `exclude` list.
+To log a message when the app is ready, call `entry` in the `startup` block. If you use the ID of an existing entry, you replace its message.
 
 ```kotlin
 import org.vaxcer.runVaxcer
@@ -91,8 +95,8 @@ fun main() {
 }
 ```
 
-For each ID, only the last `entry` sets the message. Both `remove` and `exclude` suppress the entry even if you register it again. Setting `enabled` in `startup` overrides the configuration file.
+An ID hidden with `remove` or `vaxcer.startup.exclude` is not printed even if you register it with `entry`. If you call `entry` several times with the same ID, only the last message is printed. The `enabled` value in the `startup` block takes precedence over the configuration file.
 
-`StartupInfo` gives the callback the app name, profiles, configuration file and module names, Vaxel and route counts, HTTP port, and elapsed startup time in milliseconds. The port is `null` in worker mode. Return `null` to skip a message. Keep credentials out of logs.
+The function that you pass to `entry` receives a `StartupInfo`. It contains the app name, profiles, configuration file and module names, Vaxel count, route count, HTTP port, and startup time in milliseconds. The port is `null` in worker mode. Return `null` to skip the message. Do not log credentials.
 
-For a shared module, register a Vaxel that implements `org.vaxcer.startup.StartupLogContributor`. Give it a unique `id` and return the message from `message(info)`. Vaxcer runs contributors in [order](./di) before app entries.
+To add a message from a module that several apps share, register a Vaxel that implements `org.vaxcer.startup.StartupLogContributor`. Give it a unique `id` and return the message from `message(info)`. Module messages are printed in `@Order` order, before app messages.

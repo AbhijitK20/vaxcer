@@ -68,7 +68,7 @@ Each push to `main` updates the development guides in [English](https://vaxcer.o
 
 The site root serves the guides from the latest stable release tag. A successful CD publish job makes that tag's guides eligible for deployment. The CLI archives come from the latest stable tag whose library is available on Maven Central. After Maven Central serves the new version, run CD on `main` with the `docs` target to refresh the CLI, or wait for the next push to `main`.
 
-To check the documentation, use Node.js 24 and build the site. The build fails on dead links.
+To check the documentation, use Node.js 24 and build the site. The build fails on links to missing pages. It does not check heading anchors.
 
 ```sh
 cd docs
@@ -98,8 +98,8 @@ git commit -s
 
 Select your branches on GitHub. To open the pull request form with a template, add its filename to the compare URL, as in `/compare/main...my-branch?quick_pull=1&template=with_issue.md`.
 
-- **With a related issue**, use [with_issue.md](.github/PULL_REQUEST_TEMPLATE/with_issue.md). Under **Related issue**, enter the issue number or URL.
-- **Without a related issue**, use [without_issue.md](.github/PULL_REQUEST_TEMPLATE/without_issue.md). Under **Motivation**, explain what prompted the change.
+- With a related issue, use [with_issue.md](.github/PULL_REQUEST_TEMPLATE/with_issue.md). Under `Related issue`, enter the issue number or URL.
+- Without a related issue, use [without_issue.md](.github/PULL_REQUEST_TEMPLATE/without_issue.md). Under `Motivation`, explain what prompted the change.
 
 In both templates, summarize the change and list the checks you ran and their results. CI runs the Gradle build, the documentation build, and the native image check on each pull request.
 

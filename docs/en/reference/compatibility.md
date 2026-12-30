@@ -4,9 +4,9 @@ description: Compatibility and deprecation rules for public APIs, configuration,
 
 # Compatibility policy
 
-This policy applies to stable releases. Snapshots can change between builds.
+The type of a vaxcer release determines whether you might have to change code or configuration when you upgrade. This policy applies to stable releases. Snapshots can change between builds.
 
-Before upgrading, check the [supported tool versions](../guide/getting-started#compatibility) and the [changelog](./changelog). See the [security policy](https://github.com/vaxcer/vaxcer/blob/main/SECURITY.md) for versions that receive security support.
+Before upgrading, check the [supported tool versions](../guide/getting-started#compatibility) and the [changelog](./changelog). For versions that receive security fixes, see the [security policy](https://github.com/vaxcer/vaxcer/blob/main/SECURITY.md).
 
 ## Changes by release type
 
@@ -18,18 +18,28 @@ Source compatibility means the same code still compiles. Binary compatibility me
 | Minor | Package moves, module mergers, and announced API removals can break source or binary compatibility. Other changes preserve binary compatibility for existing calls. | Announce higher minimum versions in a preceding minor release. |
 | Major | Previously announced removals and breaking changes are allowed. Identify what to recompile and how to migrate. | Minimum build and runtime versions can change. |
 
-This policy covers public declarations for applications and extension modules. Kotlin `internal` and private declarations, generated implementation details, and APIs marked experimental in KDoc or the guides can change. If you use KSP, align the library and processor versions and regenerate the code.
+This policy covers the public declarations that apps and extension modules use. Kotlin `internal` and private declarations, the internal structure of generated code, and APIs marked experimental in KDoc or the guides can change without notice. If you use KSP, align the library and processor versions and regenerate the code.
 
 ## Deprecation and migration
 
-**Public API removal** — Keep the API available for at least one minor release after the deprecation announcement. Support can continue for several minor releases. After this period, a minor or major release can remove the API if the removal version was announced in advance.
+### Public API removal
+
+Keep the API available for at least one minor release after the deprecation announcement. After this period, a minor or major release can remove the API if the removal version was announced in advance.
 
 When announcing a deprecation, mark the declaration with `@Deprecated` and describe the replacement if one exists. Supply `ReplaceWith` when the change can be automated.
 
-**Package moves and module mergers** — In the release notes, list the old and new package names and module coordinates. Show how to update imports and dependencies. Identify which applications and extension modules need to be recompiled.
+### Package moves and module mergers
 
-**Changes to calls** — If a new overload or another change makes a call ambiguous, show how to update the call in the release notes.
+In the release notes, list the old and new package names and module coordinates. Show how to update imports and dependencies. Identify which applications and extension modules need to be recompiled.
 
-**Configuration keys, environment variables, and module coordinates** — Announce the old and new names or coordinates at least one minor release in advance. Include before and after examples in the release notes. Explain what happens if both names are used and when support for the old name ends.
+### Changes to calls
 
-A security issue, a risk of data loss, or the end of support for a required tool can require an earlier change. Explain the exception, affected versions, and required action in the release notes.
+If a new overload or another change makes a call ambiguous, show how to update the call in the release notes.
+
+### Changes to keys, variables, and coordinates
+
+Announce the old and new names of configuration keys, environment variables, or module coordinates at least one minor release in advance. Include before and after examples in the release notes. Explain what happens if both names are used and when support for the old name ends.
+
+### Exceptions to the notice period
+
+A security issue, a risk of data corruption, or the end of support for a required tool can require a change without the notice period. In that case, explain the reason, affected versions, and required action in the release notes.

@@ -4,11 +4,13 @@ description: Check route matching, parameter binding, and streaming responses wi
 
 # Test a controller without starting a server
 
-Add [the vaxcer-test dependency](./testing#test-dependencies) and pass your controller instances to `ControllerTestClient`. Supply test doubles in their constructors. The client routes requests and binds arguments in memory. To exercise application filters or the WebSocket handshake, [start the application with `@VaxcerTest`](./testing).
+To check route matching, argument binding, and responses of a controller without opening a port, add the [test dependencies](./testing#test-dependencies) and pass controller instances to `ControllerTestClient`. You can supply test doubles in the controller constructors.
+
+`ControllerTestClient` does not apply filters, interceptors, access policies, or `@ControllerAdvice`. To check these features or the WebSocket handshake, [start the app with `@VaxcerTest`](./testing).
 
 ## Check a response
 
-Use `get`, `post`, or `request` for buffered responses. For a streaming response, use `exchange` to get the status and headers before collecting the body. This example reads one event from a continuous stream.
+Use `get`, `post`, or `request` for buffered responses. For a streaming response, use `exchange` to check the status and headers before you read the body. This example checks a JSON response, then reads one event from a stream that does not end.
 
 ```kotlin
 import org.vaxcer.test.ControllerTestClient
@@ -50,11 +52,15 @@ fun main() = runBlocking {
 }
 ```
 
-`first()` stops collection after the first event. `sseEvents` decodes events across byte chunks and limits the size of each event in bytes. For a byte stream, use `stream.take(n).toList()` to collect at most `n` chunks. A chunk can contain only part of an event. The request timeout covers the handler call. Use `withTimeout` around collection if the stream may stall.
+`first()` stops collection after the first event. `sseEvents` joins an event that spans several chunks. `limit` is the maximum number of bytes in one event.
+
+To read at most `n` chunks from a byte stream, use `stream.take(n).toList()`. A chunk can contain only part of an event.
+
+The request timeout applies only to the handler call, not to stream collection. If the stream can stall, wrap the collection in `withTimeout`.
 
 ## Validate controller parameters
 
-Add [Hibernate Validator](./validation) to the test classpath. When testing a controller without a server, create the validator and pass it to the client. This test sends account ID `0` to [`OrderController`](./validation#validate-path-and-query-parameters) and checks for HTTP 400 and the error field `id`. The validator closes its factory at the end of the `use` block.
+To test parameter validation too, add [Hibernate Validator](./validation) to the test classpath, create a validator, and pass it to the client. This test sends account ID `0` to [`OrderController`](./validation#validate-path-and-query-parameters) and checks for HTTP 400 and the error field `id`. The client does not close the validator, so close it with `use`.
 
 ```kotlin
 import com.example.OrderController
@@ -79,9 +85,11 @@ class OrderControllerTest {
 
 ## Call API version handlers {#api-version}
 
-To call [`@ApiVersion`](./controllers#api-versioning) handlers, pass an `ApiVersionConfig` with the values of the application's `vaxcer.server.api-version`. A request with the version header calls the handler of that version.
+To call [`@ApiVersion`](./controllers#api-versioning) handlers, pass an `ApiVersionConfig` with the values of your app's `vaxcer.server.api-version`. A request with the version header calls the handler of that version. Run this code in a coroutine, for example in `runBlocking`.
 
 ```kotlin
+import org.vaxcer.web.routing.ApiVersionConfig
+
 val client = ControllerTestClient(OrderController(), apiVersion = ApiVersionConfig(header = "API-Version"))
 client.get("/orders/1") { header("API-Version", "1") }.expectStatus(200)
 ```

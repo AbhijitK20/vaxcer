@@ -2,9 +2,13 @@
 description: Read PostgreSQL JSONB columns and bind query parameters with vaxcer-data
 ---
 
-# Use vaxcer with PostgreSQL
+# vaxcer with PostgreSQL
 
-Add the SQL module and PostgreSQL R2DBC driver to `build.gradle.kts`, then [configure the PostgreSQL connection](./).
+Inject `DatabaseClient` to run SQL on PostgreSQL or map data classes to tables.
+
+## Add dependencies
+
+Add the `vaxcer-data` module and the PostgreSQL R2DBC driver, and [configure the PostgreSQL connection](./).
 
 ```kotlin
 dependencies {
@@ -15,7 +19,7 @@ dependencies {
 
 ## Read a JSONB column
 
-This example uses an `events` table with an `id BIGINT` primary key and a nullable `payload JSONB` column. When you call `bind("id", id)`, vaxcer converts `:id` to the PostgreSQL marker `$1`.
+This example uses an `events` table with an `id BIGINT` primary key and a nullable `payload JSONB` column.
 
 ```kotlin
 import org.vaxcer.core.Repository
@@ -32,11 +36,11 @@ class EventRepository(private val db: DatabaseClient) {
 }
 ```
 
-If no row matches, `find` returns `null`. If the row has a SQL `NULL` in `payload`, `Event.payload` is `null`. A row containing the JSON literal `null` yields `SqlJson("null")`. [Table mappings](/en/reference/data-access#table-mapping) · [SQL queries](/en/reference/data-access#sql)
+If no row matches, `find` returns `null`. If `payload` is SQL `NULL`, `Event.payload` is `null`. If it is JSON `null`, the value is `SqlJson("null")`. [Table mapping](/en/reference/data-access#table-mapping) · [Queries with SQL](/en/reference/data-access#sql)
 
 ## Indexed binding
 
-If your SQL already uses PostgreSQL markers such as `$1` and `$2`, bind each value by index.
+If the SQL contains `$1` and `$2`, bind each value by index.
 
 ```kotlin
 suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long =
@@ -44,11 +48,11 @@ suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long
         .bindNullable(0, payload).bind(1, id).execute()
 ```
 
-Index `0` corresponds to `$1`. Bind each number once, even if it occurs several times. An indexed `SqlJson` binds as text, so the SQL uses an explicit `::jsonb` cast. [Indexed binding](/en/reference/data-access#indexed-bindings)
+Index `0` corresponds to `$1`. Bind each number once, even if it occurs several times. An indexed `SqlJson` binds as text, so the SQL needs a `::jsonb` cast. [Indexed binding](/en/reference/data-access#indexed-bindings)
 
 ## Upsert with a composite primary key {#upsert}
 
-To store one set of notification settings per account and channel, use both IDs as the primary key. On insert, `changed_at` defaults to the start time of the transaction.
+To store the notification settings of each account and channel in one row, combine both IDs into one primary key. When you first insert a row into the following table, `changed_at` is set to the start time of the transaction.
 
 ```sql
 CREATE TABLE account_channel_notification (
@@ -59,6 +63,8 @@ CREATE TABLE account_channel_notification (
     PRIMARY KEY (account_id, channel_id)
 );
 ```
+
+`upsertReturning` inserts a row. If the key already exists, it changes only the columns listed in `update`. In both cases, it returns the stored row.
 
 ```kotlin
 data class Notification(
@@ -78,13 +84,13 @@ suspend fun save(db: DatabaseClient, account: Long, channel: Long, settings: Sql
 }
 ```
 
-A second call with the same key updates only `settings`, the column listed in `update`. The returned `changedAt` still holds its original value. To record subsequent changes, set `changed_at` in a `BEFORE UPDATE` trigger. PostgreSQL returns the row after the trigger runs.
+A second call with the same key changes only `settings`, and `changedAt` keeps its original value. To record the update time too, set `changed_at` in a `BEFORE UPDATE` trigger. The returned row contains the values that the trigger changed.
 
-To target another unique key, pass its properties in `conflict`. Supply an insert value with `set` for each conflict and update column. Exclude the primary key and the conflict columns from `update`. If you map JSON to a Kotlin object, the table uses the same [JSON codec](/en/reference/data-access#json) to write and read it.
+To detect duplicates by a unique key other than the primary key, pass its properties in `conflict`. You must pass a value with `set` for each column in `conflict` and `update`. `update` cannot contain the primary key or a `conflict` column.
 
 ## Use one PostgreSQL session across transactions {#session}
 
-Borrow a connection for the entire operation. Pass it to both `sql` and `transactional`. For example, PostgreSQL returns the same backend PID before, inside, and after each transaction.
+Borrow one connection with `withConnection` and pass it to `sql` and `transactional`. This example checks that PostgreSQL returns the same backend PID inside and outside two transactions.
 
 ```kotlin
 db.withConnection { session ->
@@ -97,3 +103,5 @@ db.withConnection { session ->
     }
 }
 ```
+
+For how to handle the connection after a cancellation or timeout, see [Successive transactions on one connection](/en/reference/data-access#session-transactions).

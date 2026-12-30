@@ -1,12 +1,10 @@
 ---
-description: Choose the vaxcer modules for a relational database, MongoDB, Redis, or Kafka
+description: Choose the vaxcer modules for a relational database, MongoDB, Redis, Kafka, or RabbitMQ
 ---
 
 # Data modules {#databases}
 
-`vaxcer-data` manages an R2DBC connection pool for relational databases. Set `vaxcer.data.datasource.url` to make `Database` and `DatabaseClient` available for injection.
-
-For MongoDB, Redis, or Kafka messaging, add the corresponding module. For SQL projections or outboxes, add both `vaxcer-data-kafka` and `vaxcer-data`.
+Choose the module for your task in the table. Each guide lists the dependencies and settings.
 
 <!-- Show the new destination when a reader follows an old section link. -->
 <div class="data-bookmarks">
@@ -32,11 +30,12 @@ For MongoDB, Redis, or Kafka messaging, add the corresponding module. For SQL pr
   <a id="share-a-transaction-between-an-orm-and-vaxcer" href="../../reference/data-access#orm-transactions" aria-label="ORM transactions"></a>
 </div>
 
-| What the application needs | Module |
+| Task | Module |
 | --- | --- |
 | [Access a relational database](./rdb/) | [`vaxcer-data`](../../reference/data-access) |
 | [Read and write MongoDB documents](./mongodb) | `vaxcer-data-mongodb` |
 | <span id="redis-and-kafka"></span>[Read and write Redis keys](../redis) | `vaxcer-data-redis` |
-| [Publish or consume Kafka messages](./kafka/) | `vaxcer-data-kafka` |
-| [Maintain a SQL read model from Kafka events](../kafka-projection) | `vaxcer-data-kafka`, `vaxcer-data` |
+| [Publish and consume Kafka messages](./kafka/) | `vaxcer-data-kafka` |
+| [Publish and consume RabbitMQ messages](../rabbitmq) | `vaxcer-data-rabbitmq` |
+| [Update a SQL read model from Kafka events](../kafka-projection) | `vaxcer-data-kafka`, `vaxcer-data` |
 | [Publish a Kafka event after a SQL change commits](../kafka-outbox) | `vaxcer-data-kafka`, `vaxcer-data` |

@@ -4,9 +4,31 @@ description: Stream Flow responses as JSON arrays, NDJSON, or SSE. Read streamin
 
 # Streaming
 
+To send a response in pieces, return a `Flow` from the handler. To read a request body as it arrives, declare the `@RequestBody` parameter as a `Flow`.
+
 ## Responses
 
-When a handler returns `Flow<T>`, the server sends each element as it becomes available. Use [`@Produces`](./formats) for a fixed format. To choose a format per response, set `Content-Type` on `ResponseEntity<Flow<T>>`. This header takes precedence over `@Produces` and the request's `Accept` header.
+When a handler returns `Flow<T>`, the server sends each element as it becomes available. For JSON, declare the element type and [generate serializers](./json) for DTOs such as `Order` and `Price`.
+
+```kotlin
+@GetMapping("/orders/export")
+fun export(): Flow<Order> = orderRepository.streamAll()      // The Accept header selects the response format.
+
+@GetMapping("/prices")
+fun prices(): Flow<ServerSentEvent<Price>> =
+    priceFeed.map { ServerSentEvent(it, event = "price", id = it.seq.toString()) }
+```
+
+Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The server sends string `data` values as text and preserves leading spaces on each line. It encodes other types as JSON. Send an event containing only a `comment` to keep the connection open.
+
+- If the client reads slowly enough to fill the write buffer, the server pauses `Flow` collection.
+- If the client disconnects, the server cancels collection.
+- The server sends the status code and headers before it collects the `Flow`. If collection fails, the server closes the HTTP/1.1 connection or resets the affected HTTP/2 or HTTP/3 stream. On HTTP/3, `H3_INTERNAL_ERROR` tells the client the response was interrupted. To report a lookup or validation failure as an HTTP error, finish that work before returning the `Flow`.
+- To set the status and headers, return `ResponseEntity<Flow<T>>`.
+
+### Choose the response format
+
+Use [`@Produces`](./formats) for a fixed format. To choose a format per response, set `Content-Type` on `ResponseEntity<Flow<T>>`. This header takes precedence over `@Produces` and the request's `Accept` header.
 
 Use `application/json` or `application/vnd.example+json` for a JSON array. To send encoded bytes unchanged, return a `Flow<ByteArray>` with the file's media type, such as `application/pdf`. Object streams do not support XML or CSV.
 
@@ -26,23 +48,7 @@ If formats tie under one wildcard, such as `*/*`, the element type's default win
 
 When the server uses `Accept`, it adds `Accept` to `Vary`, including on `304 Not Modified` responses from the same handler. It leaves `Vary: *` unchanged.
 
-For JSON streams, declare the element type and [generate serializers](./json) for DTOs such as `Order` and `Price`.
-
-```kotlin
-@GetMapping("/orders/export")
-fun export(): Flow<Order> = orderRepository.streamAll()      // The Accept header selects the response format.
-
-@GetMapping("/prices")
-fun prices(): Flow<ServerSentEvent<Price>> =
-    priceFeed.map { ServerSentEvent(it, event = "price", id = it.seq.toString()) }
-```
-
-Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The server sends string `data` values as text and preserves leading spaces on each line. It encodes other types as JSON. Send an event containing only a `comment` to keep the connection open.
-
-- If the client reads slowly enough to fill the write buffer, the server pauses `Flow` collection.
-- If the client disconnects, the server cancels collection.
-- The server sends the status code and headers before it collects the `Flow`. If collection fails, the server closes the HTTP/1.1 connection or resets the affected HTTP/2 or HTTP/3 stream. On HTTP/3, `H3_INTERNAL_ERROR` tells the client the response was interrupted. To report a lookup or validation failure as an HTTP error, finish that work before returning the `Flow`.
-- Return `ResponseEntity<Flow<T>>` to set the status and headers.
+### Send bytes directly
 
 Use `HttpResponse.stream(chunks, contentType)` to send byte chunks directly. If you set `Content-Length`, the stream must produce exactly that many bytes. A mismatch aborts the transfer.
 
@@ -55,8 +61,8 @@ To read the body as it arrives, use one of these types for an `@RequestBody` par
 | Type | Value |
 |---|---|
 | `Flow<ByteArray>` | Incoming chunks |
-| `Flow<String>` | UTF-8 lines, skipping empty lines |
-| `Flow<T>` | NDJSON, with each line deserialized to `T` |
+| `Flow<String>` | UTF-8 lines. Skips lines that are empty or contain only spaces and tabs |
+| `Flow<T>` | NDJSON, with each line deserialized to `T`. Skips the same blank lines |
 | `RequestBodyStream` | Chunks and `contentLength` |
 
 `vaxcer.server.max-streaming-content-length` sets a separate limit for streaming bodies. The default is unlimited. The server returns 413 if the body exceeds the configured limit. `vaxcer.server.max-content-length` applies only to buffered request bodies.
@@ -80,7 +86,8 @@ suspend fun ingest(@RequestBody @Valid events: Flow<Event>): Int {
 - The server numbers nonblank lines starting at 1. If the third record contains invalid JSON, the default error response is HTTP 400 with `Request body line 3` in the message. If the JSON is valid but [field validation](./validation) fails, the field path includes the same number, for example `[3].name`.
 - The server returns 413 if the buffer for an unfinished line exceeds 10 MiB.
 - You can collect the body only once.
-- To read a small body in one call, use `stream.readAll(maxBytes)`. The server returns 413 if the body exceeds the specified limit.
+- If no data arrives for `vaxcer.server.body-read-timeout`, the code that reads the body gets an exception and the server closes the connection or stream. [Timeouts](./server#timeouts)
+- To read a small `RequestBodyStream` in one call, import `org.vaxcer.web.http.readAll` and use `stream.readAll(maxBytes)`. The server returns 413 if the body exceeds the specified limit.
 
 In a lambda route, enable streaming before reading the body, as in `post(path, streamingBody = true) { request -> request.bodyStream!! ... }`.
 
@@ -90,8 +97,8 @@ The server pauses socket reads when buffered request data exceeds 1 MiB. It resu
 
 ### Respond before reading the entire body
 
-If at most 2 MiB remains, the server drains the body and keeps the connection open. If `Content-Length` indicates that more than 2 MiB remains, the server sends the response and closes the connection.
+On HTTP/1.1, if at most 2 MiB remains, the server drains the body and keeps the connection open. If `Content-Length` indicates that more than 2 MiB remains, the server sends the response and closes the connection.
 
-With chunked transfer, the server closes the connection if it receives more than 2 MiB of additional data or the transfer does not finish within five seconds.
+With chunked transfer, the server closes the connection if it receives more than 2 MiB of additional data or the transfer does not finish within five seconds. On HTTP/2 and HTTP/3, it closes only the affected stream.
 
-If the client disconnects during an upload, the body reader throws an `IOException`. The server also supports `Expect: 100-continue`.
+If the client disconnects during an upload, the code that reads the body gets an `IOException`. The server also supports `Expect: 100-continue`.

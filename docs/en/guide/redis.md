@@ -4,7 +4,7 @@ description: Use RedisOperations and the Lettuce coroutine API with vaxcer-data-
 
 # Redis
 
-Add `vaxcer-data-redis` to connect to Redis.
+Add `vaxcer-data-redis` and set the connection address to store values in Redis or share a lookup cache across instances.
 
 ```kotlin
 dependencies {
@@ -18,13 +18,13 @@ url = "redis://localhost:6379/0"      # Use rediss:// for TLS or redis://:passwo
 timeout = "5s"
 ```
 
-Setting `vaxcer.data.redis.url` registers `Redis` and `RedisOperations` as Vaxels. By default, the application connects to Redis at startup and fails to start if the connection fails.
+Setting `vaxcer.data.redis.url` registers `Redis` and `RedisOperations` as Vaxels. The app connects to Redis at startup and does not start if the connection fails. After that, the whole app uses one Lettuce connection.
 
-To let the application start when Redis is unavailable, set `fail-fast = false` under `[vaxcer.data.redis]`. The first command opens the connection. Concurrent callers wait for the same connection attempt. If it fails, callers receive an error and the next call tries again. After a successful connection, the application shares one Lettuce connection.
+To let the app start when Redis does not respond, set `fail-fast = false` under `[vaxcer.data.redis]`. With this setting, the first command opens the connection. If the connection fails, that command fails and the next command connects again.
 
 ## RedisOperations
 
-Call common Redis commands as `suspend` functions. Keys and values are of type `String`.
+Inject `RedisOperations` to call Redis commands as `suspend` functions. Keys and values are of type `String`.
 
 ```kotlin
 import org.vaxcer.core.Service
@@ -32,9 +32,9 @@ import org.vaxcer.data.redis.RedisOperations
 import kotlin.time.Duration.Companion.minutes
 
 @Service
-class SessionStore(private val redis: RedisOperations) {
-    suspend fun save(id: String, json: String) = redis.set("session:$id", json, ttl = 30.minutes)
-    suspend fun load(id: String): String? = redis.get("session:$id")
+class Drafts(private val redis: RedisOperations) {
+    suspend fun save(id: String, json: String) = redis.set("draft:$id", json, ttl = 30.minutes)
+    suspend fun load(id: String): String? = redis.get("draft:$id")
 }
 ```
 
@@ -47,20 +47,18 @@ class SessionStore(private val redis: RedisOperations) {
 | Sets | `addToSet`, `removeFromSet`, `members`, `isMember`, `setSize`, `scanSet` |
 | Sorted sets | `addScored`, `removeScored`, `score`, `rangeByRank`, `top(key, count)`, `rangeByScore`, `scanScored` |
 
-`setMany(map)` writes multiple keys in one command. Overwriting an existing key also removes its expiration. [Redis MSET](https://redis.io/docs/latest/commands/mset/)
+`getAndDelete`, `top`, and `rangeByScore` require Redis 6.2 or later. [Redis GETDEL](https://redis.io/docs/latest/commands/getdel/) · [Redis ZRANGE](https://redis.io/docs/latest/commands/zrange/)
 
-`getAndDelete(key)` reads a string value and deletes the key in the same command. It returns `null` if the key no longer exists. This command requires Redis 6.2 or later. [Redis GETDEL](https://redis.io/docs/latest/commands/getdel/)
-
-Use a finite, positive TTL with `set` or `setIfAbsent`. Positive TTLs round up to the next whole millisecond. Passing zero or a negative duration to `expire` deletes the key immediately.
+Use a finite, positive `ttl` with `set` and `setIfAbsent`. A fraction of a millisecond rounds up. If you call `set` without a `ttl` or overwrite a key with `setMany`, the key loses its expiration. Passing zero or a negative duration to `expire` deletes the key immediately.
 
 ### Cursor scans
 
-`scanKeys`, `scanHash`, `scanSet`, and `scanScored` read one page from Redis per call. Use `match` to supply a Redis glob pattern.
+To read many entries in parts, use `scanKeys`, `scanHash`, `scanSet`, or `scanScored`. Each call reads one page from Redis. Use `match` to supply a Redis glob pattern.
 
 ```kotlin
 var cursor = "0"
 while (true) {
-    val page = redis.scanKeys(cursor, match = "session:*", count = 100)
+    val page = redis.scanKeys(cursor, match = "draft:*", count = 100)
     for (key in page.values) process(key)
     cursor = page.nextCursor ?: break
 }
@@ -70,9 +68,9 @@ while (true) {
 
 ## Share a lookup cache across servers {#named-cache}
 
-`redis.cache(namespace = "product-names", ttl = 5.minutes)` returns a `Cache<String, String>`. Inject it into a service to use the same `get`, `getOrLoad`, and `invalidate` methods as a local cache. [Inject a cache and select its storage](./local-cache)
+To share lookup results across instances, register the `Cache` that `redis.cache(...)` returns as a Vaxel. Services use the same `get`, `getOrLoad`, and `invalidate` functions as with a local cache. [Inject a cache and select its storage](./local-cache)
 
-For typed keys and values, encode the key as a string and supply both an encoder and a decoder for the value. This factory registers a cache for numeric product IDs and stock counts.
+If the key and the value are both strings, create the cache with `redis.cache(namespace = "product-names", ttl = 5.minutes)`. For other types, supply a function that converts the key to a string and functions that convert the value to a string and back. This example registers a cache that finds a stock count by product ID.
 
 ```kotlin
 import org.vaxcer.cache.Cache
@@ -96,19 +94,23 @@ class StockCacheConfig {
 }
 ```
 
-Processes share entries when they use the same Redis primary, database, namespace, and encoded key. Use a nonblank namespace. In a given namespace, use the same key and value encodings in every application. Encode distinct keys as distinct strings. The cache uses Redis hashes under the reserved prefix `vaxcer:cache:v1:`. Keep application keys outside that prefix.
+Instances share a value when the namespace and the key are the same in one Redis database. All apps that use a namespace must convert keys and values in the same way. `encodeKey` must convert different keys to different strings. The cache stores its keys under `vaxcer:cache:v1:`. Do not use this prefix for other keys in your app.
 
-`ttl` sets the lifetime of a stored value. `loadLease` sets how long a caller owns a load. It defaults to 30 seconds. Use a positive, finite duration for both. Choose a lease longer than a typical lookup. It does not renew while the loader runs.
+`ttl` is the lifetime of a stored value. `loadLease` is how long one caller owns a lookup. It defaults to 30 seconds. Use a finite, positive duration for both.
 
-Other callers poll Redis until they can read the value or claim the lease. When a loader fails or is cancelled, another caller can retry. If the lease expires during a slow load, another caller can start a load while the first one is still running. A Redis failure or key eviction can also cause a repeat. Use a loader that can safely run again.
+When the cache has no value, only one caller runs the lookup function. Other callers that request the same key wait until the value is stored. If the lookup fails or is cancelled, a waiting caller takes over. In the following cases the lookup function can run more than once, so use a function that is safe to repeat.
 
-After committing a data change, call `invalidate(key)`. The cache checks the lease token before storing a result. A loader whose lease expired or was invalidated can return its result to its caller, but cannot write it to the cache. `invalidate` returns `true` only if it removed a live stored value. It returns `false` if it only revoked a load in progress.
+- The lookup takes longer than `loadLease`. The lease does not renew during a lookup, so set it longer than a typical lookup.
+- Redis fails or evicts the key because it has no memory left.
+- Another caller calls `invalidate` during the lookup.
+
+After you commit a change to the source data, call `invalidate(key)`. A lookup that started before the call can return the old value to its caller, but does not store it in the cache. `invalidate` returns `true` only if it removed a stored value.
 
 ## Cache a raw string key {#lookup-cache}
 
-The existing `RedisOperations.getOrLoad` and `RedisOperations.invalidate` methods use the Redis string key supplied by the caller. The named cache returned by `redis.cache(...)` does not import values from those keys. It reads entries already stored in its namespace. If you use both caches during a migration, invalidate both keys when the product name changes.
+To choose the Redis key yourself, use `RedisOperations.getOrLoad` and `RedisOperations.invalidate`. Unlike `redis.cache(...)`, these functions do not prevent concurrent lookups.
 
-This example caches a product name for five minutes. If the key exists, `getOrLoad` returns its value without extending its expiration. If the key is missing, it calls `products.name(id)` and caches the result. Use a positive, finite `ttl`.
+This example caches a product name for five minutes. If Redis has a value, `getOrLoad` returns it without changing its expiration. If the key is missing, it reads the name with `products.name(id)` and stores it. Use a finite, positive `ttl`.
 
 ```kotlin
 import org.vaxcer.core.Service
@@ -124,19 +126,24 @@ class ProductNames(private val redis: RedisOperations, private val products: Pro
 }
 ```
 
-After committing a product name change, call `invalidate` to remove the old name. It returns `true` if it deleted the key or `false` if the key was already absent. If the product lookup throws, `getOrLoad` passes the error to the caller without caching a value. Redis errors also reach the caller.
+After you commit a product name change, call `invalidate` to remove the old name from the cache. It returns `true` if it deleted the key and `false` if the key was already absent. If the lookup function or Redis fails, `getOrLoad` stores no value and passes the error to the caller.
 
-If several requests miss the same key, each can look up the product name. A request that finishes later leaves any value already cached by another request in place. A lookup that started before `invalidate` can write the old name back after the deletion.
+If several requests miss the same key at the same time, each can look up the product name. They do not overwrite a value that is already stored. A lookup that started before `invalidate` can store the old name again. The old name then stays for up to `ttl`.
+
+`redis.cache(...)` does not read the values of these keys. If you use both, invalidate both when the data changes.
 
 ## Other commands
 
-For other commands, call `Redis.awaitCommands()` from a coroutine. With lazy connections, accessing `Redis.connection` or `Redis.commands` directly blocks the calling thread while the first connection opens.
-
-While `BLPOP` or `XREAD BLOCK` waits for a response, other commands on the same connection wait too. For blocking reads or `WATCH` and `MULTI` transactions, open a dedicated connection with `Redis.client` and close it when finished.
-
-Lettuce's `RedisCoroutinesCommands<String, String>` is experimental. Annotate code that calls it with `@OptIn(ExperimentalLettuceCoroutinesApi::class)`.
+For commands that `RedisOperations` does not have, call `Redis.awaitCommands()`. It returns the `RedisCoroutinesCommands<String, String>` of Lettuce. This Lettuce API is experimental, so annotate the calling code with `@OptIn(ExperimentalLettuceCoroutinesApi::class)`.
 
 ```kotlin
+import io.lettuce.core.ExperimentalLettuceCoroutinesApi
+import org.vaxcer.data.redis.Redis
+
 @OptIn(ExperimentalLettuceCoroutinesApi::class)
 suspend fun publish(redis: Redis, message: String) = redis.awaitCommands().publish("events", message)
 ```
+
+While `BLPOP` or `XREAD BLOCK` waits for a response, other commands on the same connection wait too. For blocking reads or `WATCH` and `MULTI` transactions, open a dedicated connection with `Redis.client` and close it when finished.
+
+With `fail-fast = false`, accessing `Redis.connection` or `Redis.commands` blocks the calling thread while the first connection opens. In a coroutine, use `awaitCommands()`.

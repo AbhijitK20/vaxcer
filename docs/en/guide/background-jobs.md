@@ -4,9 +4,9 @@ description: Register recurring tasks with a fixed delay or a cron expression, a
 
 # Background jobs
 
-Use `fixedDelayWorker` to wait a set interval after a task finishes. Use `cronWorker` to run a task at a specific local time.
+You can run recurring tasks inside your app. To wait a set time after each run before the next one, use `fixedDelayWorker`. To run at a set time, such as 03:00 every day, use `cronWorker`.
 
-Register the worker as an `@Vaxel` in a `@Configuration` class. Both examples use an application-provided `Cache` with a `removeExpired()` method.
+Register the worker as an `@Vaxel` in a `@Configuration` class. In the examples on this page, `Cache` is a class that your app defines, and `removeExpired()` deletes its expired entries.
 
 ## Run a task after a fixed delay {#fixed-delay-jobs}
 
@@ -53,17 +53,17 @@ class NightlyJobs {
 }
 ```
 
-The first run starts at the next matching minute after the worker starts. If the example worker starts at 03:00:10 in Seoul, its first run is at 03:00 the next day. The worker skips runs missed while the application was down or the previous run was active.
+The first run starts at the next matching minute after the worker starts. If the example worker starts at 03:00:10 in Seoul, its first run is at 03:00 the next day. The worker skips runs missed while the app was down or the previous run was active.
 
 Daylight saving transitions can remove or repeat a local time. The worker skips missing times. A repeated time can trigger a run at each occurrence. If the zone has no future matching time, the worker logs a warning and stops.
 
 ## Cron expressions {#cron-expressions}
 
-Write five numeric fields separated by spaces.
+Write five fields in this order, separated by spaces.
 
 | Minute | Hour | Day of month | Month | Day of week |
 | --- | --- | --- | --- | --- |
-| 0–59 | 0–23 | 1–31 | 1–12 | 0–7 (0 and 7 are Sunday) |
+| 0-59 | 0-23 | 1-31 | 1-12 | 0-7 (0 and 7 are Sunday) |
 
 Use `*` for all values, commas for a list (`1,3,5`), and a hyphen for an inclusive range (`1-5`). To select values at regular intervals, append a slash and a positive integer to `*` or a range. For example, `9-17/2` in the hour field selects 9, 11, 13, 15, and 17.
 
@@ -78,7 +78,7 @@ Registration throws `IllegalArgumentException` for invalid syntax or an expressi
 
 ## Run a task on one instance only {#job-lock}
 
-To run a task on only one of several application instances, give the worker a `lock`. For each run, only the instance that acquires the lock runs the task, and the other instances skip that run. The worker name is the lock name, so use the same name on every instance.
+To run a task on only one of several application instances, give the worker a `lock`. For each run, only the instance that acquires the lock runs the task, and the other instances skip that run. The worker name is the lock name, so use the same name on every instance. With `SqlJobLock`, the name can have up to 200 characters.
 
 | Implementation | Module | Storage |
 |---|---|---|
@@ -104,16 +104,16 @@ class NightlyJobs {
 }
 ```
 
-Two values set how long the lock stays held.
+Two parameters of the worker set how long the lock stays held.
 
 | Parameter | Default | Description |
 |---|---|---|
 | `lockAtMostFor` | `10m` | Maximum time to hold the lock. If the instance that holds the lock stops, another instance can acquire the lock after this time. If a task runs longer, another instance can run the same task at the same time, so set a value longer than the longest run. |
-| `lockAtLeastFor` | `0s` for `fixedDelayWorker`, `30s` for `cronWorker` | Minimum time to hold the lock after it was acquired, even if the task finishes earlier |
+| `lockAtLeastFor` | `0s` for `fixedDelayWorker`, `30s` for `cronWorker` | Minimum time to hold the lock after it was acquired, even if the task finishes earlier. Must not exceed `lockAtMostFor`. |
 
 For `cronWorker`, `lockAtLeastFor` absorbs clock differences between instances. An instance whose clock is behind can try to start the same run after another instance has finished it. The remaining lock makes that instance skip the run. Set a value shorter than the schedule interval.
 
-With `fixedDelayWorker`, each instance tries the lock on its own interval. With several instances, the task can run more often than `interval`. To run the task once per `interval` across the cluster, set `lockAtLeastFor` to the value of `interval`.
+With `fixedDelayWorker`, each instance tries the lock on its own interval. With several instances, the task can run more often than `interval`. To run the task once per `interval` across the cluster, set `lockAtLeastFor` to the value of `interval`. If `interval` is longer than the `lockAtMostFor` default of 10 minutes, also raise `lockAtMostFor` to at least `interval`. If `lockAtLeastFor` exceeds `lockAtMostFor`, creating the worker throws `IllegalArgumentException`.
 
 If the worker cannot reach the lock store, it does not run the task for that run and logs the error.
 
@@ -133,8 +133,8 @@ CREATE TABLE vaxcer_job_lock (
 
 ## Worker lifecycle {#worker-lifecycle}
 
-Workers start after the server binds its port or, in [worker mode](./application-modes), after container initialization. Runs of the same worker never overlap on one instance. Use a [lock](#job-lock) to run a task on only one instance.
+Workers start after the server binds its port or, in [worker mode](./application-modes), after container initialization. Each instance runs its own workers. Runs of the same worker never overlap on one instance. Use a [lock](#job-lock) to run a task on only one instance.
 
-If a task fails, the worker logs its name and the error and runs again on schedule. This includes `StackOverflowError`. A JVM failure such as `OutOfMemoryError` or `InternalError` stops only the affected worker after it logs the error.
+If a task fails, the worker logs its name and the error and runs again on schedule. This includes `StackOverflowError`. A JVM failure such as `OutOfMemoryError` or `InternalError` stops only the affected worker after it logs the error. Other workers continue.
 
-During shutdown, Vaxcer cancels each pending wait or active task and waits for cleanup to finish. Use suspending calls that respond to cancellation. A blocking call that ignores cancellation can delay shutdown.
+During shutdown, vaxcer cancels each pending wait or active task and waits for cleanup to finish. Use suspending calls that respond to cancellation. A blocking call that ignores cancellation can delay shutdown.

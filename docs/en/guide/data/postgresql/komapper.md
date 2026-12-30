@@ -4,9 +4,11 @@ description: Query PostgreSQL with Komapper and share the R2DBC transaction with
 
 # Komapper with PostgreSQL
 
-Add `vaxcer-data-komapper` and [configure the PostgreSQL connection](./). The module includes `vaxcer-data`. You can inject `KomapperAdapter` to run Komapper queries on the same pool as `DatabaseClient`.
+Inject `KomapperAdapter` to run Komapper queries on the same connection pool as `DatabaseClient`.
 
 ## Add dependencies
+
+Add the `vaxcer-data-komapper` module and [configure the PostgreSQL connection](./). The module includes `vaxcer-data`.
 
 Apply the KSP plugin in the application's `build.gradle.kts`. The Komapper processor generates a query metamodel from your entities.
 
@@ -16,7 +18,7 @@ plugins {
 }
 ```
 
-The PostgreSQL dialect includes the PostgreSQL R2DBC driver.
+Then add the dependencies. The PostgreSQL dialect includes the PostgreSQL R2DBC driver.
 
 ```kotlin
 dependencies {
@@ -30,7 +32,7 @@ dependencies {
 
 ## Find a book by ID
 
-Map the `id` and `display_name` columns of an existing `books` table to the entity. KSP generates `Meta.catalogBook` in the same package. The example returns `null` if the ID does not exist. [Komapper entity mapping](https://www.komapper.org/docs/reference/entity-class/)
+This example reads the `id` and `display_name` columns of an existing `books` table and returns `null` if the book does not exist. When you declare the entity, KSP generates `Meta.catalogBook` in the same package. [Komapper entity mapping](https://www.komapper.org/docs/reference/entity-class/)
 
 ```kotlin
 package example.catalog
@@ -54,12 +56,25 @@ suspend fun byId(komapper: KomapperAdapter, id: Long): CatalogBook? = komapper.t
 
 ## Share a transaction with vaxcer
 
-Open the outer transaction with `komapper.transaction`. Inside the block, `db.sql`, `db.table`, and `db.transactional` on the same pool use Komapper's active connection. Run queries in sequence. Komapper rolls back both sets of changes if an exception escapes the block.
+Start the outer transaction with `komapper.transaction`. Inside the block, `db.sql`, `db.table`, and `db.transactional` on the same pool use Komapper's connection. Run the queries in sequence. If an exception leaves the block, Komapper rolls back the changes of both.
 
-Starting a Komapper transaction inside `db.transactional` throws an exception if the active transaction has a different owner. vaxcer queries do not automatically join separate transactions opened through `komapper.database`.
+Add the following function to the previous file to rename a book and store its ID in `book_changes(book_id)` in the same database. Add `org.vaxcer.data.DatabaseClient` to the imports at the top of the file.
 
-`AFTER_COMMIT` listeners for events published in the block run after the outermost transaction commits. If the caller is cancelled during the commit, the call waits for the commit to finish. The listeners run if it succeeds. Events of a rollback-only transaction are discarded. [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit)
+```kotlin
+suspend fun rename(komapper: KomapperAdapter, db: DatabaseClient, book: CatalogBook) {
+    komapper.transaction {
+        runQuery(QueryDsl.update(Meta.catalogBook).single(book))
+        db.sql("insert into book_changes (book_id) values (:id)").bind("id", book.id).execute()
+    }
+}
+```
 
-To customize the session or type mappings, pass a `R2dbcDatabaseConfig` to `KomapperAdapter(client, config)`. For transaction sharing, the session's connection factory must be the vaxcer pool or expose that pool through R2DBC's `Wrapped`.
+If you start `db.transactional` first and call `komapper.transaction` inside it, the call throws an exception. If you open a separate transaction through `komapper.database`, vaxcer queries do not join it.
+
+If the call is cancelled during the commit, it waits for the commit to finish. [Cancellation and rollback](/en/reference/data-access#cancellation) · [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit)
+
+## Change the adapter settings
+
+To change the session or type mappings, pass an `R2dbcDatabaseConfig` to `KomapperAdapter(client, config)` and register it as a [Vaxel](/en/guide/di) in your application. To share transactions, the session's connection factory must be the vaxcer pool or return the same pool through R2DBC's `Wrapped`.
 
 <!-- #endregion queries -->

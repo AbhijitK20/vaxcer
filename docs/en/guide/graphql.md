@@ -4,9 +4,9 @@ description: Serve GraphQL queries, mutations, and subscriptions with suspend Va
 
 # GraphQL APIs
 
-`vaxcer-web` serves GraphQL over HTTP and WebSocket at the same path. The `vaxcer` dependency includes `vaxcer-web`.
+Connect Vaxel functions to schema fields to serve a GraphQL API. The server accepts queries and mutations over HTTP and subscriptions over WebSocket at the same path.
 
-Add GraphQL Java and `kotlinx-coroutines-reactive` to the app’s `build.gradle.kts`. Apply the [KSP plugin](./ksp) to check resolver signatures and generate calls to Vaxels at build time.
+In the app's `build.gradle.kts`, apply the [KSP plugin](./ksp) and add these dependencies. KSP is required. At build time, it checks the resolver signatures and generates the list of resolvers that the app loads at startup.
 
 ```kotlin
 dependencies {
@@ -40,7 +40,7 @@ type Subscription {
 }
 ```
 
-Register a Vaxel with one annotated `suspend` member per root field. Use `GraphQlContext` to read coerced SDL arguments and the request. Set the annotation's `name` when the field name differs from the Kotlin method name.
+For each root field, write one `suspend` member function of a Vaxel and annotate it. Read the coerced SDL arguments and the request from `GraphQlContext`. If the field name differs from the Kotlin function name, set `name` in the annotation.
 
 ```kotlin
 import org.vaxcer.core.Component
@@ -66,11 +66,14 @@ class GreetingResolvers {
 }
 ```
 
-A resolver takes no parameters or one non-null `GraphQlContext`. A subscription resolver returns a non-null `Flow` of non-null events. The app checks the SDL and resolver bindings at startup. Use a `GraphQlWiringCustomizer` Vaxel to register custom scalars, type resolvers for interfaces and unions, or nested field fetchers.
+- A resolver takes no parameters or one non-null `GraphQlContext`.
+- A subscription resolver returns a non-null `Flow` of non-null events.
+- If a root field has no resolver, the app does not start. The error message names the field.
+- To register custom scalars, type resolvers for interfaces and unions, or nested field fetchers, use a `GraphQlWiringCustomizer` Vaxel.
 
 ## Send a query or mutation
 
-After starting the application, send a query with `POST`.
+Start the app and send a query with `POST`.
 
 ```bash
 curl http://localhost:8080/graphql \
@@ -79,25 +82,47 @@ curl http://localhost:8080/graphql \
   --data '{"query":"{ greeting(name: \"Ada\") }"}'
 ```
 
+The server returns this response.
+
 ```json
 {"data":{"greeting":"Hello, Ada!"}}
 ```
 
-`GET` accepts a URL-encoded `query` and optional `operationName`, `variables`, and `extensions` parameters. Encode `variables` and `extensions` as JSON objects. Send mutations with `POST`. A mutation selected by `GET` returns 405 with `Allow: POST`. The default response type is `application/graphql-response+json`. When a legacy client requests `application/json`, the server uses it only for 2xx responses. GraphQL errors with a non-2xx status such as 422 use `application/graphql-response+json`. The [GraphQL over HTTP specification](https://http-spec.graphql.org/draft/) defines how these media types use status codes.
+You can also send a query with `GET`. Put the URL-encoded `query` in the URL and add `operationName`, `variables`, or `extensions` if you need them. `variables` and `extensions` are JSON objects. Send mutations with `POST`.
+
+The default response type is `application/graphql-response+json`. If the client requests `application/json` in `Accept`, the server uses `application/json` only for 2xx responses.
+
+| Status | Situation |
+|---|---|
+| 200 | The operation ran without errors |
+| 294 | Some fields failed, and the response contains both `data` and `errors` |
+| 400 | The JSON or GraphQL syntax is invalid, or the client requested a subscription over HTTP |
+| 405 | The client requested a mutation with `GET`. The response has `Allow: POST` |
+| 406 | `Accept` contains no supported type |
+| 415 | The `Content-Type` of a `POST` is not `application/json` |
+| 422 | A request field has the wrong type, or the server could not produce `data` |
+
+For the status code rules, see the [GraphQL over HTTP specification](https://http-spec.graphql.org/draft/).
 
 ## Subscribe over WebSocket
 
-Connect to `ws://localhost:8080/graphql` with the `graphql-transport-ws` subprotocol. Send `{"type":"connection_init"}` and wait for `connection_ack`. Then send this message.
+1. Connect to `ws://localhost:8080/graphql` with the `graphql-transport-ws` subprotocol. Without the subprotocol, the server returns 400.
+2. Send `{"type":"connection_init"}` and wait for `connection_ack`.
+3. Send this subscription message.
 
-```json
-{"id":"count-1","type":"subscribe","payload":{"query":"subscription { count }"}}
-```
+   ```json
+   {"id":"count-1","type":"subscribe","payload":{"query":"subscription { count }"}}
+   ```
 
-Each value arrives in a `next` message. When the flow finishes, the server sends `complete`. Send `{"id":"count-1","type":"complete"}` to cancel collection before the flow finishes.
+The server sends each value in a `next` message. When the `Flow` finishes, it sends `complete`. To cancel collection earlier, send `{"id":"count-1","type":"complete"}`.
 
 ## Configure access and limits {#settings}
 
-[Route access policies](./security) apply to `GET` and `POST` at the configured path. The `GET` rule also applies to WebSocket upgrades. Pass credentials in the upgrade request. Resolvers can read the request context and its request ID, including during a subscription. [HTTP metrics](./metrics) and [tracing](./tracing) observe HTTP requests and the WebSocket handshake. GraphQL resolver exceptions go through the configured `ErrorHandler`. GraphQL uses its status in the error's `extensions.status` and keeps unexpected exception messages on the server.
+[Route access policies](./security) apply to `GET` and `POST` at the configured path. The `GET` rule applies to WebSocket upgrades. Pass credentials in the upgrade request. The server does not authenticate with the `payload` of `connection_init`.
+
+When a resolver fails with an exception, the server puts the status code from the `ErrorHandler` in the error's `extensions.status`. Exception handlers in `@ControllerAdvice` do not apply. For a `ResponseStatusException` with a 4xx status, the server sends the `reason` to the client. For any other exception, it hides the message and sends `GraphQL resolver failed`.
+
+[HTTP metrics](./metrics) and [tracing](./tracing) record HTTP requests and the WebSocket handshake. Resolvers can read the request context and its request ID, including during a subscription.
 
 | `vaxcer.graphql` key | Default | Behavior |
 | --- | --- | --- |
@@ -107,5 +132,5 @@ Each value arrives in a `next` message. When the flow finishes, the server sends
 | `max-depth` | `20` | Maximum nested field depth. |
 | `max-complexity` | `500` | Maximum field count. Each fragment spread counts its fields. |
 | `introspection` | `true` | Set to `false` in production to disable `__schema` and `__type`. |
-| `connection-init-timeout-millis` | `5000` | Milliseconds to wait for `connection_init`. |
-| `max-concurrent-operations` | `32` | Maximum active operations per WebSocket connection. |
+| `connection-init-timeout-millis` | `5000` | Milliseconds to wait for `connection_init`. After that, the server closes the connection with `4408`. |
+| `max-concurrent-operations` | `32` | Maximum active operations per WebSocket connection. An operation over the limit gets an `error` message, and the connection stays open. |

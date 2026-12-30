@@ -4,7 +4,7 @@ description: GitHub에서 Gradle 또는 Maven 템플릿으로 저장소를 만�
 
 # GitHub 템플릿으로 프로젝트 만들기
 
-Gradle과 Maven 템플릿에는 `GET /hello`에 JSON으로 응답하는 Kotlin 앱이 들어 있습니다. 두 템플릿 모두 Maven Central에 배포된 vaxcer를 사용합니다. 예제 코드를 추가할 때는 [정식 릴리스 문서](https://vaxcer.org/guide/getting-started)에서 `import`할 패키지 이름을 확인하세요.
+Gradle과 Maven 템플릿에는 `GET /hello`에 JSON으로 응답하는 Kotlin 앱이 들어 있습니다. 두 템플릿 모두 Maven Central에 배포된 vaxcer를 사용합니다.
 
 ## 저장소 만들기
 
@@ -35,6 +35,8 @@ JDK 25를 설치하고 `JAVA_HOME`을 JDK 설치 경로로 설정하세요. Grad
 ## 응답 바꾸기
 
 `src/main/kotlin/com/example/HelloController.kt`에서 `Hello, Vaxcer!`를 `Hello, Kotlin!`으로 바꾸세요. 서버를 다시 실행하고 브라우저를 새로고침하면 `message` 값이 `Hello, Kotlin!`으로 바뀝니다.
+
+vaxcer 버전에 따라 `import`할 패키지 이름이 다를 수 있습니다. 다른 예제 코드를 추가할 때는 `build.gradle.kts`나 `pom.xml`에서 버전을 확인하고 [정식 릴리스 문서](https://vaxcer.org/guide/getting-started)의 코드를 사용하세요. JSON으로 주고받을 데이터 클래스를 추가할 때도 정식 릴리스 문서의 [JSON 가이드](https://vaxcer.org/guide/json)를 따르세요.
 
 ## 라이선스
 

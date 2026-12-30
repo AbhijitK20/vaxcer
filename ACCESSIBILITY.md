@@ -20,7 +20,7 @@ If relevant, include your browser, operating system, or assistive technology. A 
 
 ### Severity
 
-Maintainers give priority to barriers that prevent someone from completing a task. If keyboard focus gets stuck in search, for example, tell us whether you could still reach the guide another way. Maintainers use that information to assess the impact.
+Maintainers give priority to barriers that prevent someone from completing a task. Tell us whether you could reach the guide another way, for example when keyboard focus gets stuck in search.
 
 ### How we respond
 

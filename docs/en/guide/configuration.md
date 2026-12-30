@@ -4,31 +4,31 @@ description: Configuration files, profiles, precedence, @ConfigurationProperties
 
 # Configuration
 
-Put framework settings under `vaxcer`. Choose your own paths for application settings such as `app` or `payment`.
+You can configure an app with files, environment variables, system properties, and code, and read the values in the app. Put the settings that vaxcer reads under `vaxcer`. Put your own settings under any path, such as `app` or `payment`.
 
 ## Sources and precedence
 
 When several sources set the same key, the first match in this list wins.
 
 1. Code, such as `runVaxcer<App> { port = 9090 }` or `properties("key" to value)`
-2. JVM system properties, such as `-Dvaxcer.server.port=9090`
+2. System properties, such as `-Dvaxcer.server.port=9090`
 3. Environment variables, such as `VAXCER_SERVER_PORT=9090`
-4. Profile files named `profile-{profile}.{toml,yaml,yml,json,xml}`. When several profiles are active, the last one listed takes precedence.
-5. Base configuration files named `profile.{toml,yaml,yml,json,xml}`
+4. Profile files, named `profile-{profile}.{toml,yaml,yml,json,xml}`. When several profiles are active, the last one listed takes precedence.
+5. Base files, named `profile.{toml,yaml,yml,json,xml}`
 
 vaxcer reads the base file and each profile file from the classpath, then the working directory (`./`), then `./config/`. For example, if `./profile.toml` and `./config/profile.toml` set the same key, the value under `./config/` wins.
 
-Within the same location, formats take precedence in the order `toml`, `yaml` (`.yaml`, `.yml`), `json`, `xml`. For example, if both `profile.toml` and `profile.json` exist in the same directory, `profile.toml` wins for keys set in both files.
+Within the same location, formats take precedence in the order `toml`, `yaml` (`.yaml`, `.yml`), `json`, `xml`. For example, if `profile.toml` and `profile.json` set the same key, the value in `profile.toml` wins.
 
-Legacy `application.toml` and `application-{profile}.toml` files still load and log a `WARN` message at startup. At the same location, a `profile` file overrides only the keys it defines. An external `./config/application.toml` still overrides a classpath `profile.toml` because `./config/` has higher priority.
+vaxcer also reads files with the older names `application.toml` and `application-{profile}.toml` and logs a `WARN` message at startup. At the same location, values in a `profile` file win over values in an `application` file. At different locations, the location order applies, so `./config/application.toml` wins over a classpath `profile.toml`.
 
-A list from a higher-priority source replaces the entire list.
-
-Maps (`Map<String, String>`) merge by entry. Only entries set in the profile file override the base file. Quote keys that contain a dot, as in `"compression.type" = "lz4"`.
+For a list, vaxcer uses only the value from the highest-priority source and does not merge elements. Maps (`Map<String, String>`) merge by entry. Entries set in the profile file change, and the others keep the values of the base file. Quote keys that contain a dot, as in `"compression.type" = "lz4"`.
 
 ## Profiles
 
-Activate profiles with `vaxcer.profiles.active = ["prod", "eu"]`. You can also use a comma-separated string or set `VAXCER_PROFILES_ACTIVE=prod,eu`. vaxcer combines profiles set in code with `profiles("prod")` and those selected by configuration precedence.
+To turn on profiles, set `vaxcer.profiles.active = ["prod", "eu"]` in the base file. You can also use a comma-separated string or the environment variable `VAXCER_PROFILES_ACTIVE=prod,eu`. A `vaxcer.profiles.active` value inside a profile file does not turn on other profiles.
+
+Profiles set in code with `profiles("prod")` apply together with the profiles from `vaxcer.profiles.active`. Among profiles, the one applied last takes precedence. vaxcer applies the profiles set in code first, so when both profile files set the same key, it uses the file of the profile from `vaxcer.profiles.active`.
 
 ## Key names
 
@@ -42,11 +42,11 @@ At startup, vaxcer checks keys in groups declared in [configuration metadata](./
 Unknown property 'vaxcer.health.enabld' in classpath:profile.toml. Did you mean 'vaxcer.health.enabled'?
 ```
 
-The warning identifies the key and its source. It omits the value and suggests a correction if the group has a single close match. vaxcer leaves the key unchanged, so health checks stay enabled by default in this example.
+If the group has a single closest key, the warning suggests it. The warning does not show the value. vaxcer does not correct the typo, so in this example health checks stay on by default.
 
-vaxcer skips application groups without metadata. A misspelled list name produces one warning per file. You can use list indices and arbitrary map keys. For an environment variable bound in `[vaxcer.env]`, vaxcer checks only the explicit configuration key.
+vaxcer does not check application groups without metadata, map keys, or list indices. In `[vaxcer.env]`, it checks the configuration keys but not the environment variable names. A misspelled list name produces one warning per file.
 
-Use the [DevTools `modules` command](./devtools) to check why a module skipped its defaults.
+To find modules that registered no default Vaxels because a configuration key is missing, use the [DevTools `modules` command](./devtools).
 
 ### Environment variable names
 
@@ -56,27 +56,34 @@ Replace path separators (`.`) with underscores (`_`), remove hyphens, and conver
 |---|---|
 | `VAXCER_SERVER_MAXCONTENTLENGTH` | `vaxcer.server.max-content-length` |
 | `VAXCER_SERVER_MAX_CONTENT_LENGTH` | `vaxcer.server.max.content.length` |
+| `APP_SERVERS_0_HOST` | `app.servers[0].host` |
+
+A path component that contains only digits is a list index.
 
 ### Bind a named environment variable {#env-bindings}
 
-In `profile.toml` or a profile file, use `[vaxcer.env]` to choose the environment variable for a property. Quote the full property path in TOML. In YAML and JSON, place each property path under `vaxcer.env`. In XML, place `<entry key="..." name="..."/>` elements under `<vaxcer><env>`.
+To read an environment variable with a fixed name, such as `DB_PASSWORD`, write the configuration key and the variable name under `[vaxcer.env]` in `profile.toml` or a profile file. The following example reads the database password from `DB_PASSWORD`.
 
 ```toml
 [vaxcer.env]
 "vaxcer.data.datasource.password" = { name = "DB_PASSWORD", literal = true, ignore-blank = true }
 ```
 
-With this binding, a password such as `x${EXAMPLE}y` keeps its exact text, including when another property references the password. If you omit `literal`, placeholders expand as usual.
+Quote the full configuration key in TOML. In YAML and JSON, use the configuration key as a key under `vaxcer.env`. In XML, place `<entry key="..." name="..."/>` elements under `<vaxcer><env>`.
 
-An absent `DB_PASSWORD` leaves the property at its file or constructor default. Reading a required property with no value fails. `ignore-blank = true` also treats empty and whitespace-only values as absent. By default the binding preserves them.
+With `literal = true`, vaxcer does not replace `${...}`. A password such as `x${EXAMPLE}y` keeps its exact text, even when another setting references this key. If you omit `literal`, [placeholders](#placeholders) expand as in other values.
 
-The named variable replaces the automatically derived environment variable for this property. Code and JVM system properties still take precedence. If several files declare a binding for the same property, the highest-priority file supplies the whole binding.
+If `DB_PASSWORD` is absent, vaxcer uses the value in the file or the constructor default. Reading a required setting with no value fails. With `ignore-blank = true`, vaxcer also treats an empty or whitespace-only value as an absent variable.
+
+For a key bound this way, the name derived from the key, such as `VAXCER_DATA_DATASOURCE_PASSWORD`, has no effect. Values set in code or system properties win over the environment variable. If several files bind the same key, vaxcer uses only the `name`, `literal`, and `ignore-blank` of the highest-priority file.
 
 ### TOML lists and indices
 
-In TOML, use `hosts = ["a", "b"]` for strings and add one `[[servers]]` table per element for objects. Use standard array syntax in YAML and JSON. In XML, wrap settings in a root element such as `<profile>`, repeat sibling tags for lists (or add `list="true"` for a single-element object list), and write `<entry key="compression.type">lz4</entry>` for map keys that contain dots. Read the first object's host with `servers[0].host`.
+In TOML, use `hosts = ["a", "b"]` for strings and add one `[[servers]]` table per element for objects. Use standard array syntax in YAML and JSON. In code, read the host of the first element with `servers[0].host`.
 
-Brackets in configuration paths identify indices or map keys. If a literal key such as `"items[0]"` cannot be represented as a single name in a path, startup fails. The error identifies the file and location.
+In XML, repeat the same tag under a root element such as `<profile>`. Add `list="true"` to an object list with a single element. Write a map key that contains a dot as `<entry key="compression.type">lz4</entry>`.
+
+Brackets in configuration paths identify indices or map keys. If a file uses a name with brackets as a key, such as `"items[0]"`, startup fails. The error identifies the file and location.
 
 ## Placeholders
 
@@ -94,9 +101,15 @@ To pass a password or token from code, call `literalProperties("vaxcer.data.data
 
 ## @ConfigurationProperties
 
-vaxcer passes settings under the specified prefix to a data class's primary constructor and registers the instance as a Vaxel.
+You can group settings with a common prefix into one data class and inject it. vaxcer passes the values under `payment` to the primary constructor and registers the object as a Vaxel.
 
 ```kotlin
+import org.vaxcer.core.ConfigurationProperties
+import java.math.BigDecimal
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
 @ConfigurationProperties("payment")
 data class PaymentProperties(
     val apiUrl: String,                         // payment.api-url, required
@@ -125,9 +138,12 @@ max-attempts = 5
 
 ## @Value
 
-Inject a configuration value into a constructor parameter. A placeholder can also supply part of a string.
+You can inject a single configuration value into a constructor parameter. A placeholder can also supply part of a string.
 
 ```kotlin
+import org.vaxcer.core.Component
+import org.vaxcer.core.Value
+
 @Component
 class Greeter(
     @Value("\${app.greeting:hello}") private val greeting: String,
@@ -148,4 +164,4 @@ val port: String? = environment["vaxcer.server.port"]
 
 To change the port through an environment variable in production, remove any port setting such as `runVaxcer { port = 0 }` from your code. A value in code overrides both the environment and the configuration file.
 
-[All configuration keys and defaults](/en/reference/configuration)
+For every key and its default, see the [configuration reference](/en/reference/configuration).
