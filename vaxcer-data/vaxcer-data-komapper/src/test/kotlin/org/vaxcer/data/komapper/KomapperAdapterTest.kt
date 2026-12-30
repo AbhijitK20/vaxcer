@@ -1,5 +1,8 @@
 package org.vaxcer.data.komapper
 
+import io.r2dbc.spi.Connection
+import io.r2dbc.spi.ConnectionFactory
+import io.r2dbc.spi.Wrapped
 import org.vaxcer.core.EventListener
 import org.vaxcer.core.EventPhase
 import org.vaxcer.core.EventPublisher
@@ -7,13 +10,28 @@ import org.vaxcer.core.container.VaxelContainer
 import org.vaxcer.data.Database
 import org.vaxcer.data.DatabaseClient
 import org.vaxcer.data.DatabaseProperties
+import org.vaxcer.data.PoolProperties
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.komapper.r2dbc.DefaultR2dbcDatabaseConfig
+import org.komapper.r2dbc.R2dbcDialects
+import org.reactivestreams.Publisher
+import reactor.core.publisher.Mono
 import java.util.Collections
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 data class Saved(val name: String)
 
@@ -24,8 +42,32 @@ class SavedListener(val names: MutableList<String>) {
     }
 }
 
+/** Calls [onStep] when the driver acknowledges a commit and when Komapper releases the connection. */
+private class ObservedPool(private val pool: ConnectionFactory, private val onStep: (String) -> Unit) :
+    ConnectionFactory by pool, Wrapped<ConnectionFactory> {
+    override fun unwrap(): ConnectionFactory = pool
+
+    override fun create(): Publisher<out Connection> = Mono.from(pool.create()).map { connection ->
+        object : Connection by connection {
+            override fun commitTransaction(): Publisher<Void> =
+                Mono.from(connection.commitTransaction()).doOnSuccess { onStep("commit") }
+
+            override fun close(): Publisher<Void> = Mono.defer {
+                onStep("release")
+                Mono.from(connection.close())
+            }
+        }
+    }
+}
+
 class KomapperAdapterTest {
-    private val database = Database(DatabaseProperties("r2dbc:h2:mem:///${UUID.randomUUID()};DB_CLOSE_DELAY=-1"))
+    // One connection, so a transaction that keeps it makes the next query fail.
+    private val database = Database(
+        DatabaseProperties(
+            "r2dbc:h2:mem:///${UUID.randomUUID()};DB_CLOSE_DELAY=-1",
+            pool = PoolProperties(initialSize = 1, maxSize = 1, maxAcquireTime = 1.seconds),
+        ),
+    )
     private val client = DatabaseClient(database)
     private val komapper = KomapperAdapter(client)
     private val listener = SavedListener(Collections.synchronizedList(mutableListOf()))
@@ -89,6 +131,41 @@ class KomapperAdapterTest {
         }
 
         assertEquals("returned", result)
+        assertEquals(emptyList(), rows())
+        assertEquals(emptyList(), listener.names)
+    }
+
+    @ParameterizedTest
+    @CsvSource("block, ''", "commit, saved", "release, saved")
+    fun `when the caller is cancelled then the connection returns to the pool and listeners match the saved row`(
+        step: String,
+        expected: String,
+    ) = runBlocking {
+        lateinit var caller: Job
+        val pool = ObservedPool(database.connectionFactory) { if (it == step) caller.cancel() }
+        val observed = KomapperAdapter(client, DefaultR2dbcDatabaseConfig(pool, R2dbcDialects.get(client.dialect.driver)))
+        caller = launch(start = CoroutineStart.LAZY) {
+            observed.transaction {
+                save("saved")
+                if (step == "block") caller.cancel()
+            }
+        }
+        caller.join()
+        container.awaitAfterCommitListeners()
+
+        assertTrue(caller.isCancelled)
+        val saved = listOf(expected).filter { it.isNotEmpty() }
+        assertEquals(saved, rows())
+        assertEquals(saved, listener.names)
+    }
+
+    @Test
+    fun `when the caller is cancelled while it waits for a connection then it returns before the pool gives up`() = runBlocking {
+        client.withConnection {
+            // A call that waits for the pool throws R2dbcTimeoutException instead.
+            assertNull(withTimeoutOrNull(100.milliseconds) { komapper.transaction { save("late") } })
+        }
+
         assertEquals(emptyList(), rows())
         assertEquals(emptyList(), listener.names)
     }
