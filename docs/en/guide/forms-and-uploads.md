@@ -4,13 +4,17 @@ description: Bind form fields, save uploaded files, set upload limits, and read 
 
 # Forms and file uploads
 
-In a controller, use `@FormField` to bind fields from an `application/x-www-form-urlencoded` or `multipart/form-data` body. In a lambda route, use `request.form()`.
+To receive the fields and files of an `application/x-www-form-urlencoded` or `multipart/form-data` body, use `@FormField` in a controller or `request.form()` in a lambda route.
 
 ## Bind form fields and files {#form-fields}
 
 Use `FilePart` for one file or `List<FilePart>` for multiple files with the same field name. This handler chooses a destination from `userId` and returns the uploaded size.
 
 ```kotlin
+import org.vaxcer.web.annotation.FormField
+import org.vaxcer.web.annotation.PostMapping
+import org.vaxcer.web.http.FilePart
+
 @PostMapping("/avatars")
 suspend fun upload(
     @FormField userId: Long,
@@ -22,9 +26,9 @@ suspend fun upload(
 }
 ```
 
-- The handler receives field text converted to the declared parameter type. [String conversion rules](./controllers#string-conversion)
+- Field text is converted to the declared parameter type by the [string conversion rules](./controllers#string-conversion).
 - If a single value is missing, the handler receives the Kotlin default, or `null` for a nullable parameter without a default. A missing required value returns 400.
-- The server returns 415 for an unsupported `Content-Type`, 400 for a malformed body, and 413 for a form with more than 1,000 fields.
+- The server returns 415 for an unsupported `Content-Type`, 400 for a malformed body, and 413 for a form with more than 1,000 fields and files in total.
 
 ## Read and save a file {#file-parts}
 
@@ -33,30 +37,32 @@ suspend fun upload(
 | Member | Behavior |
 |---|---|
 | `size` | Size in bytes |
-| `suspend fun bytes()` | Reads the whole content into a `ByteArray`. Use another member for a large file |
-| `inputStream()` | Opens a stream. Read temporary files off the event loop and close the stream after use |
-| `suspend fun transferTo(path)` | Saves the content to the path. Moves a temporary file when possible |
+| `suspend fun bytes()` | Reads the whole content into a `ByteArray`. Use another member for a large file. |
+| `inputStream()` | Opens a stream that reads the content. Read it off the event loop and close it. |
+| `suspend fun transferTo(path)` | Saves the content to the path. Overwrites a file that is already there. |
 
 The server deletes temporary files when the handler returns. Call `transferTo` in the handler to keep a file for later use, including in a response stream.
 
 ## Set file and request size limits {#file-limits}
 
-A method with a `@FormField` or `Form` parameter reads the request body as a stream. `vaxcer.server.multipart.max-file-size` limits each file, and `max-request-size` limits the entire form body. If you set `vaxcer.server.max-streaming-content-length`, that limit also applies to the entire body.
+A method with a `@FormField` or `Form` parameter reads the request body as a stream. In `vaxcer.server.multipart`, limit the size of each file with `max-file-size` and the size of the entire form body with `max-request-size`. If you set `vaxcer.server.max-streaming-content-length`, that limit also applies to the entire body.
 
 ```toml
 [vaxcer.server.multipart]
 max-file-size = "100MB"       # Largest file. Default 10MB
 max-request-size = "200MB"    # Largest form body. Default 10MB
-file-size-threshold = "256KB" # Larger files go to a temporary file
+file-size-threshold = "256KB" # Larger files go to a temporary file. Default 256KB
 location = "/var/tmp/uploads" # Defaults to java.io.tmpdir
 ```
 
-- The server returns 413 if one file exceeds `max-file-size` or the entire body exceeds `max-request-size`. If the request's `Content-Length` exceeds the total limit, the server responds before reading the form. Otherwise, it checks both limits as it reads.
-- When a streaming route reads `multipart/form-data`, text fields and small files share 10 MiB of memory per request. If reading more file data would exceed this budget or `file-size-threshold`, the server writes that file to a temporary file. If reading more text would exceed the memory budget, the server returns 413.
+- The server returns 413 if either limit is exceeded. If the request's `Content-Length` exceeds the total limit, the server responds without reading the body.
+- The text fields and small files of a `multipart/form-data` body share 10 MiB of memory per request. If a file exceeds this budget or `file-size-threshold`, the server writes that file to a temporary file. If text fields exceed the memory budget, the server returns 413.
 
 ## Read a form in a lambda route {#lambda-routes}
 
-Call `request.form()` to read the form fields and files. Within one request, later calls reuse the first parse. A lambda route buffers the body by default, so `vaxcer.server.max-content-length` also applies. Enable streaming to accept larger uploads. This route returns the size of the `file` field in bytes.
+Call `request.form()` to read the form fields and files. By default, a lambda route holds the whole body in memory, including uploaded files, and `vaxcer.server.max-content-length` (10MB by default) also applies. To accept large files or use temporary files, register the route with `streamingBody = true`.
+
+This route returns the size of the `file` field in bytes.
 
 ```kotlin
 post("/upload/size", streamingBody = true) { request ->
@@ -66,6 +72,4 @@ post("/upload/size", streamingBody = true) { request ->
 }
 ```
 
-A buffered route keeps uploaded files in memory. To spool files at `file-size-threshold`, enable streaming as in the example above.
-
-To test an upload, use the `multipart` builder on `TestClient`. [Send a file in a test](./testing#forms-files-and-cookies)
+To test an upload, use [`multipart` on `TestClient`](./testing#forms-files-and-cookies).

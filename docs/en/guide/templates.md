@@ -4,11 +4,11 @@ description: Connect a template engine such as Thymeleaf or FreeMarker and retur
 
 # HTML templates
 
-Return a `View` with a template name and its data to render an HTML page. Register one `TemplateEngine` Vaxel for the template library your application uses.
+To respond with HTML from a template, register one template engine as a `TemplateEngine` Vaxel and return a `View` with a template name and its data from the handler.
 
 ## Render a user list with Thymeleaf {#engine}
 
-Add Thymeleaf to the application’s `build.gradle.kts`.
+Add Thymeleaf to your application's `build.gradle.kts` and register `ThymeleafEngine`.
 
 ```kotlin
 dependencies {
@@ -57,11 +57,11 @@ class UserPages(private val users: UserService) {
 <ul><li th:each="user : ${users}" th:text="${user.name}"></li></ul>
 ```
 
-Send `GET /users`. The template renders one `<li>` per user. The response has `Content-Type: text/html; charset=UTF-8`. `render` runs on the blocking worker pool, so it can read template files.
+`GET /users` returns HTML with one `<li>` for each user. The response has `Content-Type: text/html; charset=UTF-8`. `render` runs on the blocking worker pool, so it can read template files.
 
 ## Use FreeMarker {#freemarker}
 
-To use FreeMarker, add the dependency below and register `FreeMarkerEngine`. For `View("users", …)`, this engine loads `src/main/resources/templates/users.ftlh`. FreeMarker escapes HTML values in `.ftlh` templates.
+Add the following dependency to your application and register `FreeMarkerEngine`. For `View("users", …)`, this engine loads `src/main/resources/templates/users.ftlh`. A `.ftlh` template escapes the values it puts into HTML.
 
 ```kotlin
 dependencies {
@@ -92,6 +92,11 @@ class FreeMarkerEngine : TemplateEngine {
 Wrap the view in a `ResponseEntity` to set the status or headers. An `@ExceptionHandler` can also return a `View`.
 
 ```kotlin
+import org.vaxcer.web.annotation.ExceptionHandler
+import org.vaxcer.web.http.HttpStatus
+import org.vaxcer.web.http.ResponseEntity
+import org.vaxcer.web.template.View
+
 @ExceptionHandler
 fun notFound(error: UserNotFoundException): ResponseEntity<View> =
     ResponseEntity.status(HttpStatus.NOT_FOUND, View("errors/not-found", "id" to error.id))
@@ -99,7 +104,7 @@ fun notFound(error: UserNotFoundException): ResponseEntity<View> =
 
 ## Things to check {#notes}
 
-- The application fails to start if a handler returns a `View` and there is no `TemplateEngine`.
+- The application does not start if a handler returns a `View` and there is no `TemplateEngine`.
 - The engine escapes values for HTML. Do not put user input in syntax that skips escaping, such as `th:utext` in Thymeleaf.
 - Do not use a request value as a template name. Depending on the engine, it can read other files or run code.
 - A returned `String` is the response body, not a template name. For a library that builds a string, such as kotlinx.html, use [`@Produces(MediaType.TEXT_HTML)`](./formats) without a `TemplateEngine`.

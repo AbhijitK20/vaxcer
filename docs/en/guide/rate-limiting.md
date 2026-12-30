@@ -8,7 +8,7 @@ Use `@RateLimit` to limit requests to one controller method. Register a `RateLim
 
 ## Limit one controller method
 
-This search endpoint accepts up to 60 requests per client address in one minute. A 61st request from the same address in the same window receives HTTP 429.
+This search endpoint accepts up to 60 requests per client address in one minute. A 61st request in the same window receives 429.
 
 ```kotlin
 import org.vaxcer.web.annotation.Controller
@@ -24,9 +24,9 @@ class SearchController(private val search: SearchService) {
 }
 ```
 
-Once the router selects this method, the handler counts the request before running interceptors or binding arguments. Requests from the same address share the quota even if they use different path variable values or HTTP methods mapped to this handler. Other controller methods count requests separately.
+When a request reaches this method, vaxcer counts it before it runs interceptors or binds arguments. Requests from the same address share the quota even if they use different path variable values or HTTP methods mapped to this handler. Other controller methods count requests separately.
 
-The default key is `request.remoteAddress`. All requests with an unknown address share a key. To use the original client address behind a reverse proxy, configure the [server’s proxy settings](./server).
+The default key is `request.remoteAddress`. All requests with an unknown address share a key. To use the original client address behind a reverse proxy, see the [server's proxy settings](./server).
 
 ## Share a quota across routes
 
@@ -51,8 +51,10 @@ In your own `WebFilter`, keep a `RateLimitFilter` in a field and return `limit.r
 
 ## When a request receives HTTP 429 {#http-429}
 
-The first request counted by a policy starts a fixed window for all its keys. Counters reset together, including those for keys first seen near the end of the window. Further requests for a key that has used its quota receive HTTP 429. The `Retry-After` header gives the seconds left until the next window, rounded up. With 1.2 seconds left, the header is `Retry-After: 2`.
+Further requests for a key that has used its quota receive 429. The `Retry-After` header gives the seconds left until the next window, rounded up. With 1.2 seconds left, the header is `Retry-After: 2`.
 
-Each policy tracks up to 4,096 keys per window by default. When the count reaches `maxKeys`, even the first request for a new key receives 429 until the next window. Existing keys can use their remaining quota. Each application instance keeps its own counters in memory and resets them on restart.
+A window starts when the policy counts its first request, and all keys share it. When the window ends, the counts of all keys reset together. If requests cluster around that moment, up to twice the quota can pass in a short time.
 
-The generated OpenAPI document includes the 429 response and `Retry-After` header on methods with `@RateLimit`. If a custom filter limits a specific route, you can [document that response](./openapi-customization) on the method.
+Each policy tracks up to 4,096 keys per window by default. When the count reaches `maxKeys`, even the first request for a new key receives 429 until the next window. Existing keys can use their remaining quota. Each application instance counts in its own memory. Adding instances raises the total quota accordingly, and a restart resets the counts.
+
+The OpenAPI document includes the 429 response and `Retry-After` header for methods with `@RateLimit`. It does not include the 429 responses of a `RateLimitFilter`. If you need them, [add a response description](./openapi-customization#annotations) to the method.
