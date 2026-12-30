@@ -38,15 +38,11 @@ public class ForwardedHeadersFilter(
             val addresses = request.headers.getAll("X-Forwarded-For").flatMap { splitList(it) }
             val protos = request.headers.getAll("X-Forwarded-Proto").flatMap { splitList(it) }
             val hosts = request.headers.getAll("X-Forwarded-Host").flatMap { splitList(it) }
-            val port = request.headers["X-Forwarded-Port"]?.let { splitList(it).firstOrNull() }
-            val size = maxOf(addresses.size, 1)
-            // Proxies append one value per hop. If the lists do not line up, apply the first value to every hop.
-            List(size) { i ->
-                Hop(
-                    address = addresses.getOrNull(i),
-                    proto = if (protos.size == addresses.size) protos.getOrNull(i) else protos.firstOrNull(),
-                    host = (if (hosts.size == addresses.size) hosts.getOrNull(i) else hosts.firstOrNull())?.let { withPort(it, port) },
-                )
+            val ports = request.headers.getAll("X-Forwarded-Port").flatMap { splitList(it) }
+            // Proxies append one value per hop. If the lists do not line up, use the last value, because a client can send the earlier ones.
+            fun List<String>.at(hop: Int) = if (size == addresses.size) getOrNull(hop) else lastOrNull()
+            List(maxOf(addresses.size, 1)) { i ->
+                Hop(addresses.getOrNull(i), protos.at(i), hosts.at(i)?.let { withPort(it, ports.at(i)) })
             }
         }
         if (hops.isEmpty() || hops.all { it.address == null && it.proto == null && it.host == null }) return null

@@ -44,6 +44,30 @@ class ForwardedHeadersFilterTest {
     }
 
     @Test
+    fun `when a proxy appends to values that the client sent then the proxy values win`() {
+        val resolved = filter.resolve(
+            request("10.0.0.1", "X-Forwarded-For" to "198.51.100.7", "X-Forwarded-Proto" to "https, http", "X-Forwarded-Host" to "evil.example, app.example.com", "X-Forwarded-Port" to "4444, 8080"),
+        )!!
+        assertEquals("http", resolved.scheme)
+        assertEquals("app.example.com:8080", resolved.host)
+    }
+
+    @Test
+    fun `when a proxy sends no client address then its scheme still applies`() {
+        val resolved = filter.resolve(request("10.0.0.1", "X-Forwarded-Proto" to "https"))!!
+        assertEquals(listOf("10.0.0.1", "https", "internal:8080"), listOf(resolved.remoteAddress, resolved.scheme, resolved.host))
+    }
+
+    @Test
+    fun `when each proxy appends one value then the hop of the client address supplies scheme host and port`() {
+        val resolved = filter.resolve(
+            request("10.0.0.1", "X-Forwarded-For" to "198.51.100.7, 10.0.0.2", "X-Forwarded-Proto" to "https, http", "X-Forwarded-Host" to "app.example.com, internal", "X-Forwarded-Port" to "8443, 8080"),
+        )!!
+        assertEquals("https", resolved.scheme)
+        assertEquals("app.example.com:8443", resolved.host)
+    }
+
+    @Test
     fun `when a Forwarded header quotes an IPv6 node then resolution extracts its address and origin`() {
         val resolved = standardFilter.resolve(
             request("::1", "Forwarded" to "for=\"[2001:db8::1]:4711\";proto=https;host=example.com, for=10.0.0.5:1234"),
