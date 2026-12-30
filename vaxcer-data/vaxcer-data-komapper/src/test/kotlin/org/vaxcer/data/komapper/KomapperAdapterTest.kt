@@ -26,6 +26,11 @@ import org.reactivestreams.Publisher
 import reactor.core.publisher.Mono
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -168,5 +173,17 @@ class KomapperAdapterTest {
 
         assertEquals(emptyList(), rows())
         assertEquals(emptyList(), listener.names)
+    }
+
+    @Test
+    fun `when the caller has no Job then the transaction still commits`() = runBlocking {
+        // A suspend main function also starts without a Job.
+        val finished = CompletableFuture<Result<Unit>>()
+        val call: suspend () -> Unit = { komapper.transaction { save("saved") } }
+        call.startCoroutine(Continuation(EmptyCoroutineContext) { finished.complete(it) })
+        finished.get(5, TimeUnit.SECONDS).getOrThrow()
+
+        assertEquals(listOf("saved"), rows())
+        assertEquals(listOf("saved"), listener.names)
     }
 }

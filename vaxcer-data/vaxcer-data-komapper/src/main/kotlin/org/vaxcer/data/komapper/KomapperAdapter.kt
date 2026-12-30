@@ -15,7 +15,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.EmptyCoroutineContext
@@ -58,7 +57,7 @@ public class KomapperAdapter(
         // Komapper cannot release its connection in a cancelled coroutine, so only the block follows the caller's cancellation.
         val transaction = CoroutineScope(caller + Job()).async(start = CoroutineStart.UNDISPATCHED) {
             val result = database.withTransaction { transaction ->
-                val result = withContext(caller.job + (events ?: EmptyCoroutineContext)) {
+                val result = withContext((caller[Job] ?: EmptyCoroutineContext) + (events ?: EmptyCoroutineContext)) {
                     blockStarted.set(true)
                     session.useConnection { connection ->
                         client.withTransactionConnection(connection) { database.block() }
