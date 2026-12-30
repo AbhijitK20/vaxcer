@@ -6,10 +6,12 @@ description: Serve static files from the classpath or a directory, with cache he
 
 Files in `src/main/resources/static` are served without configuration. `static/index.html` answers at `/`, and `static/css/site.css` at `/css/site.css`.
 
+To add another directory or set cache headers, edit `profile.toml`. This example also serves files from `/var/www/public`.
+
 ```toml
 [vaxcer.static]
 enabled = true
-locations = ["classpath:static", "file:/var/www/uploads"]
+locations = ["classpath:static", "file:/var/www/public"]
 path = "/"
 cache-control = "max-age=3600"
 precompressed = true
@@ -26,11 +28,10 @@ precompressed = true
 ## Rules
 
 - Registered routes take precedence. Only a GET or HEAD request that matches no route looks for a static file. If no file matches either, the response is 404.
-- A request for a directory path, such as `/` or `/docs/`, serves the `index.html` in that directory.
+- A request for a directory path, such as `/` or `/docs/`, serves the `index.html` in that directory. The server does not treat `/docs` without a trailing slash as a directory.
 - The file extension sets `Content-Type`. An unknown extension gets `application/octet-stream`.
 - The server sends `Last-Modified` when the source provides a modification time. When both size and modification time are known, it uses them to generate an `ETag`.
-- The server checks the tags in all `If-None-Match` header lines. If any tag matches the file’s `ETag`, it returns 304. With `If-None-Match: *`, an existing file gets a 304 response even if it has no `ETag`.
-- The server checks `If-Modified-Since` only when `If-None-Match` is absent. It returns 304 if the file was last modified at or before the specified time.
+- If a tag in `If-None-Match` matches the file's `ETag`, the server returns 304. Without `If-None-Match`, it checks `If-Modified-Since` and returns 304 if the file has not changed since that time.
 - The server streams files larger than 1 MiB (1,048,576 bytes) and files of unknown size.
 
 ## Range requests
@@ -51,7 +52,8 @@ With `If-Range`, the range applies only if the value equals the current `ETag` o
 
 With `precompressed = true`, the server serves files compressed at build time. For a request for `app.js` with `Accept-Encoding: br`, it sends `app.js.br` if that file is in the same location. For `gzip`, it looks for `app.js.gz`.
 
-- The response has `Content-Encoding` and the original file's `Content-Type`. It also has `Vary: Accept-Encoding` so that caches keep one response per encoding.
+- The response has `Content-Encoding` and the original file's `Content-Type`.
+- Every static response has `Vary: Accept-Encoding` so that caches keep one response per encoding.
 - If the client accepts both, the server picks the one with the higher `q` value, or the one listed first if they are equal.
 - Without the original file, the request returns 404 even if a compressed file exists.
 - Responses with a precompressed file do not support range requests.

@@ -1,38 +1,45 @@
 ---
-description: HTTP throughput, latency, and server CPU per request for Vaxcer, Ktor, and Spring WebFlux
+description: HTTP throughput, latency, and server CPU per request for vaxcer, Ktor, and Spring WebFlux
 ---
 
 # Benchmarks
 
-On December 23, 2026, we ran Vaxcer 1.5.0-SNAPSHOT, Ktor 3.6.2, and Spring WebFlux with Spring Boot 4.2.0 in sequence on one machine. Both Vaxcer applications used the same controller source. One used reflection. The other used KSP to generate controller calls.
+These results compare vaxcer 1.5.0-SNAPSHOT, Ktor 3.6.2, and Spring WebFlux with Spring Boot 4.2.0, measured in sequence on one machine. We ran the measurements on December 23, 2026. Both vaxcer applications used the same controller source. One used reflection. The other used KSP to generate controller calls.
 
-We used [`1711104f`](https://github.com/vaxcer/vaxcer/tree/1711104f1d465d1e6ecb7e171cfd9d335c0aac51) for the framework comparison, single-path lookup and streaming route measurements. We used [`2297be1d`](https://github.com/vaxcer/vaxcer/tree/2297be1df339b57c58d49c8252c38c3c5d23adb6) for the HTTP cost and native startup measurements.
+| Experiment | Measured commit |
+|---|---|
+| Framework comparison, single-path lookup, streaming route | [`1711104f`](https://github.com/vaxcer/vaxcer/tree/1711104f1d465d1e6ecb7e171cfd9d335c0aac51) |
+| [HTTP costs per request](#http-costs), [large JSON uploads](#json-uploads), native startup | [`2297be1d`](https://github.com/vaxcer/vaxcer/tree/2297be1df339b57c58d49c8252c38c3c5d23adb6) |
+| Incremental build, `@Blocking`, rate limit filter | Not recorded on this page |
 
-See [heap allocation and GC per HTTP request](#http-costs) and [latency during large JSON uploads](#json-uploads) for the Vaxcer workloads.
+Later commits can give different results. To repeat a measurement with the same code and library versions, check out its commit.
 
 ## Environment and method
 
-- Apple M4 Pro (14 cores), macOS 27.2.1, JetBrains Runtime 25.0.5.1. Each server used `-Xms1g -Xmx1g`. The server and load generator shared the CPU.
-- Each application ran in a fresh JVM. We measured each path once in the order shown, with a five-second warm-up and a ten-second measurement window per path. The Netty load generator used six threads. Each keep-alive connection sent its next request after receiving a response.
-- Vaxcer and WebFlux used annotated controllers. Vaxcer used kotlinx.serialization 1.13.0. Ktor used its routing DSL and `ContentNegotiation` with kotlinx.serialization 1.11.0. WebFlux used Jackson 3.1.8.
+- Apple M4 Pro (14 cores), macOS 27.2.1, JetBrains Runtime 25.0.5.1. Each server used `-Xms1g -Xmx1g`.
+- The server and load generator shared the CPU. The load generator can limit throughput, so the tables do not show the maximum throughput of a server.
+- Each application ran in a fresh JVM. We measured each path once in the order shown, with a five-second warm-up and a ten-second measurement window per path. With a single run, the differences between frameworks include run-to-run variation. The Netty load generator used six threads. Each keep-alive connection sent its next request after receiving a response.
+- vaxcer and WebFlux used annotated controllers. vaxcer used kotlinx.serialization 1.13.0. Ktor used its routing DSL and `ContentNegotiation` with kotlinx.serialization 1.11.0. WebFlux used Jackson 3.1.8.
 - Measurement started after all connection attempts finished. Throughput and latency include only requests sent and completed within the measurement window. Errors include connection failures, exceptions, and responses with a status other than HTTP 200. This comparison did not check response bodies.
 - The runner divides the change in server process CPU time by the completed request count. It samples user and system time, including GC, with `ps -o time=`.
 
 `GET /users/42?q=hello` reads a path variable and a query parameter and returns JSON. It makes no database calls, so these results do not measure the cost of mapping SQL rows.
 
-Set `JAVA_HOME` to JDK 25 and run this command from the repository root to measure all four applications and install the runner for the single-path experiments. To exclude KSP, omit `-PbenchArgs`. The runner saves each report to `build/benchmarks/run-<timestamp>.md`. On Linux, use `lscpu` to check the CPU model if the report shows a `sysctl` error.
+To repeat the measurement, set `JAVA_HOME` to JDK 25 and run this command from the repository root. It measures all four applications and installs the runner for the single-path experiments.
 
 ```sh
 ./gradlew :benchmarks:runner:installDist :benchmarks:runner:bench \
     '-PbenchArgs=--targets vaxcer,ksp,ktor,spring'
 ```
 
+The runner saves each report to `build/benchmarks/run-<timestamp>.md`. To exclude KSP, omit `-PbenchArgs`. On Linux, use `lscpu` to check the CPU model if the report shows a `sysctl` error.
+
 ## Plaintext (`GET /plaintext`, 128 connections)
 
 | Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (reflection) | 154,618 | 0.82 ms | 1.11 ms | 2.33 ms | 17.0 µs | 0 |
-| Vaxcer (KSP) | 155,456 | 0.82 ms | 1.13 ms | 1.61 ms | 16.9 µs | 0 |
+| vaxcer (reflection) | 154,618 | 0.82 ms | 1.11 ms | 2.33 ms | 17.0 µs | 0 |
+| vaxcer (KSP) | 155,456 | 0.82 ms | 1.13 ms | 1.61 ms | 16.9 µs | 0 |
 | Ktor (Netty) | 145,667 | 0.87 ms | 1.40 ms | 2.70 ms | 58.8 µs | 0 |
 | Spring WebFlux | 151,179 | 0.84 ms | 1.07 ms | 1.59 ms | 22.4 µs | 0 |
 
@@ -40,8 +47,8 @@ Set `JAVA_HOME` to JDK 25 and run this command from the repository root to measu
 
 | Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (reflection) | 153,613 | 0.83 ms | 1.10 ms | 1.37 ms | 17.1 µs | 0 |
-| Vaxcer (KSP) | 153,702 | 0.83 ms | 1.13 ms | 1.35 ms | 17.2 µs | 0 |
+| vaxcer (reflection) | 153,613 | 0.83 ms | 1.10 ms | 1.37 ms | 17.1 µs | 0 |
+| vaxcer (KSP) | 153,702 | 0.83 ms | 1.13 ms | 1.35 ms | 17.2 µs | 0 |
 | Ktor (Netty) | 146,721 | 0.87 ms | 1.33 ms | 2.02 ms | 59.4 µs | 0 |
 | Spring WebFlux | 151,056 | 0.85 ms | 1.04 ms | 1.58 ms | 23.2 µs | 0 |
 
@@ -49,8 +56,8 @@ Set `JAVA_HOME` to JDK 25 and run this command from the repository root to measu
 
 | Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (reflection) | 154,746 | 0.83 ms | 1.09 ms | 1.38 ms | 17.5 µs | 0 |
-| Vaxcer (KSP) | 154,132 | 0.83 ms | 1.10 ms | 1.36 ms | 17.5 µs | 0 |
+| vaxcer (reflection) | 154,746 | 0.83 ms | 1.09 ms | 1.38 ms | 17.5 µs | 0 |
+| vaxcer (KSP) | 154,132 | 0.83 ms | 1.10 ms | 1.36 ms | 17.5 µs | 0 |
 | Ktor (Netty) | 145,957 | 0.87 ms | 1.33 ms | 1.93 ms | 60.9 µs | 0 |
 | Spring WebFlux | 148,883 | 0.86 ms | 1.02 ms | 1.69 ms | 26.2 µs | 0 |
 
@@ -58,8 +65,8 @@ Set `JAVA_HOME` to JDK 25 and run this command from the repository root to measu
 
 | Framework | req/s | p50 | p99 | p99.9 | Server CPU per request | Errors |
 |---|---:|---:|---:|---:|---:|---:|
-| Vaxcer (reflection) | 76,838 | 13.23 ms | 14.61 ms | 15.64 ms | 33.7 µs | 0 |
-| Vaxcer (KSP) | 76,317 | 13.32 ms | 14.81 ms | 16.17 ms | 32.0 µs | 0 |
+| vaxcer (reflection) | 76,838 | 13.23 ms | 14.61 ms | 15.64 ms | 33.7 µs | 0 |
+| vaxcer (KSP) | 76,317 | 13.32 ms | 14.81 ms | 16.17 ms | 32.0 µs | 0 |
 | Ktor (Netty) | 76,716 | 12.94 ms | 15.80 ms | 16.54 ms | 33.3 µs | 0 |
 | Spring WebFlux | 81,650 | 12.40 ms | 13.86 ms | 15.12 ms | 38.2 µs | 0 |
 
@@ -67,8 +74,8 @@ Set `JAVA_HOME` to JDK 25 and run this command from the repository root to measu
 
 | Framework | Time to first response | RSS after measurement |
 |---|---:|---:|
-| Vaxcer (reflection) | 1,034 ms | 785 MiB |
-| Vaxcer (KSP) | 1,019 ms | 765 MiB |
+| vaxcer (reflection) | 1,034 ms | 785 MiB |
+| vaxcer (KSP) | 1,019 ms | 765 MiB |
 | Ktor (Netty) | 879 ms | 757 MiB |
 | Spring WebFlux | 1,325 ms | 800 MiB |
 
@@ -78,7 +85,7 @@ The runner starts the JVM process and sends `GET /plaintext`. If it does not rec
 
 ### Launch order and warm-up
 
-In the four-application run, the reflection application started first. Each Vaxcer JVM handled `/plaintext` and `/json` before `GET /users/42?q=hello`. We then reversed the application order and measured only `GET /users/42?q=hello` in fresh JVMs. The KSP startup log confirmed that all four handlers used generated invokers.
+In the four-application run, the reflection application started first. Each vaxcer JVM handled `/plaintext` and `/json` before `GET /users/42?q=hello`. We then reversed the application order and measured only `GET /users/42?q=hello` in fresh JVMs. The KSP startup log confirmed that all four handlers used generated invokers.
 
 | Run | Application | First response | Query req/s | Query p99 | Server CPU per request |
 |---|---|---:|---:|---:|---:|
@@ -95,8 +102,8 @@ We changed the body of one controller method to measure incremental build time. 
 
 | Application | Median incremental build | Min–max |
 |---|---:|---:|
-| Vaxcer (reflection) | 971.5 ms | 833–1,027 ms |
-| Vaxcer (KSP) | 1,007.5 ms | 982–1,463 ms |
+| vaxcer (reflection) | 971.5 ms | 833–1,027 ms |
+| vaxcer (KSP) | 1,007.5 ms | 982–1,463 ms |
 
 The projects used the same temporary source directory and separate output directories. Each result covers four builds of this small application.
 
@@ -109,7 +116,7 @@ python3 benchmarks/measure-ksp-build.py
 
 ## Routing cost with a streaming input route
 
-Both runs used the same Vaxcer binary with one extra route, `POST /body-probe`, which received no requests. In `streaming` mode, this route accepts a streaming input body, so the server looks up a route when it receives the request headers. In `buffered` mode, every route buffers its input and the server skips that first lookup. All load went to `GET /users/42?q=hello`. Each run started a new JVM. The following command runs each mode three times in the measured order.
+Both runs used the same vaxcer binary with one extra route, `POST /body-probe`, which received no requests. In `streaming` mode, this route accepts a streaming input body, so the server looks up a route when it receives the request headers. In `buffered` mode, every route buffers its input and the server skips that first lookup. All load went to `GET /users/42?q=hello`. Each run started a new JVM. The following command runs each mode three times in the measured order.
 
 ```sh
 for mode in streaming buffered buffered streaming streaming buffered; do
@@ -136,17 +143,19 @@ The server uses two Netty I/O threads. The client schedules 100 fast requests an
 | 3 | Worker thread (`@Blocking`) | 2.051 ms | 62.290 ms |
 | 4 | Event loop | 56.535 ms | 61.352 ms |
 
-These p99 values measure time from the actual send until the complete response body arrives. Each round measured 1,200 fast requests and 120 synchronous calls. All 5,280 requests returned HTTP 200 and the expected body. Moving the synchronous calls off the event loop let fast requests on the same server complete without waiting for those calls.
+These p99 values measure time from the actual send until the complete response body arrives. Each round measured 1,200 fast requests and 120 synchronous calls. All 5,280 requests returned HTTP 200 and the expected body. The fast-request p99 was above 56 ms in the two rounds that ran synchronous calls on the event loop and about 2 ms in the two rounds with `@Blocking`.
 
-With Python 3 installed, run the following command. Results go to `benchmarks/mixed/build/results/<UTC>/`. To compare your results with the table, open `rounds.json`, select entries where `phase` is `measure`, and read `fast.sent_to_done_p99_ms` and `slow.sent_to_done_p99_ms`. The fast-request p99 printed to the console is `fast.scheduled_to_done_p99_ms`. It includes the time between the scheduled and actual send. The file `samples.csv` contains one row per request.
+To repeat the measurement, install Python 3 and run this command.
 
 ```sh
 ./gradlew :benchmarks:mixed:bench
 ```
 
+Results go to `benchmarks/mixed/build/results/<UTC>/`. To compare your results with the table, open `rounds.json`, select entries where `phase` is `measure`, and read `fast.sent_to_done_p99_ms` and `slow.sent_to_done_p99_ms`. The fast-request p99 printed to the console is `fast.scheduled_to_done_p99_ms`. It includes the time between the scheduled and actual send. The file `samples.csv` contains one row per request.
+
 ## Heap allocation and GC per HTTP workload {#http-costs}
 
-We ran the reflection application on the same machine with a separate load profile.
+We measured the reflection application at commit `2297be1d` on the same machine, once per pass. The load differs from the framework comparison, so the two sets of results are not directly comparable.
 
 The server used G1, a 512 MiB heap and two I/O threads. The Netty client used four threads in a separate JVM.
 
@@ -183,6 +192,8 @@ The table shows the `gc` pass. Each keep-alive connection waited for the full re
 - We counted `jdk.GarbageCollection` events that ended in the window. We summed the portions of `jdk.GCPhasePause` events inside the window. A concurrent collection can have several pauses.
 
 ### Latency during large JSON uploads {#json-uploads}
+
+We measured this workload at commit `2297be1d`, which decoded JSON bodies of 1 MiB or more on the event loop. The current `main` can [decode large bodies on another thread](../guide/json#large-bodies). This page has no results for that change.
 
 With 32 connections to `/plaintext`, p99 was 0.43 ms before the uploads and 0.45 ms afterward. Two more connections sent 2,834 POST requests in four seconds. During the uploads, plaintext p99 reached 6.24 ms and p99.9 reached 6.45 ms. Each POST sent a JSON object with a 1 MiB ASCII name to `/body`.
 
@@ -221,6 +232,11 @@ python3 benchmarks/measure-native-startup.py
 
 We ran the [rate limiter benchmark](https://github.com/vaxcer/vaxcer/blob/63acafb77441a6acf9cd9715fde43bc615b68067/benchmarks/rate-limit.md) on the same machine with a 512 MiB heap. The filter handled prebuilt requests without HTTP traffic. Each worker made 200,000 warm-up calls, then 1,000,000 calls per round. The table shows the median of three rounds.
 
+- `SINGLE`: All calls use one key.
+- `UNIFORM`: Calls cycle through 4,096 keys.
+- `SKEWED`: Nine of ten calls use the same key.
+- `RESET`: Calls cycle through 4,096 keys, and the limit window resets every 1 ms.
+
 | Workers | Workload | Million calls/s | p99 (µs) | p99.9 (µs) | Monitor wait (ns/call) |
 |---:|---|---:|---:|---:|---:|
 | 1 | `SINGLE` | 31.70 | 0.04 | 0.08 | 0 |
@@ -232,8 +248,9 @@ We ran the [rate limiter benchmark](https://github.com/vaxcer/vaxcer/blob/63acaf
 | 8 | `SKEWED` | 5.78 | 10.88 | 25.50 | 0 |
 | 8 | `RESET` | 7.56 | 2.29 | 146.50 | 381 |
 
-Run this command from the repository root after installing the Vaxcer benchmark application.
+To repeat the measurement, run these commands from the repository root. The first command installs the benchmark application.
 
 ```sh
+./gradlew :benchmarks:vaxcer-app:installDist
 java -Xms512m -Xmx512m -cp 'benchmarks/vaxcer-app/build/install/vaxcer-app/lib/*' bench.ratelimit.RateLimitBenchKt
 ```
