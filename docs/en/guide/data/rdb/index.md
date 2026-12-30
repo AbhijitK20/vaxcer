@@ -45,7 +45,7 @@ class InMemoryBookStore : BookStore {
 }
 ```
 
-A profile file cannot remove a key that `application.toml` sets. Put the datasource settings in the profile files that use a database, such as `application-prod.toml`. Then start the app with `VAXCER_PROFILES_ACTIVE=local`.
+A profile file cannot remove a key that `profile.toml` sets. Put the datasource settings in the profile files that use a database, such as `profile-prod.toml`. Then start the app with `VAXCER_PROFILES_ACTIVE=local`.
 
 ### Keep the URL and skip the connection check
 

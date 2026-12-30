@@ -4,7 +4,7 @@ description: 시작 로그에서 필요한 항목을 선택하고 앱이 준비�
 
 # 시작 로그와 배너
 
-`application.toml`의 `vaxcer.startup.exclude`에 숨길 항목의 ID를 지정하세요. 다음 설정은 활성 프로필과 라우트 수를 숨깁니다.
+`profile.toml`의 `vaxcer.startup.exclude`에 숨길 항목의 ID를 지정하세요. 다음 설정은 활성 프로필과 라우트 수를 숨깁니다.
 
 ```toml
 [vaxcer.startup]

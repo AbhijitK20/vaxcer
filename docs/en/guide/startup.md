@@ -4,7 +4,7 @@ description: Choose which startup messages to log and add a message when the app
 
 # Startup logs and banners
 
-List the IDs to hide in `vaxcer.startup.exclude` in `application.toml`. This example hides the active profiles and route count.
+List the IDs to hide in `vaxcer.startup.exclude` in `profile.toml`. This example hides the active profiles and route count.
 
 ```toml
 [vaxcer.startup]
