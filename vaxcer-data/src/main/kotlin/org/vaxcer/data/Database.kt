@@ -107,9 +107,11 @@ private val abandonedConnections = ConnectionMarks()
 /** Connections with a query that stopped before its end. The caller can handle that failure before the release. */
 private val interruptedConnections = ConnectionMarks()
 
+private fun Any.withWrapped() = generateSequence(this) { (it as? Wrapped<*>)?.unwrap() }
+
 /** Keeps this connection out of the pool after its owner releases it. */
 internal fun Connection.abandon() {
-    generateSequence<Any>(this) { (it as? Wrapped<*>)?.unwrap() }.forEach(abandonedConnections::add)
+    withWrapped().forEach(abandonedConnections::add)
 }
 
 internal fun Connection.isAbandoned(): Boolean = this in abandonedConnections
@@ -127,10 +129,11 @@ private class ConnectionMarks {
         if (connection !in this) entries += WeakReference(connection)
     }
 
+    /** Also checks the wrapped connections because a caller can work on an unwrapped one. */
     operator fun contains(connection: Any): Boolean {
         // Every transaction and pool release runs this lookup, so drop collected entries here.
         entries.removeIf { it.get() == null }
-        return entries.any { it.get() === connection }
+        return entries.any { entry -> connection.withWrapped().any { it === entry.get() } }
     }
 }
 

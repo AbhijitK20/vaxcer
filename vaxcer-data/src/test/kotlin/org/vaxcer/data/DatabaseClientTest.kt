@@ -15,6 +15,7 @@ import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
 import io.r2dbc.spi.ValidationDepth
+import io.r2dbc.spi.Wrapped
 import org.vaxcer.core.EventListener
 import org.vaxcer.core.EventPhase
 import org.vaxcer.core.EventPublisher
@@ -496,6 +497,20 @@ class DatabaseClientTest {
             answer.success(true)
 
             verify(exactly = 1) { connection.close() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool when the callback runs the query on the unwrapped connection`() = runBlocking {
+            val pooled = object : Connection by connection, Wrapped<Connection> {
+                override fun unwrap(): Connection = connection
+            }
+            every { factory.create() } returns flowOf<Connection>(pooled).asPublisher()
+            every { connection.createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.never<Result>() }
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
+
+            client.withConnection { withTimeoutOrNull(10) { client.sql(connection, "SELECT 1").execute() } }
+
+            verify(exactly = 0) { connection.close() }
         }
 
         @Test
