@@ -10,7 +10,8 @@ These results compare vaxcer 1.5.0-SNAPSHOT, Ktor 3.6.2, and Spring WebFlux with
 |---|---|
 | Framework comparison, single-path lookup, streaming route | [`1711104f`](https://github.com/vaxcer/vaxcer/tree/1711104f1d465d1e6ecb7e171cfd9d335c0aac51) |
 | [HTTP costs per request](#http-costs), [large JSON uploads](#json-uploads), native startup | [`2297be1d`](https://github.com/vaxcer/vaxcer/tree/2297be1df339b57c58d49c8252c38c3c5d23adb6) |
-| Incremental build, `@Blocking`, rate limit filter | Not recorded on this page |
+| Incremental build, `@Blocking` | Not recorded |
+| Rate limit filter | Not recorded. A [separate report](https://github.com/vaxcer/vaxcer/blob/main/benchmarks/rate-limit.md) compares the filter with the previous one at fixed commits. |
 
 Later commits can give different results. To repeat a measurement with the same code and library versions, check out its commit.
 
@@ -230,7 +231,7 @@ python3 benchmarks/measure-native-startup.py
 
 ## Rate limit filter contention
 
-We ran the [rate limiter benchmark](https://github.com/vaxcer/vaxcer/blob/63acafb77441a6acf9cd9715fde43bc615b68067/benchmarks/rate-limit.md) on the same machine with a 512 MiB heap. The filter handled prebuilt requests without HTTP traffic. Each worker made 200,000 warm-up calls, then 1,000,000 calls per round. The table shows the median of three rounds.
+We ran the [rate limiter benchmark](https://github.com/vaxcer/vaxcer/blob/main/benchmarks/rate-limit.md) on the same machine with a 512 MiB heap. The filter handled prebuilt requests without HTTP traffic. Each worker made 200,000 warm-up calls, then 1,000,000 calls per round. The table shows the median of three rounds.
 
 - `SINGLE`: All calls use one key.
 - `UNIFORM`: Calls cycle through 4,096 keys.

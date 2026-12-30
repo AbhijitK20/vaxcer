@@ -10,7 +10,8 @@ vaxcer 1.5.0-SNAPSHOT, Ktor 3.6.2, Spring Boot 4.2.0의 WebFlux를 한 장비에
 |---|---|
 | 프레임워크 비교, 조회 경로 단독 측정, 스트리밍 라우트 | [`1711104f`](https://github.com/vaxcer/vaxcer/tree/1711104f1d465d1e6ecb7e171cfd9d335c0aac51) |
 | [HTTP 요청당 비용](#http-costs), [대용량 JSON 전송](#json-uploads), 네이티브 이미지 기동 시간 | [`2297be1d`](https://github.com/vaxcer/vaxcer/tree/2297be1df339b57c58d49c8252c38c3c5d23adb6) |
-| 증분 빌드, `@Blocking`, 요청 제한 필터 | 이 문서에 기록되지 않음 |
+| 증분 빌드, `@Blocking` | 기록되지 않음 |
+| 요청 제한 필터 | 기록되지 않음. 커밋을 지정해 이전 필터와 비교한 결과는 [별도 문서](https://github.com/vaxcer/vaxcer/blob/main/benchmarks/rate-limit.md)에 있습니다. |
 
 이후 커밋에서는 결과가 달라질 수 있습니다. 같은 코드와 라이브러리 버전으로 다시 측정하려면 해당 커밋을 체크아웃하세요.
 
@@ -230,7 +231,7 @@ python3 benchmarks/measure-native-startup.py
 
 ## 요청 제한 필터의 락 경합
 
-같은 장비에서 힙을 512MiB로 고정하고 [요청 제한 필터 벤치마크](https://github.com/vaxcer/vaxcer/blob/63acafb77441a6acf9cd9715fde43bc615b68067/benchmarks/rate-limit.md)를 실행했습니다. 미리 만든 요청으로 HTTP 전송 없이 필터를 호출했습니다. 워커마다 20만 번 워밍업한 뒤 라운드당 100만 번 호출했습니다. 표는 세 라운드의 중앙값입니다.
+같은 장비에서 힙을 512MiB로 고정하고 [요청 제한 필터 벤치마크](https://github.com/vaxcer/vaxcer/blob/main/benchmarks/rate-limit.md)를 실행했습니다. 미리 만든 요청으로 HTTP 전송 없이 필터를 호출했습니다. 워커마다 20만 번 워밍업한 뒤 라운드당 100만 번 호출했습니다. 표는 세 라운드의 중앙값입니다.
 
 - `SINGLE`: 모든 호출이 키 하나를 사용합니다.
 - `UNIFORM`: 키 4,096개를 차례로 사용합니다.
