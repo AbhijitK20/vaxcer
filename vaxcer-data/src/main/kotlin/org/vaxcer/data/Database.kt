@@ -100,15 +100,18 @@ internal suspend fun Database.validateConnection(): Boolean =
 /** Connections with an unacknowledged commit. Includes wrapped connections because the pool releases the physical one. */
 private val abandonedConnections = CopyOnWriteArrayList<WeakReference<Any>>()
 
+private fun Connection.withWrapped() = generateSequence<Any>(this) { (it as? Wrapped<*>)?.unwrap() }
+
 /** Keeps this connection out of the pool after its owner releases it. */
 internal fun Connection.abandon() {
-    generateSequence<Any>(this) { (it as? Wrapped<*>)?.unwrap() }.forEach { abandonedConnections += WeakReference(it) }
+    withWrapped().forEach { abandonedConnections += WeakReference(it) }
 }
 
+/** Also checks the wrapped connections because a caller can run the transaction on an unwrapped one. */
 internal fun Connection.isAbandoned(): Boolean {
     // Every transaction and pool release runs this lookup, so drop collected entries here.
     abandonedConnections.removeIf { it.get() == null }
-    return abandonedConnections.any { it.get() === this }
+    return abandonedConnections.any { entry -> withWrapped().any { it === entry.get() } }
 }
 
 /** Transfers a pooled connection to the caller, or returns it to the pool if cancellation wins the handoff. */

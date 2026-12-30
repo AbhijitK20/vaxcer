@@ -74,6 +74,7 @@ class DatabaseTest {
         val calls: List<suspend DatabaseClient.() -> Unit> = listOf(
             { assertFailsWith<UnknownCommitOutcomeException> { transactional { } } },
             { withConnection { session -> assertFailsWith<UnknownCommitOutcomeException> { transactional(session) { } } } },
+            { withConnection { session -> assertFailsWith<UnknownCommitOutcomeException> { transactional((session as Wrapped<*>).unwrap() as Connection) { } } } },
         )
         for (call in calls) {
             val stalled = physicalConnection {
