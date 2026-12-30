@@ -399,16 +399,18 @@ exposed.transaction {
 }
 ```
 
+If a `komapper.transaction` call is cancelled while the block runs, it rolls back and returns the connection before it ends. The rollback has no time limit. If cancellation arrives before the block starts, the call ends right away and the block does not run. A connection that the call already has or gets later goes back to the pool. After the commit starts, the changes can still be saved, so do not treat a cancellation exception as proof of a rollback.
+
 Starting an adapter transaction with a different owner inside `db.transactional` throws an exception. Each adapter also exposes the original ORM API through `database`. If you open a separate transaction through that API, vaxcer queries do not automatically join it.
 
 #### After-commit listeners in adapter transactions {#orm-after-commit}
 
-[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in an adapter transaction block run after the outermost adapter transaction commits. `adapter.transaction` returns its result after the listeners finish. The ORM performs the commit, so if the calling coroutine is cancelled during the commit, the outcome is unknown and the listeners do not run.
+[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in an adapter transaction block run after the outermost adapter transaction commits. `adapter.transaction` returns its result after the listeners finish.
 
-With Exposed, events follow the scope that actually rolls back.
+With Exposed, events follow the scope that actually rolls back. If the calling coroutine is cancelled during the commit, the outcome is unknown and the listeners do not run.
 
 - When you call `rollback()` or the block ends in a rollback, the events published with the writes that the rollback undoes are discarded. With `useNestedTransactions = true`, only the inner block's events are discarded. With the default `false`, the inner block shares the outer transaction, so the outer block's events published so far are discarded too.
 - Events published before an explicit `commit()` run once, even if the block then fails or Exposed runs the block again.
 - After you call `commit()` or `rollback()` on the outermost transaction, Exposed commits each later write as soon as it runs. These writes stay even if the block then fails, so the events published after the call also run. To roll back later work together, run it in a new `exposed.transaction`.
 
-With Komapper, events from a `komapper.transaction` call that joins the outer transaction also run when the outer transaction commits. A transaction marked rollback-only returns the block's result but rolls back, so all of its events are discarded.
+With Komapper, events from a `komapper.transaction` call that joins the outer transaction also run when the outer transaction commits. A transaction marked rollback-only returns the block's result but rolls back, so all of its events are discarded. If the calling coroutine is cancelled during the commit, the call waits for the commit to finish. If the commit succeeds, the listeners run, but `komapper.transaction` throws without waiting for them.
