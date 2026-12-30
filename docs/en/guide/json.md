@@ -47,7 +47,7 @@ A nullable property accepts JSON `null`. To allow clients to omit it, give it a 
 
 ## Decode a large request body {#large-bodies}
 
-For a buffered JSON `@RequestBody` of 64 KiB or more, vaxcer can run `KotlinxJsonCodec` on `Dispatchers.Default`. This frees the event loop to serve other requests. Custom serializers and DTO initializers can run on a different thread. Avoid relying on `ThreadLocal` values from the event loop in this code.
+For a buffered JSON `@RequestBody` of 1 MiB or more, vaxcer can run `KotlinxJsonCodec` on `Dispatchers.Default`. This frees the event loop to serve other requests. Custom serializers and DTO initializers can run on a different thread. Avoid relying on `ThreadLocal` values from the event loop in this code.
 
 The number of large bodies that vaxcer can send to this dispatcher at once equals the number of processors available to the JVM, with a minimum of two. When all slots are busy, the caller decodes the body on its own thread. Smaller bodies and custom `JsonCodec` implementations stay on the caller's thread. This rule applies only to buffered controller arguments.
 

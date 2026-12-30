@@ -28,8 +28,13 @@ internal class LargeBodyDecoder(private val dispatcher: CoroutineDispatcher, per
     }
 
     companion object {
-        /** Smallest body size, in bytes, that leaves the caller's dispatcher. */
-        const val THRESHOLD = 64 * 1024
+        /**
+         * Smallest body size, in bytes, that can leave the caller's dispatcher.
+         *
+         * A lower value frees the event loop more often, but the dispatch cost can reduce upload throughput.
+         * A higher value avoids that cost, but larger bodies then delay other requests on the same event loop.
+         */
+        private const val THRESHOLD = 1024 * 1024
 
         /** All resolvers share this limit because they share [Dispatchers.Default]. */
         val shared = LargeBodyDecoder(Dispatchers.Default, Runtime.getRuntime().availableProcessors().coerceAtLeast(2))

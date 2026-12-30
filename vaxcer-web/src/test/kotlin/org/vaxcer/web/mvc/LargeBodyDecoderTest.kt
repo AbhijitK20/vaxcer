@@ -38,6 +38,9 @@ class LargeBodyDecoderTest {
         }
     }
 
+    /** Written as a literal, so the tests pin the threshold instead of following the implementation. */
+    private val oneMiB = 1_048_576
+
     private val loop = QueuedDispatcher()
     private val pool = QueuedDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + loop)
@@ -51,7 +54,7 @@ class LargeBodyDecoderTest {
         return job
     }
 
-    private fun decode(size: Int = LargeBodyDecoder.THRESHOLD, read: () -> Any?): Job = start { decoder.decode(size, read) }
+    private fun decode(size: Int = oneMiB, read: () -> Any?): Job = start { decoder.decode(size, read) }
 
     private fun finish() {
         pool.runAll()
@@ -67,11 +70,11 @@ class LargeBodyDecoderTest {
 
     @Test
     fun `a body at the threshold uses the pool and resumes on the original dispatcher`() {
-        decode(LargeBodyDecoder.THRESHOLD - 1) { "small" }
+        decode(oneMiB - 1) { "small" }
         assertEquals(0, pool.tasks.size)
         assertEquals(listOf<Any?>("small"), outcomes.map { it.getOrThrow() })
 
-        decode { "large" }
+        decode(oneMiB) { "large" }
         assertEquals(1, pool.tasks.size)
         pool.runAll()
         assertEquals(1, outcomes.size)
@@ -141,7 +144,8 @@ class LargeBodyDecoderTest {
 
     @Test
     fun `only the built-in codec uses the pool and only after the content type is accepted`() {
-        val name = "a".repeat(LargeBodyDecoder.THRESHOLD)
+        // Two UTF-8 bytes per character plus four ASCII bytes of JSON syntax: exactly 1 MiB, but fewer characters.
+        val name = "\u00e9".repeat((oneMiB - 4) / 2)
         val json = """["$name"]"""
         val custom = object : JsonCodec {
             override fun read(bytes: ByteArray, type: Type): Any = listOf("custom")

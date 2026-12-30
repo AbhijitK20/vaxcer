@@ -47,7 +47,7 @@ class ProfileController {
 
 ## 큰 요청 본문 디코딩하기 {#large-bodies}
 
-버퍼에 담은 JSON `@RequestBody`가 64KiB 이상이면 `Dispatchers.Default`에서 `KotlinxJsonCodec`을 실행할 수 있습니다. 그동안 이벤트 루프는 다른 요청을 처리합니다. 직접 작성한 직렬화 코드와 DTO 초기화 코드도 다른 스레드에서 실행될 수 있으므로 이벤트 루프의 `ThreadLocal` 값에 의존하지 마세요.
+버퍼에 담은 JSON `@RequestBody`가 1MiB 이상이면 `Dispatchers.Default`에서 `KotlinxJsonCodec`을 실행할 수 있습니다. 그동안 이벤트 루프는 다른 요청을 처리합니다. 직접 작성한 직렬화 코드와 DTO 초기화 코드도 다른 스레드에서 실행될 수 있으므로 이벤트 루프의 `ThreadLocal` 값에 의존하지 마세요.
 
 한 번에 이 디스패처로 보낼 수 있는 작업 수는 JVM이 사용할 수 있는 프로세서 수로 제한합니다. 최솟값은 2입니다. 한도에 도달하면 호출한 스레드에서 본문을 디코딩합니다. 본문이 작거나 직접 구현한 `JsonCodec`을 쓸 때도 호출한 스레드에서 실행합니다. 이 규칙은 버퍼에 담은 본문을 컨트롤러 인자로 변환할 때만 적용됩니다.
 
