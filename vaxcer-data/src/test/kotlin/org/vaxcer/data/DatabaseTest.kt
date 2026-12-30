@@ -63,7 +63,7 @@ class DatabaseTest {
                 client.withConnection { Mono.from(it.beginTransaction(mockk<TransactionDefinition>())).block() }
                 client.withConnection { }
             }
-            val expected = if ("oracle" in url) listOf("auto-commit", "begin", "rollback", "auto-commit") else listOf("begin", "rollback")
+            val expected = if ("oracle" in url) listOf("auto-commit", "begin", "rollback", "auto-commit", "rollback") else listOf("begin", "rollback", "rollback")
             assertEquals(expected, events)
         }
     }

@@ -20,6 +20,7 @@ import reactor.util.context.Context
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.resumeWithException
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /** Connection pool. The application closes it on shutdown. */
@@ -30,6 +31,9 @@ public class Database internal constructor(properties: DatabaseProperties, obser
     public val connectionFactory: ConnectionFactory
     private val pool: ConnectionPool
     internal val commitTimeout = properties.commitTimeout
+
+    /** Time for a connection to answer after a failure or cancellation. After that, the pool discards it. */
+    internal val cleanupTimeout = 5.seconds
 
     /** URL for logs that identifies only the connection target. */
     public val displayUrl: String
@@ -59,7 +63,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
             .maxAcquireTime(pool.maxAcquireTime.toJavaDuration())
             .apply { pool.validationQuery?.let { validationQuery(it) } }
             // The pool destroys the connection if this function throws. An error signal would let it continue with the release.
-            .preRelease { check(!it.isAbandoned()) { "The commit outcome is unknown" }; Mono.empty() }
+            .preRelease { check(!it.isAbandoned()) { "The connection did not answer in time" }; Mono.empty() }
             .apply {
                 // The Oracle driver leaves auto-commit off after a transaction ends. A later single write would stay uncommitted.
                 // Restore it on allocation because preRelease runs before the pool rolls back an open transaction.
@@ -97,21 +101,47 @@ public class Database internal constructor(properties: DatabaseProperties, obser
 internal suspend fun Database.validateConnection(): Boolean =
     Mono.usingWhen(connectionFactory.create(), { Mono.from(it.validate(ValidationDepth.REMOTE)) }, Connection::close).awaitSingle()
 
-/** Connections with an unacknowledged commit. Includes wrapped connections because the pool releases the physical one. */
-private val abandonedConnections = CopyOnWriteArrayList<WeakReference<Any>>()
+/** Connections that may still wait for the database. Includes wrapped connections because the pool releases the physical one. */
+private val abandonedConnections = ConnectionMarks()
 
-private fun Connection.withWrapped() = generateSequence<Any>(this) { (it as? Wrapped<*>)?.unwrap() }
+/** Connections with a query that stopped before its end. The caller can handle that failure before the release. */
+private val interruptedConnections = ConnectionMarks()
+
+private fun Any.withWrapped() = generateSequence(this) { (it as? Wrapped<*>)?.unwrap() }
 
 /** Keeps this connection out of the pool after its owner releases it. */
 internal fun Connection.abandon() {
-    withWrapped().forEach { abandonedConnections += WeakReference(it) }
+    withWrapped().forEach(abandonedConnections::add)
 }
 
-/** Also checks the wrapped connections because a caller can run the transaction on an unwrapped one. */
-internal fun Connection.isAbandoned(): Boolean {
-    // Every transaction and pool release runs this lookup, so drop collected entries here.
-    abandonedConnections.removeIf { it.get() == null }
-    return abandonedConnections.any { entry -> withWrapped().any { it === entry.get() } }
+internal fun Connection.isAbandoned(): Boolean = this in abandonedConnections
+
+/** Makes the release wait until this connection answers. */
+internal fun Connection.markInterrupted() = interruptedConnections.add(this)
+
+internal fun Connection.isInterrupted(): Boolean = this in interruptedConnections
+
+/** Call this before the release because the pool lends the same physical connection again. */
+internal fun Connection.clearInterruption() = interruptedConnections.remove(this)
+
+/** Marks connections by identity without keeping them in memory. */
+private class ConnectionMarks {
+    private val entries = CopyOnWriteArrayList<WeakReference<Any>>()
+
+    fun add(connection: Any) {
+        if (connection !in this) entries += WeakReference(connection)
+    }
+
+    fun remove(connection: Any) {
+        entries.removeIf { entry -> connection.withWrapped().any { it === entry.get() } }
+    }
+
+    /** Also checks the wrapped connections because a caller can work on an unwrapped one. */
+    operator fun contains(connection: Any): Boolean {
+        // Every transaction and pool release runs this lookup, so drop collected entries here.
+        entries.removeIf { it.get() == null }
+        return entries.any { entry -> connection.withWrapped().any { it === entry.get() } }
+    }
 }
 
 /** Transfers a pooled connection to the caller, or returns it to the pool if cancellation wins the handoff. */

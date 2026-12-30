@@ -314,6 +314,8 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 - Clients that use the same `Database` pool share one connection inside the block. Functions called from the block participate in the transaction.
 - If an exception escapes the block, vaxcer rolls back the transaction and propagates the exception to the caller.
 - If the calling coroutine is cancelled during the commit, vaxcer waits for the commit to finish and then releases the connection. It does not roll back a successful commit. By default, this wait has no time limit. [Limit the commit wait](#commit-timeout)
+- If the rollback gets no answer within 5 seconds, vaxcer discards the pooled connection and propagates the original exception. The database ends the transaction when the connection closes. A cancelled call can therefore take up to 5 seconds to return.
+- If a query stops before it finishes, for example because of `withTimeout` or an exception in a flow collector, the pool does not reuse its connection until the database answers. If no answer arrives within 5 seconds, vaxcer discards the connection.
 - Transactions opened on other pools commit or roll back independently.
 - Set the isolation level and read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. On H2 and SQL Server, the read-only flag does not prevent writes.
 - Run queries sequentially on the transaction's connection. Avoid running them concurrently from multiple coroutines.
@@ -374,7 +376,13 @@ Outside a transaction, use the callback's `connection` for all operations that r
 
 Use `db.sql(connection, sql)` for named or indexed bindings and result mapping on the borrowed session. It leaves commit, rollback, and close to the owner. Execute queries sequentially and consume each result before the callback returns.
 
-To commit a snapshot one page at a time while holding a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Start with an auto-commit connection. Each call commits on success or rolls back on failure. If cancellation arrives during a commit, the call waits for the driver to finish. The connection stays open for the next page. After an `UnknownCommitOutcomeException`, stop using the connection. vaxcer discards it when the `withConnection` block ends. If you opened the connection yourself, discard it yourself. A nested call on the same bound connection joins the current transaction.
+vaxcer tracks a query that you cancel through `db.sql(connection, sql)`, even if the callback handles the timeout. It cannot track a driver statement such as `connection.createStatement(sql)`. If you cancel one, let the exception leave the callback. Otherwise, the pool can reuse the connection while the query still runs.
+
+To commit a snapshot one page at a time while holding a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Start with an auto-commit connection. Each call commits on success or rolls back on failure. If cancellation arrives during a commit, the call waits for the driver to finish. The connection stays open for the next page. After an `UnknownCommitOutcomeException`, stop using the connection. vaxcer discards it when the `withConnection` block ends. If you opened the connection yourself, discard it yourself.
+
+Do the same if the rollback or the auto-commit reset gets no answer within 5 seconds, because the connection may still be busy. The `R2dbcTimeoutException` is in the `suppressed` list of the original exception. If the transaction already committed, `db.transactional(connection)` throws `R2dbcTimeoutException` itself.
+
+A nested call on the same bound connection joins the current transaction.
 
 If an external data library accepts an existing R2DBC connection, pass it the connection obtained from `withConnection` inside `db.transactional`. It must finish its work on that connection and leave the commit and connection release to vaxcer. If the library opens its own connection from the pool, its work runs in a separate transaction.
 

@@ -5,19 +5,25 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifySequence
+import io.r2dbc.spi.ColumnMetadata
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.IsolationLevel
+import io.r2dbc.spi.R2dbcNonTransientException
+import io.r2dbc.spi.R2dbcTimeoutException
 import io.r2dbc.spi.Result
 import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
+import io.r2dbc.spi.ValidationDepth
+import io.r2dbc.spi.Wrapped
 import org.vaxcer.core.EventListener
 import org.vaxcer.core.EventPhase
 import org.vaxcer.core.EventPublisher
 import org.vaxcer.core.container.VaxelContainer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -28,12 +34,14 @@ import kotlinx.coroutines.reactive.asPublisher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.core.publisher.MonoSink
 import java.sql.SQLException
@@ -41,6 +49,8 @@ import java.util.Collections
 import java.util.function.BiFunction
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -66,6 +76,7 @@ class DatabaseClientTest {
         every { connectionFactory } returns factory
         every { dialect } returns Dialect.POSTGRESQL
         every { commitTimeout } returns null
+        every { cleanupTimeout } returns 5.seconds
     }
     private val client = DatabaseClient(database)
 
@@ -198,6 +209,7 @@ class DatabaseClientTest {
 
         @Test
         fun `it rolls back and releases the connection on cancellation`() = runBlocking {
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.just(true)
             val job = launch {
                 client.transactional {
                     cancel()
@@ -209,6 +221,8 @@ class DatabaseClientTest {
             assertTrue(job.isCancelled)
             verifySequence {
                 connection.beginTransaction(any<TransactionDefinition>())
+                connection.rollbackTransaction()
+                connection.validate(ValidationDepth.REMOTE)
                 connection.rollbackTransaction()
                 connection.close()
             }
@@ -450,6 +464,226 @@ class DatabaseClientTest {
     }
 
     @Nested
+    @DisplayName("When the database stops answering")
+    inner class Unresponsive {
+        private val closed = CompletableDeferred<Unit>()
+
+        init {
+            every { factory.create() } returns flowOf(connection).asPublisher()
+            every { connection.beginTransaction(any<TransactionDefinition>()) } returns Mono.empty()
+            every { connection.close() } answers { closed.complete(Unit); Mono.empty() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool until an interrupted query finishes`() = runBlocking {
+            lateinit var answer: MonoSink<Boolean>
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.create { answer = it }
+
+            assertFailsWith<TimeoutCancellationException> { client.withConnection { withTimeout(10) { awaitCancellation() } } }
+            verify(exactly = 0) { connection.close() }
+            answer.success(true)
+
+            verify(exactly = 1) { connection.close() }
+            assertFalse(connection.isAbandoned())
+        }
+
+        @Test
+        fun `it keeps a supplied connection out of the pool when the callback handles the query timeout`() = runBlocking {
+            lateinit var answer: MonoSink<Boolean>
+            every { connection.createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.never<Result>() }
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.create { answer = it }
+
+            client.withConnection { withTimeoutOrNull(10) { client.sql(it, "SELECT 1").execute() } }
+            verify(exactly = 0) { connection.close() }
+            answer.success(true)
+
+            verify(exactly = 1) { connection.close() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool when the callback runs the query on the unwrapped connection`() = runBlocking {
+            val pooled = object : Connection by connection, Wrapped<Connection> {
+                override fun unwrap(): Connection = connection
+            }
+            every { factory.create() } returns flowOf<Connection>(pooled).asPublisher()
+            every { connection.createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.never<Result>() }
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
+
+            client.withConnection { withTimeoutOrNull(10) { client.sql(connection, "SELECT 1").execute() } }
+
+            verify(exactly = 0) { connection.close() }
+        }
+
+        @Test
+        fun `it validates an interrupted connection only once when the pool lends it again`() = runBlocking {
+            // The pool wraps the same physical connection anew for each caller.
+            every { factory.create() } answers {
+                val pooled = object : Connection by connection, Wrapped<Connection> {
+                    override fun unwrap(): Connection = connection
+                }
+                flowOf<Connection>(pooled).asPublisher()
+            }
+            every { connection.createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.never<Result>() }
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.just(true)
+
+            client.withConnection { withTimeoutOrNull(10) { client.sql(connection, "SELECT 1").execute() } }
+            client.withConnection { }
+
+            verify(exactly = 1) { connection.validate(ValidationDepth.REMOTE) }
+            verify(exactly = 2) { connection.close() }
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it discards the connection when the rollback after a failed callback gets no answer`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.rollbackTransaction() } returns Mono.never()
+            // The pool waits for its own rollback here, so the connection must be abandoned before the release.
+            var abandonedAtRelease = false
+            every { connection.close() } answers { abandonedAtRelease = connection.isAbandoned(); closed.complete(Unit); Mono.empty() }
+
+            // Coroutine stack trace recovery cannot copy an anonymous exception.
+            val blockFailure = object : IllegalStateException("Work failed") {}
+
+            val thrown = assertFailsWith<IllegalStateException> { client.withConnection { throw blockFailure } }
+
+            assertIs<R2dbcTimeoutException>(thrown.suppressed.single())
+            closed.await()
+            assertTrue(abandonedAtRelease)
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it reports the timeout when the rollback after a successful callback gets no answer`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.rollbackTransaction() } returns Mono.never()
+
+            assertFailsWith<R2dbcTimeoutException> { client.withConnection { } }
+
+            closed.await()
+            assertTrue(connection.isAbandoned())
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it discards the connection when the rollback after a cancelled callback gets no answer`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.just(true)
+            every { connection.rollbackTransaction() } returns Mono.never()
+            // The pool waits for its own rollback here, so the connection must be abandoned before the release.
+            var abandonedAtRelease = false
+            every { connection.close() } answers { abandonedAtRelease = connection.isAbandoned(); closed.complete(Unit); Mono.empty() }
+
+            assertFailsWith<TimeoutCancellationException> { client.withConnection { withTimeout(10) { awaitCancellation() } } }
+
+            closed.await()
+            assertTrue(abandonedAtRelease)
+        }
+
+        @Test
+        fun `it releases the connection when the caller is cancelled during the rollback`() = runBlocking {
+            val started = CompletableDeferred<Unit>()
+            lateinit var rollback: MonoSink<Void>
+            every { connection.rollbackTransaction() } returns Mono.create { rollback = it; started.complete(Unit) }
+
+            val caller = launch { client.withConnection { } }
+            started.await()
+            caller.cancel()
+            rollback.success()
+            caller.join()
+
+            verify(exactly = 1) { connection.close() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool when a collector fails before the last row`() = runBlocking {
+            // The collector can fail with a driver exception from another query.
+            val failure = object : R2dbcNonTransientException("Insert failed") {}
+            stubRows(Flux.concat(Mono.just(1L), Mono.never()))
+
+            assertSame(failure, runCatching { client.sql("SELECT 1").mapTo<Long>().flow().collect { throw failure } }.exceptionOrNull())
+
+            verify(exactly = 0) { connection.close() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool when a row cannot be mapped`() = runBlocking {
+            stubRows(Flux.error(IllegalStateException("Cannot map")))
+
+            assertFailsWith<IllegalStateException> { client.sql("SELECT 1").mapTo<Long>().list() }
+
+            verify(exactly = 0) { connection.close() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool when reading a row throws a driver exception`() = runBlocking {
+            val failure = object : R2dbcNonTransientException("Cannot decode") {}
+            val row = mockk<io.r2dbc.spi.Row> { every { get(any<Int>()) } throws failure }
+            val column = mockk<ColumnMetadata> { every { name } returns "id" }
+            val metadata = mockk<RowMetadata> { every { columnMetadatas } returns listOf(column) }
+            val result = mockk<Result> {
+                every { map(any<BiFunction<io.r2dbc.spi.Row, RowMetadata, Any>>()) } answers {
+                    val mapping = firstArg<BiFunction<io.r2dbc.spi.Row, RowMetadata, Any>>()
+                    Flux.concat(Mono.fromCallable { mapping.apply(row, metadata) }, Mono.never())
+                }
+            }
+            val statement = mockk<Statement> { every { execute() } returns Mono.just(result) }
+            every { statement.returnGeneratedValues("id") } returns statement
+            every { connection.createStatement("SELECT 1") } returns statement
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
+            val query = client.sql("SELECT 1")
+            val calls = listOf<suspend () -> Any>({ query.mapTo<Long>().list() }, { query.executeReturningKey<Long>() })
+
+            for (call in calls) assertSame(failure, runCatching { call() }.exceptionOrNull())
+
+            verify(exactly = 0) { connection.close() }
+        }
+
+        @Test
+        fun `it releases the connection without a validation when the database rejects the query`() = runBlocking {
+            stubRows(Flux.error(object : R2dbcNonTransientException("Syntax error") {}))
+
+            assertFailsWith<R2dbcNonTransientException> { client.sql("SELECT 1").mapTo<Long>().list() }
+
+            verify(exactly = 0) { connection.validate(any()) }
+            verify(exactly = 1) { connection.close() }
+        }
+
+        private fun stubRows(rows: Flux<Any>) {
+            val result = mockk<Result> { every { map(any<BiFunction<io.r2dbc.spi.Row, RowMetadata, Any>>()) } returns rows }
+            every { connection.createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.just(result) }
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
+        }
+
+        @Test
+        fun `it discards the connection of a cancelled caller when no answer arrives in time`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
+
+            launch { client.withConnection { cancel(); awaitCancellation() } }.join()
+            withTimeout(5.seconds) { closed.await() }
+
+            assertTrue(connection.isAbandoned())
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it keeps the block failure and discards the connection when the rollback gets no answer`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.rollbackTransaction() } returns Mono.never()
+            // Coroutine stack trace recovery cannot copy an anonymous exception.
+            val blockFailure = object : IllegalStateException("Work failed") {}
+
+            val thrown = assertFailsWith<IllegalStateException> { client.transactional { throw blockFailure } }
+
+            assertSame(blockFailure, thrown)
+            assertIs<R2dbcTimeoutException>(thrown.suppressed.single())
+            assertTrue(connection.isAbandoned())
+            verify(exactly = 1) { connection.close() }
+        }
+    }
+
+    @Nested
     @DisplayName("When a transaction publishes after-commit events")
     inner class AfterCommit {
         private val completed = emptyFlow<Void>().asPublisher()
@@ -460,6 +694,7 @@ class DatabaseClientTest {
             every { connectionFactory } returns otherFactory
             every { dialect } returns Dialect.POSTGRESQL
             every { commitTimeout } returns null
+            every { cleanupTimeout } returns 5.seconds
         })
         private val container = VaxelContainer().apply {
             registerInstance("signupListener", SignupListener(calls, listOf(client, other)))
