@@ -36,7 +36,8 @@ public class KomapperAdapter(
      * `AFTER_COMMIT` event listeners run after the outermost Komapper commit, and this call waits for them.
      * A transaction marked rollback-only discards its events.
      *
-     * Cancellation stops [block] and rolls back. It does not interrupt a commit or a rollback, and the call waits for them.
+     * Cancellation before [block] starts ends the call right away, and the connection returns to the pool in the background.
+     * Cancellation in [block] rolls back. It does not interrupt a commit or a rollback, and the call waits for them.
      * After a successful commit, the listeners run even if the caller is cancelled. A cancelled caller does not wait for them.
      */
     public suspend fun <T> transaction(block: suspend R2dbcDatabase.() -> T): T {
@@ -72,7 +73,8 @@ public class KomapperAdapter(
         val (result, listeners) = try {
             transaction.await()
         } catch (cancelled: CancellationException) {
-            // Before the block starts, do not wait for the pool. A connection that arrives later is released without running the block.
+            // Before the block starts, there is nothing to undo, so do not wait for the pool or BEGIN.
+            // The transaction coroutine still releases the connection, and the block does not run.
             if (blockStarted.get()) withContext(NonCancellable) { transaction.join() }
             throw cancelled
         }

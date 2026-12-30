@@ -399,7 +399,7 @@ exposed.transaction {
 }
 ```
 
-When a `komapper.transaction` call is cancelled, it stops the block, rolls back, and returns the connection. The rollback has no time limit. If cancellation arrives while the call waits for a pooled connection, the call ends right away and the block does not run.
+If a `komapper.transaction` call is cancelled while the block runs, it rolls back and returns the connection before it ends. The rollback has no time limit. If cancellation arrives before the block starts, the call ends right away and the block does not run. A connection that the call already has or gets later goes back to the pool. After the commit starts, the changes can still be saved, so do not treat a cancellation exception as proof of a rollback.
 
 Starting an adapter transaction with a different owner inside `db.transactional` throws an exception. Each adapter also exposes the original ORM API through `database`. If you open a separate transaction through that API, vaxcer queries do not automatically join it.
 
