@@ -82,6 +82,6 @@ val names = LocalCache<String, String>(
 
 This cache stores up to 1,000 product names and runs up to 10 loaders at a time. When all 10 are busy, callers can still read cached entries and await an existing load for the same key. If a caller needs a new load, `getOrLoad` immediately throws `org.vaxcer.cache.CacheLoadRejectedException`.
 
-If an HTTP handler lets this exception propagate, the default error handler returns `503 Service Unavailable`. The response does not show the load limit. The handler does not log this exception.
+If an HTTP handler lets this exception propagate, `DefaultErrorHandler` returns `503 Service Unavailable`. The response does not show the load limit. `DefaultErrorHandler` does not log this exception.
 
 A load frees its slot when it succeeds or fails, or when its last caller is cancelled. A waiting caller that takes over a cancelled load keeps the same slot. Calling `invalidate` leaves the loader running. It counts toward the limit until it finishes.

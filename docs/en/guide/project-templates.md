@@ -36,7 +36,7 @@ Press Ctrl+C in the terminal to stop the server.
 
 In `src/main/kotlin/com/example/HelloController.kt`, replace `Hello, Vaxcer!` with `Hello, Kotlin!`. Restart the server and refresh the page. The value of `message` changes to `Hello, Kotlin!`.
 
-The package names in imports can differ between vaxcer versions. Before you add code from another example, check the version in `build.gradle.kts` or `pom.xml` and use the code from the [stable guide](https://vaxcer.org/en/guide/getting-started). To add data classes that you read or write as JSON, also apply the [serialization plugin](./json).
+The package names in imports can differ between vaxcer versions. Before you add code from another example, check the version in `build.gradle.kts` or `pom.xml` and use the code from the [stable guide](https://vaxcer.org/en/guide/getting-started). To add data classes that you read or write as JSON, follow the stable [JSON guide](https://vaxcer.org/en/guide/json).
 
 ## License
 

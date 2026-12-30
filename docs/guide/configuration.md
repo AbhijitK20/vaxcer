@@ -28,7 +28,7 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 
 프로필을 켜려면 기본 파일에 `vaxcer.profiles.active = ["prod", "eu"]`를 지정하세요. 쉼표로 구분한 문자열이나 환경 변수 `VAXCER_PROFILES_ACTIVE=prod,eu`도 사용할 수 있습니다. 프로필 파일 안에 쓴 `vaxcer.profiles.active`는 다른 프로필을 켜지 않습니다.
 
-코드에서 `profiles("prod")`로 지정한 프로필은 `vaxcer.profiles.active`로 켠 프로필과 함께 적용됩니다. 코드에서 지정한 프로필이 앞에 오므로 같은 키가 있으면 `vaxcer.profiles.active`로 켠 프로필의 값이 우선합니다.
+코드에서 `profiles("prod")`로 지정한 프로필은 `vaxcer.profiles.active`로 켠 프로필과 함께 적용됩니다. 프로필끼리는 나중에 적용한 값이 우선합니다. vaxcer는 코드에서 지정한 프로필을 먼저 적용하므로, 같은 키가 있으면 `vaxcer.profiles.active`로 켠 프로필 파일의 값을 사용합니다.
 
 ## 키 이름
 

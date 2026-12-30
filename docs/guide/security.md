@@ -18,7 +18,9 @@ implementation("org.vaxcer:vaxcer-security:1.5.0")
 | 사용자 이름과 비밀번호로 로그인하는 브라우저 | [폼 로그인](#form-login) |
 | 앱에 직접 구현한 로그인을 쓰는 브라우저 | [HTTP 세션](#sessions)과 [CSRF 보호](#csrf) |
 
-네 기능은 모두 기본으로 꺼져 있습니다. **`vaxcer.security.enabled`와 `vaxcer.form-login.enabled`가 모두 꺼져 있으면 `@AccessPolicy`를 붙인 라우트도 인증 없이 호출할 수 있습니다.** 두 설정은 함께 켤 수 없습니다. 두 방식을 함께 쓰려면 `RouteAccess`를 구현한 Vaxel을 직접 등록하세요.
+네 기능은 모두 기본으로 꺼져 있습니다. **`vaxcer.security.enabled`와 `vaxcer.form-login.enabled`가 모두 꺼져 있고 `RouteAccess`도 직접 등록하지 않았으면, `@AccessPolicy`를 붙인 라우트도 인증 없이 호출할 수 있습니다.**
+
+두 설정을 함께 켜면 앱이 시작되지 않습니다. 두 방식을 함께 쓰려면 두 설정을 모두 끄고 `RouteAccess`를 구현한 Vaxel을 등록하세요. 토큰 검증과 로그인·로그아웃 라우트 등록도 이 구현에서 처리해야 합니다.
 
 예제에 나오는 보안 타입과 함수는 `org.vaxcer.security` 패키지에 있습니다. `runVaxcer` 대신 `vaxcer { }` 빌더로 앱을 시작한다면 [빌더에서 보안 기능 등록하기](#builder)를 참고하세요.
 
@@ -475,10 +477,10 @@ vaxcer {
 
 | 상태 코드 | 조건 |
 |---|---|
-| `401` | JWT 인증에서 토큰이 없거나 유효하지 않습니다. 응답에 `WWW-Authenticate: Bearer` 헤더가 포함됩니다. |
+| `401` | JWT 인증에서 토큰이 없거나 유효하지 않습니다. 또는 30초에 두 번인 공개 키 조회 한도를 넘어 토큰을 확인할 수 없습니다. 이때는 유효한 토큰도 거부됩니다. 응답에 `WWW-Authenticate: Bearer` 헤더가 포함됩니다. |
 | `401` | 폼 로그인에서 HTML을 받지 않는 클라이언트가 로그인하지 않았습니다. |
 | `403` | 인증한 사용자에게 필요한 스코프나 역할이 없습니다. 또는 라우트에 접근 정책이 없습니다. |
 | `403` | CSRF 토큰이 없거나 맞지 않습니다. 또는 다른 출처에서 온 요청입니다. |
-| `503` | JWKS 주소에서 공개 키를 가져올 수 없습니다. |
+| `503` | JWKS 주소에서 공개 키를 가져올 수 없습니다. 장애가 이어져 조회 한도를 넘으면 `401`로 바뀝니다. |
 
 CSRF 검사의 `403`과 공개 키 조회 실패의 `503`은 예외로 처리하므로 [`problem-details` 설정](./errors#problem-details)과 [`@ControllerAdvice`](./errors#exceptionhandler)가 적용됩니다. 토큰 인증과 폼 로그인이 보내는 `401`과 `403`에는 적용되지 않습니다.

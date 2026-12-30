@@ -58,11 +58,9 @@ suspend fun byId(komapper: KomapperAdapter, id: Long): CatalogBook? = komapper.t
 
 바깥 트랜잭션을 `komapper.transaction`으로 시작하세요. 블록 안에서 같은 풀의 `db.sql`, `db.table`, `db.transactional`은 Komapper의 연결을 사용합니다. 쿼리는 순서대로 실행하세요. 예외가 블록 밖으로 나오면 Komapper가 양쪽의 변경을 함께 롤백합니다.
 
-앞의 파일에 다음 함수를 추가하면 책 이름을 바꾸고 같은 데이터베이스의 `book_changes(book_id)`에 책 ID를 저장할 수 있습니다.
+앞의 파일에 다음 함수를 추가하면 책 이름을 바꾸고 같은 데이터베이스의 `book_changes(book_id)`에 책 ID를 저장할 수 있습니다. 파일 위쪽의 import 목록에는 `org.vaxcer.data.DatabaseClient`를 추가하세요.
 
 ```kotlin
-import org.vaxcer.data.DatabaseClient
-
 suspend fun rename(komapper: KomapperAdapter, db: DatabaseClient, book: CatalogBook) {
     komapper.transaction {
         runQuery(QueryDsl.update(Meta.catalogBook).single(book))

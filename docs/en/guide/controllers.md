@@ -118,7 +118,7 @@ vaxcer converts string values from path variables, query parameters, headers, co
 | `kotlin.time.Duration`, `java.time.Duration` | `500ms`, `30s`, `5m`, `1h`, `2d`, `PT30S`. A value without a unit is in milliseconds. |
 | `DataSize` | `512KB`, `10MB`. A value without a unit is in bytes. 1KB is 1,024 bytes. |
 
-For a strict integer or enum, use `@PathVariable(strict = true)` or `@RequestParam(strict = true)`. For a query collection, the rule applies to each element. An empty value such as `?count=` does not count as omitted and returns 400.
+For a strict integer or enum, use `@PathVariable(strict = true)` or `@RequestParam(strict = true)`. For a query collection, the rule applies to each element. With `strict = true`, an empty value such as `?count=` does not count as omitted and returns 400.
 
 - `Byte`, `Short`, `Int`, `Long`, and `BigInteger` accept an optional sign followed by ASCII decimal digits. For example, `57`, `-57`, and `+057` are valid. Encode a plus sign as `%2B` in a query. Surrounding whitespace (including a decoded `%20`) and values outside the target type's range fail conversion.
 - Enums require the declared name, including case and underscores. A constant named `PLAIN_TEXT` accepts `PLAIN_TEXT` and rejects `plain-text`.

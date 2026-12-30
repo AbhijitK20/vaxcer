@@ -18,7 +18,9 @@ Choose the authentication method that fits your clients.
 | Browser user who signs in with a user name and a password | [Form login](#form-login) |
 | Browser user who signs in through your own code | [HTTP sessions](#sessions) and [CSRF protection](#csrf) |
 
-All four features are off by default. **While both `vaxcer.security.enabled` and `vaxcer.form-login.enabled` are off, anyone can call a route, even if it has an `@AccessPolicy` annotation.** You cannot turn on both settings. To use both methods, register your own Vaxel that implements `RouteAccess`.
+All four features are off by default. **If both `vaxcer.security.enabled` and `vaxcer.form-login.enabled` are off and you have not registered your own `RouteAccess`, anyone can call a route, even if it has an `@AccessPolicy` annotation.**
+
+The app does not start with both settings on. To use both methods, turn both settings off and register a Vaxel that implements `RouteAccess`. That implementation must also verify tokens and register the sign-in and sign-out routes.
 
 The security types and functions in the examples are in the `org.vaxcer.security` package. If you start the app with the `vaxcer { }` builder instead of `runVaxcer`, see [Register security features in the builder](#builder).
 
@@ -475,10 +477,10 @@ vaxcer {
 
 | Status | Cause |
 |---|---|
-| `401` | With JWT authentication, the token is missing or invalid. The response includes the `WWW-Authenticate: Bearer` header. |
+| `401` | With JWT authentication, the token is missing or invalid. Or vaxcer cannot check the token because it reached the limit of two public key fetches in 30 seconds. Valid tokens are rejected too in that case. The response includes the `WWW-Authenticate: Bearer` header. |
 | `401` | With form login, a client that does not accept HTML has not signed in. |
 | `403` | The authenticated user lacks a required scope or role, or the route has no access policy. |
 | `403` | The CSRF token is missing or invalid, or the request comes from another origin. |
-| `503` | vaxcer cannot fetch the public keys from the JWKS address. |
+| `503` | vaxcer cannot fetch the public keys from the JWKS address. If the outage continues past the fetch limit, the status changes to `401`. |
 
 The `403` of the CSRF check and the `503` of a failed public key fetch are handled as exceptions, so the [`problem-details` setting](./errors#problem-details) and [`@ControllerAdvice`](./errors#exceptionhandler) apply to them. They do not apply to the `401` and `403` responses of token authentication and form login.

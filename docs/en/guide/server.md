@@ -120,10 +120,11 @@ min-response-size = "1KB"
 
 The server compresses a response only when the client sends gzip or deflate in `Accept-Encoding`. By default, it compresses HTML, CSS, CSV, JavaScript, JSON, NDJSON, XML, YAML, SVG, and plain text. To change the list, set `mime-types`. An entry can name an exact type, such as `text/plain`, or a whole type, such as `text/*`.
 
+The default list omits `text/event-stream` because compression can delay SSE events. If you add `text/*` or `text/event-stream` to `mime-types`, the server compresses SSE responses too.
+
 The server does not compress these responses.
 
 - Responses with a body smaller than `min-response-size`. This limit does not apply to streaming responses.
-- `text/event-stream` responses. The default list omits this type because compression can delay events.
 - Responses whose handler already set `Content-Encoding`
 - Partial responses with `Content-Range`
 
@@ -191,11 +192,11 @@ With `immediate`, the server skips step 3 and does not wait for requests in prog
 
 ### Set the Kubernetes grace period
 
-Set `terminationGracePeriodSeconds` to at least the sum of the `preStop` hook, `shutdown-grace-period`, and the after-commit listener timeout. The 45 seconds in this example allow 5 seconds for endpoint updates, 30 seconds for requests, and 10 seconds for after-commit listeners.
+Set `terminationGracePeriodSeconds` to more than the sum of the `preStop` hook, `shutdown-grace-period`, and the after-commit listener timeout. After those waits, the app still needs time to cancel remaining requests and close connections and the container. The 60 seconds in this example allow 5 seconds for endpoint updates, 30 seconds for requests, 10 seconds for after-commit listeners, and 15 seconds for cleanup.
 
 ```yaml
 spec:
-  terminationGracePeriodSeconds: 45
+  terminationGracePeriodSeconds: 60
   containers:
     - name: app
       lifecycle:

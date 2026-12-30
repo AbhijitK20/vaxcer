@@ -56,7 +56,7 @@ vaxcer> routes match GET /users/report
 | `config explain vaxcer.server.port` | 설정의 출처를 우선순위순으로 표시합니다. 코드에서 지정한 값도 포함합니다. 비밀값이 노출되지 않도록 설정값은 출력하지 않습니다. |
 | `vaxels` | 등록한 Vaxel의 이름과 선언 타입 |
 | `vaxels tree userService` | 컨테이너가 `userService`를 생성할 때 실제로 주입한 의존성 |
-| `ksp report` | 스캔한 Vaxel마다 [KSP](./ksp) 생성 코드와 리플렉션 중 무엇을 사용하는지 표시하고, HTTP 핸들러 수를 방식별로 셉니다. |
+| `ksp report` | 스캔한 Vaxel마다 [KSP](./ksp) 생성 코드와 리플렉션 중 무엇을 사용하는지 표시하고, HTTP 핸들러 수를 생성 코드(`generated`)와 리플렉션(`reflection`)으로 나눠 셉니다. |
 
 `modules`에 `data (defaults skipped, missing 'vaxcer.data.datasource.url')`이 표시되면 데이터 모듈은 불러왔지만 기본 데이터베이스 연결과 상태 검사는 등록되지 않았습니다. 데이터베이스를 사용하려면 [데이터소스 URL](./data/rdb/)을 설정하고 앱을 다시 시작하세요.
 

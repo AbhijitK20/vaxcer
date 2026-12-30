@@ -63,7 +63,24 @@ Wait is the sum of worker `ThreadMXBean` monitor entry times divided by all call
 
 ## Reproduce the comparison
 
-Use PowerShell at the repository root with JDK 25 on the path. The commands check out the baseline and the commit that added the benchmark in separate worktrees. Both commits use the `io.vaxcer` package. Placing the baseline JAR first on the classpath replaces the filter and keeps the same benchmark code. The filter on `main` differs from the measured one only in its package name.
+Run the commands at the repository root with JDK 25 on the path. They check out the baseline and the commit that added the benchmark in separate worktrees. Both commits use the `io.vaxcer` package. Placing the baseline JAR first on the classpath replaces the filter and keeps the same benchmark code. The filter on `main` differs from the measured one only in its package name.
+
+On macOS or Linux:
+
+```sh
+git worktree add --detach ../vaxcer-rate-control 61e15407d455d1ea00c7edd0370412e06978f559
+git worktree add --detach ../vaxcer-rate-current 63acafb77441a6acf9cd9715fde43bc615b68067
+./gradlew -p ../vaxcer-rate-control :vaxcer-web:jar
+./gradlew -p ../vaxcer-rate-current :benchmarks:vaxcer-app:installDist
+lib='../vaxcer-rate-current/benchmarks/vaxcer-app/build/install/vaxcer-app/lib/*'
+control='../vaxcer-rate-control/vaxcer-web/build/libs/*'
+for run in 1 2 3; do
+  java -Xms512m -Xmx512m -cp "$control:$lib" bench.ratelimit.RateLimitBenchKt > "control-$run.csv"
+  java -Xms512m -Xmx512m -cp "$lib" bench.ratelimit.RateLimitBenchKt > "current-$run.csv"
+done
+```
+
+On Windows, use PowerShell. These commands run each version once, as in the Ryzen measurement.
 
 ```powershell
 git worktree add --detach ../vaxcer-rate-control 61e15407d455d1ea00c7edd0370412e06978f559
@@ -71,10 +88,22 @@ git worktree add --detach ../vaxcer-rate-current 63acafb77441a6acf9cd9715fde43bc
 ./gradlew.bat -p ../vaxcer-rate-control :vaxcer-web:jar
 ./gradlew.bat -p ../vaxcer-rate-current :benchmarks:vaxcer-app:installDist
 $lib = '../vaxcer-rate-current/benchmarks/vaxcer-app/build/install/vaxcer-app/lib/*'
-java -Xms512m -Xmx512m -cp "../vaxcer-rate-control/vaxcer-web/build/libs/*;$lib" bench.ratelimit.RateLimitBenchKt
+$control = '../vaxcer-rate-control/vaxcer-web/build/libs/*'
+java -Xms512m -Xmx512m -cp "$control;$lib" bench.ratelimit.RateLimitBenchKt
 java -Xms512m -Xmx512m -cp $lib bench.ratelimit.RateLimitBenchKt
+```
+
+Each run prints one CSV row per measured round. The latency and wait columns use nanoseconds. For each worker count and workload, take the median of every column over all rounds of one version. Three runs give nine rounds.
+
+To check that the baseline run uses the baseline filter, start it once with class loading logs. The source must be the JAR in `vaxcer-rate-control`. On Windows, replace `:` in the classpath with `;`.
+
+```sh
+java -Xlog:class+load -cp "$control:$lib" bench.ratelimit.RateLimitBenchKt | grep 'filter.RateLimitFilter source'
+```
+
+Remove the worktrees when you finish.
+
+```sh
 git worktree remove ../vaxcer-rate-control
 git worktree remove ../vaxcer-rate-current
 ```
-
-Each command that starts the benchmark prints one CSV row per measured round. The latency and wait columns use nanoseconds.

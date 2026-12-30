@@ -36,7 +36,7 @@ JDK 25를 설치하고 `JAVA_HOME`을 JDK 설치 경로로 설정하세요. Grad
 
 `src/main/kotlin/com/example/HelloController.kt`에서 `Hello, Vaxcer!`를 `Hello, Kotlin!`으로 바꾸세요. 서버를 다시 실행하고 브라우저를 새로고침하면 `message` 값이 `Hello, Kotlin!`으로 바뀝니다.
 
-vaxcer 버전에 따라 `import`할 패키지 이름이 다를 수 있습니다. 다른 예제 코드를 추가할 때는 `build.gradle.kts`나 `pom.xml`에서 버전을 확인하고 [정식 릴리스 문서](https://vaxcer.org/guide/getting-started)의 코드를 사용하세요. JSON으로 주고받을 데이터 클래스를 추가하려면 [직렬화 플러그인](./json)도 적용하세요.
+vaxcer 버전에 따라 `import`할 패키지 이름이 다를 수 있습니다. 다른 예제 코드를 추가할 때는 `build.gradle.kts`나 `pom.xml`에서 버전을 확인하고 [정식 릴리스 문서](https://vaxcer.org/guide/getting-started)의 코드를 사용하세요. JSON으로 주고받을 데이터 클래스를 추가할 때도 정식 릴리스 문서의 [JSON 가이드](https://vaxcer.org/guide/json)를 따르세요.
 
 ## 라이선스
 

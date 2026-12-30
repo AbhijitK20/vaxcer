@@ -58,11 +58,9 @@ suspend fun byId(komapper: KomapperAdapter, id: Long): CatalogBook? = komapper.t
 
 Start the outer transaction with `komapper.transaction`. Inside the block, `db.sql`, `db.table`, and `db.transactional` on the same pool use Komapper's connection. Run the queries in sequence. If an exception leaves the block, Komapper rolls back the changes of both.
 
-Add the following function to the previous file to rename a book and store its ID in `book_changes(book_id)` in the same database.
+Add the following function to the previous file to rename a book and store its ID in `book_changes(book_id)` in the same database. Add `org.vaxcer.data.DatabaseClient` to the imports at the top of the file.
 
 ```kotlin
-import org.vaxcer.data.DatabaseClient
-
 suspend fun rename(komapper: KomapperAdapter, db: DatabaseClient, book: CatalogBook) {
     komapper.transaction {
         runQuery(QueryDsl.update(Meta.catalogBook).single(book))

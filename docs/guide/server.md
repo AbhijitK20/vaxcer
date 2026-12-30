@@ -120,10 +120,11 @@ min-response-size = "1KB"
 
 서버는 클라이언트가 `Accept-Encoding`에 gzip이나 deflate를 보낸 요청의 응답만 압축합니다. 기본 압축 대상은 HTML, CSS, CSV, JavaScript, JSON, NDJSON, XML, YAML, SVG, 일반 텍스트입니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
 
+기본 목록에는 `text/event-stream`이 없습니다. SSE 응답을 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. `mime-types`에 `text/*`나 `text/event-stream`을 넣으면 SSE 응답도 압축합니다.
+
 다음 응답은 압축하지 않습니다.
 
 - 본문이 `min-response-size`보다 작은 응답. 스트리밍 응답에는 이 기준을 적용하지 않습니다.
-- `text/event-stream` 응답. 압축하면 이벤트 전달이 늦어질 수 있어 기본 목록에서 제외했습니다.
 - 핸들러가 `Content-Encoding`을 지정한 응답
 - `Content-Range`가 있는 부분 응답
 
@@ -191,11 +192,11 @@ shutdown-grace-period = "30s"  # Default: 10s.
 
 ### Kubernetes 종료 시간 정하기
 
-`terminationGracePeriodSeconds`는 `preStop` 훅, `shutdown-grace-period`, 커밋 후 리스너의 제한 시간을 더한 값 이상으로 설정하세요. 다음 예제의 45초는 엔드포인트 갱신에 5초, 요청 처리에 30초, 커밋 후 리스너에 10초를 할당한 값입니다.
+`terminationGracePeriodSeconds`는 `preStop` 훅, `shutdown-grace-period`, 커밋 후 리스너의 제한 시간을 더한 값보다 넉넉하게 설정하세요. 그 뒤에도 남은 요청을 취소하고 연결과 컨테이너를 닫을 시간이 필요합니다. 다음 예제의 60초는 엔드포인트 갱신에 5초, 요청 처리에 30초, 커밋 후 리스너에 10초, 정리에 15초를 할당한 값입니다.
 
 ```yaml
 spec:
-  terminationGracePeriodSeconds: 45
+  terminationGracePeriodSeconds: 60
   containers:
     - name: app
       lifecycle:

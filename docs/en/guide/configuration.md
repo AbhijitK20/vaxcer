@@ -28,7 +28,7 @@ For a list, vaxcer uses only the value from the highest-priority source and does
 
 To turn on profiles, set `vaxcer.profiles.active = ["prod", "eu"]` in the base file. You can also use a comma-separated string or the environment variable `VAXCER_PROFILES_ACTIVE=prod,eu`. A `vaxcer.profiles.active` value inside a profile file does not turn on other profiles.
 
-Profiles set in code with `profiles("prod")` apply together with the profiles from `vaxcer.profiles.active`. Profiles set in code come first, so when both set the same key, the profile from `vaxcer.profiles.active` wins.
+Profiles set in code with `profiles("prod")` apply together with the profiles from `vaxcer.profiles.active`. Among profiles, the one applied last takes precedence. vaxcer applies the profiles set in code first, so when both profile files set the same key, it uses the file of the profile from `vaxcer.profiles.active`.
 
 ## Key names
 
