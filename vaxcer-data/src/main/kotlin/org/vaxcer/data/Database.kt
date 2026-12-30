@@ -121,12 +121,19 @@ internal fun Connection.markInterrupted() = interruptedConnections.add(this)
 
 internal fun Connection.isInterrupted(): Boolean = this in interruptedConnections
 
+/** Call this before the release because the pool lends the same physical connection again. */
+internal fun Connection.clearInterruption() = interruptedConnections.remove(this)
+
 /** Marks connections by identity without keeping them in memory. */
 private class ConnectionMarks {
     private val entries = CopyOnWriteArrayList<WeakReference<Any>>()
 
     fun add(connection: Any) {
         if (connection !in this) entries += WeakReference(connection)
+    }
+
+    fun remove(connection: Any) {
+        entries.removeIf { entry -> connection.withWrapped().any { it === entry.get() } }
     }
 
     /** Also checks the wrapped connections because a caller can work on an unwrapped one. */

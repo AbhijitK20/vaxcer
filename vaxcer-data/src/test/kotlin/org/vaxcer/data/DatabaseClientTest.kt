@@ -515,6 +515,25 @@ class DatabaseClientTest {
         }
 
         @Test
+        fun `it validates an interrupted connection only once when the pool lends it again`() = runBlocking {
+            // The pool wraps the same physical connection anew for each caller.
+            every { factory.create() } answers {
+                val pooled = object : Connection by connection, Wrapped<Connection> {
+                    override fun unwrap(): Connection = connection
+                }
+                flowOf<Connection>(pooled).asPublisher()
+            }
+            every { connection.createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.never<Result>() }
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.just(true)
+
+            client.withConnection { withTimeoutOrNull(10) { client.sql(connection, "SELECT 1").execute() } }
+            client.withConnection { }
+
+            verify(exactly = 1) { connection.validate(ValidationDepth.REMOTE) }
+            verify(exactly = 2) { connection.close() }
+        }
+
+        @Test
         @Timeout(10)
         fun `it discards the connection when the rollback after a failed callback gets no answer`() = runBlocking {
             every { database.cleanupTimeout } returns 10.milliseconds

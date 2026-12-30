@@ -287,7 +287,7 @@ public class DatabaseClient(public val database: Database) {
             .onErrorReturn(false)
             .defaultIfEmpty(false)
         idle.flatMap {
-            if (!it) connection.abandon()
+            if (it) connection.clearInterruption() else connection.abandon()
             Mono.from(connection.close())
         }.subscribe({}, { failure ->
             LoggerFactory.getLogger(DatabaseClient::class.java).warn("Failed to release a connection after an interrupted operation", failure)
