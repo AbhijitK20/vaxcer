@@ -11,7 +11,7 @@ description: vaxcer로 Kotlin 코루틴 기반 HTTP 서버를 만들고 실행�
 
 vaxcer는 Kotlin과 Netty로 HTTP 서버를 만드는 웹 프레임워크입니다. 컨트롤러 함수에 어노테이션을 붙여 요청 경로를 지정하고, 필요한 서비스는 생성자로 받습니다. 핸들러가 일시 중단된 동안 이벤트 루프는 다른 요청을 처리합니다.
 
-<a class="start-guide" href="./guide/getting-started">첫 애플리케이션 실행하기 →</a>
+<a class="start-guide" href="./guide/getting-started">첫 앱 실행하기 →</a>
 
 </div>
 <div class="route-example">
@@ -49,7 +49,7 @@ class HelloController {
 
 ## 데이터와 메시징
 
-앱에 필요한 [데이터 모듈을 선택하세요](/guide/data/).
+앱에 필요한 [데이터 모듈](/guide/data/)을 선택하세요.
 
 [관계형 데이터베이스 (RDB)](/guide/data/rdb/) · [Redis](/guide/redis) · [Kafka](/guide/data/kafka/)
 
@@ -58,16 +58,16 @@ class HelloController {
 
 ## 빌드와 운영
 
-[KSP](/guide/ksp)로 컴파일할 때 핸들러 호출 코드를 생성하세요. 실행 파일을 배포하려면 [GraalVM 네이티브 이미지 빌드 방법](/guide/native-image)을 참고하세요.
+[KSP](/guide/ksp)를 적용하면 컴파일할 때 핸들러 호출 코드를 생성합니다. 네이티브 실행 파일을 배포하려면 [GraalVM 네이티브 이미지](/guide/native-image)를 참고하세요.
 
 [Java와 Kotlin 지원 범위](/guide/getting-started#지원-범위) · [설정 레퍼런스](/reference/configuration) · [Prometheus 메트릭](/guide/metrics)
 
 </div>
 </div>
 
-저장소의 가이드는 `main`을 기준으로 작성합니다. 애플리케이션을 실행하려면 Java 25 이상이 필요합니다. 업그레이드하기 전에 [버전별 변경 사항](/reference/changelog)을 확인하세요.
+저장소의 가이드는 `main`을 기준으로 작성합니다. 앱을 실행하려면 Java 25 이상이 필요합니다. 업그레이드하기 전에 [버전별 변경 사항](/reference/changelog)을 확인하세요.
 
-AI 도구에서 읽을 수 있는 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt)도 제공합니다.
+AI 도구용 [문서 목록](/llms.txt)과 [전체 본문](/llms-full.txt)에는 한국어와 영어 페이지가 모두 들어 있습니다.
 
 ## 후원자 {#sponsors}
 

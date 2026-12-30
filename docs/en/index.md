@@ -11,7 +11,7 @@ description: Build and run an HTTP server with vaxcer and Kotlin coroutines
 
 vaxcer is a Kotlin web framework built on Netty. Annotate controller functions to map requests to handlers, and receive services through the controller's constructor. When a handler suspends, the event loop can serve other requests.
 
-<a class="start-guide" href="./guide/getting-started">Run your first application →</a>
+<a class="start-guide" href="./guide/getting-started">Run your first app →</a>
 
 </div>
 <div class="route-example">
@@ -49,7 +49,7 @@ Declare HTTP methods, paths, and request parameters in a [controller](/en/guide/
 
 ## Data and messaging
 
-[Choose a data module](/en/guide/data/) for your application.
+Choose the [data modules](/en/guide/data/) for your app.
 
 [Relational databases (RDB)](/en/guide/data/rdb/) · [Redis](/en/guide/redis) · [Kafka](/en/guide/data/kafka/)
 
@@ -58,16 +58,16 @@ Declare HTTP methods, paths, and request parameters in a [controller](/en/guide/
 
 ## Build and operate
 
-Generate handler invocation code at compile time with [KSP](/en/guide/ksp). To deploy a native executable, see [Build a GraalVM native image](/en/guide/native-image).
+[KSP](/en/guide/ksp) generates handler invocation code at compile time. To deploy a native executable, see [GraalVM native images](/en/guide/native-image).
 
 [Java and Kotlin compatibility](/en/guide/getting-started#compatibility) · [Configuration reference](/en/reference/configuration) · [Prometheus metrics](/en/guide/metrics)
 
 </div>
 </div>
 
-The guides in the repository follow `main`. Applications require Java 25 or later. Before upgrading, check the [changelog](/en/reference/changelog).
+The guides in the repository follow `main`. Apps require Java 25 or later. Before upgrading, check the [changelog](/en/reference/changelog).
 
-The [documentation index](/llms.txt) and [full text](/llms-full.txt) include both English and Korean pages.
+The [documentation index](/llms.txt) and [full text](/llms-full.txt) for AI tools include both Korean and English pages.
 
 ## Sponsors {#sponsors}
 
