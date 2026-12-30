@@ -204,7 +204,7 @@ public class DatabaseClient(public val database: Database) {
                     true
                 } ?: run {
                     connection.abandon()
-                    throw R2dbcTimeoutException("The connection did not finish its cleanup within ${database.cleanupTimeout}")
+                    throw cleanupTimeoutException()
                 }
             }
         } catch (cleanup: Throwable) {
@@ -213,6 +213,8 @@ public class DatabaseClient(public val database: Database) {
         }
         return outcome.getOrThrow()
     }
+
+    private fun cleanupTimeoutException() = R2dbcTimeoutException("The connection did not finish its cleanup within ${database.cleanupTimeout}")
 
     /** Cancelling the wait does not undo a commit that the database already received, so only the deadline can end it. */
     private suspend fun commit(connection: Connection): Unit = withContext(NonCancellable) {
@@ -266,9 +268,9 @@ public class DatabaseClient(public val database: Database) {
                 if (ownTransactions && !rollbackOpenTransaction(connection).timeout(database.cleanupTimeout.toJavaDuration(), Mono.just(false)).awaitSingle()) {
                     connection.abandon()
                     releaseWhenIdle(connection)
-                } else {
-                    connection.close().awaitFirstOrNull()
+                    throw cleanupTimeoutException()
                 }
+                connection.close().awaitFirstOrNull()
             }
         } catch (cleanup: Throwable) {
             val failure = outcome.exceptionOrNull() ?: throw cleanup
@@ -381,9 +383,12 @@ public class Query @JvmOverloads internal constructor(
     /** Executes an INSERT and returns the database-generated key. */
     public suspend fun <K : Any> executeReturningKey(column: String, type: KClass<K>): K = withConnection { connection ->
         val statement = statement(connection).returnGeneratedValues(column)
+        val inTransaction = client.currentTransactionConnection() != null
         var key: K? = null
         statement.execute().asFlow().collect { result ->
-            result.map { row, metadata -> Row(row, metadata).getOrNull(0, type) ?: NO_KEY }.asFlow().collect { value ->
+            result.map { row, metadata ->
+                beforeLastRow(connection, inTransaction) { Row(row, metadata).getOrNull(0, type) ?: NO_KEY }
+            }.asFlow().collect { value ->
                 @Suppress("UNCHECKED_CAST")
                 if (key == null && value !== NO_KEY) key = value as K
             }
@@ -395,6 +400,7 @@ public class Query @JvmOverloads internal constructor(
 
     internal fun <T : Any> rows(mapper: RowMapper<T>, batchSize: Int = Channel.BUFFERED): Flow<T> = flow {
         withConnection { connection ->
+            val inTransaction = client.currentTransactionConnection() != null
             statement(connection).execute().asFlow().collect { result ->
                 // Drivers pass the same metadata for every row of a result. Resolve the column names once.
                 var described: RowMetadata? = null
@@ -404,16 +410,8 @@ public class Query @JvmOverloads internal constructor(
                         columns = RowColumns(metadata)
                         described = metadata
                     }
-                    mapper.map(Row(row, columns))
-                }.asFlow().buffer(batchSize).collect {
-                    try {
-                        emit(it)
-                    } catch (e: Throwable) {
-                        // Rows can remain. The collector can also throw a driver exception from another query.
-                        markUnfinished(connection)
-                        throw e
-                    }
-                }
+                    beforeLastRow(connection, inTransaction) { mapper.map(Row(row, columns)) }
+                }.asFlow().buffer(batchSize).collect { beforeLastRow(connection, inTransaction) { emit(it) } }
             }
         }
     }
@@ -428,12 +426,21 @@ public class Query @JvmOverloads internal constructor(
     private suspend fun <T> track(connection: Connection, block: suspend (Connection) -> T): T =
         runCatching { block(connection) }
             // A driver exception is the answer of the database. After any other failure, the query can still run.
-            .onFailure { if (it !is R2dbcException || it.isInterruption()) markUnfinished(connection) }
+            .onFailure { if (it !is R2dbcException || it.isInterruption()) markUnfinished(connection, client.currentTransactionConnection() != null) }
             .getOrThrow()
 
+    /** Rows can remain when reading or collecting a row fails, even with a driver exception. */
+    private inline fun <T> beforeLastRow(connection: Connection, inTransaction: Boolean, block: () -> T): T =
+        try {
+            block()
+        } catch (e: Throwable) {
+            markUnfinished(connection, inTransaction)
+            throw e
+        }
+
     /** Inside a transaction, the commit or rollback already waits for the query. */
-    private suspend fun markUnfinished(connection: Connection) {
-        if (client.currentTransactionConnection() == null) connection.markInterrupted()
+    private fun markUnfinished(connection: Connection, inTransaction: Boolean) {
+        if (!inTransaction) connection.markInterrupted()
     }
 
     private fun statement(connection: Connection): Statement {

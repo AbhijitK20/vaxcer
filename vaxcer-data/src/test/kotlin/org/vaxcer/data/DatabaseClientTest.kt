@@ -5,6 +5,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifySequence
+import io.r2dbc.spi.ColumnMetadata
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.IsolationLevel
@@ -522,10 +523,26 @@ class DatabaseClientTest {
             var abandonedAtRelease = false
             every { connection.close() } answers { abandonedAtRelease = connection.isAbandoned(); closed.complete(Unit); Mono.empty() }
 
-            assertFailsWith<IllegalStateException> { client.withConnection { error("Work failed") } }
+            // Coroutine stack trace recovery cannot copy an anonymous exception.
+            val blockFailure = object : IllegalStateException("Work failed") {}
 
+            val thrown = assertFailsWith<IllegalStateException> { client.withConnection { throw blockFailure } }
+
+            assertIs<R2dbcTimeoutException>(thrown.suppressed.single())
             closed.await()
             assertTrue(abandonedAtRelease)
+        }
+
+        @Test
+        @Timeout(10)
+        fun `it reports the timeout when the rollback after a successful callback gets no answer`() = runBlocking {
+            every { database.cleanupTimeout } returns 10.milliseconds
+            every { connection.rollbackTransaction() } returns Mono.never()
+
+            assertFailsWith<R2dbcTimeoutException> { client.withConnection { } }
+
+            closed.await()
+            assertTrue(connection.isAbandoned())
         }
 
         @Test
@@ -575,6 +592,30 @@ class DatabaseClientTest {
             stubRows(Flux.error(IllegalStateException("Cannot map")))
 
             assertFailsWith<IllegalStateException> { client.sql("SELECT 1").mapTo<Long>().list() }
+
+            verify(exactly = 0) { connection.close() }
+        }
+
+        @Test
+        fun `it keeps the connection out of the pool when reading a row throws a driver exception`() = runBlocking {
+            val failure = object : R2dbcNonTransientException("Cannot decode") {}
+            val row = mockk<io.r2dbc.spi.Row> { every { get(any<Int>()) } throws failure }
+            val column = mockk<ColumnMetadata> { every { name } returns "id" }
+            val metadata = mockk<RowMetadata> { every { columnMetadatas } returns listOf(column) }
+            val result = mockk<Result> {
+                every { map(any<BiFunction<io.r2dbc.spi.Row, RowMetadata, Any>>()) } answers {
+                    val mapping = firstArg<BiFunction<io.r2dbc.spi.Row, RowMetadata, Any>>()
+                    Flux.concat(Mono.fromCallable { mapping.apply(row, metadata) }, Mono.never())
+                }
+            }
+            val statement = mockk<Statement> { every { execute() } returns Mono.just(result) }
+            every { statement.returnGeneratedValues("id") } returns statement
+            every { connection.createStatement("SELECT 1") } returns statement
+            every { connection.validate(ValidationDepth.REMOTE) } returns Mono.never()
+            val query = client.sql("SELECT 1")
+            val calls = listOf<suspend () -> Any>({ query.mapTo<Long>().list() }, { query.executeReturningKey<Long>() })
+
+            for (call in calls) assertSame(failure, runCatching { call() }.exceptionOrNull())
 
             verify(exactly = 0) { connection.close() }
         }
