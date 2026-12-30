@@ -27,6 +27,7 @@ import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.isConcrete
 import org.vaxcer.web.json.toJsonValue
 import org.vaxcer.web.mvc.HandlerInfo
+import org.vaxcer.web.mvc.substitute
 import org.vaxcer.web.routing.ApiVersionConfig
 import org.vaxcer.web.routing.Route
 import org.vaxcer.web.template.View
@@ -439,8 +440,12 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         val produces = handler.findAnnotation<Produces>()?.value.orEmpty()
         if (produces.isEmpty()) return inferred
         val stream = (type.arguments.firstOrNull()?.type.takeIf { type.classifier == ResponseEntity::class } ?: type).classifier == Flow::class
-        // The formats of one value share a schema. Stream formats differ, so only a listed format that the generator infers has one.
-        return produces.associateWith { mediaType -> inferred[mediaType] ?: if (stream) emptyMap<String, Any?>() else inferred.values.first() }
+        if (!stream) return produces.associateWith { inferred.values.first() }
+        // Keep the declared media type in the document. The stream writer uses the same array format for all JSON types.
+        return produces.associateWith { mediaType ->
+            val format = if (JsonCodec.isJson(mediaType)) JsonCodec.CONTENT_TYPE else mediaType
+            inferred[format] ?: emptyMap<String, Any?>()
+        }
     }
 
     private fun responseContent(type: KType): Map<String, Any?>? {
@@ -466,8 +471,8 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             when (element?.classifier) {
                 String::class -> put("text/plain", mapOf("schema" to mapOf("type" to "string")))
                 ByteArray::class -> put("application/octet-stream", mapOf("schema" to binarySchema))
-                else -> put("application/json", mapOf("schema" to mapOf("type" to "array", "items" to item)))
             }
+            put(JsonCodec.CONTENT_TYPE, mapOf("schema" to mapOf("type" to "array", "items" to item)))
             put("text/event-stream", events)
             put("application/x-ndjson", if (isOpenApi32) mapOf("itemSchema" to item) else emptyMap())
         }
@@ -518,20 +523,6 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         return if (type.isMarkedNullable) nullable(value) else value
     }
 
-    private fun substitute(type: KType, bindings: Map<KTypeParameter, KType?>): KType {
-        if (bindings.isEmpty()) return type
-        val classifier = type.classifier ?: return type
-        if (classifier is KTypeParameter) {
-            val bound = bindings[classifier] ?: return type
-            return if (type.isMarkedNullable) bound.withNullability(true) else bound
-        }
-        val arguments = type.arguments.map { projection ->
-            val argument = projection.type ?: return@map projection
-            KTypeProjection(projection.variance, substitute(argument, bindings))
-        }
-        return if (arguments == type.arguments) type else classifier.createType(arguments, type.isMarkedNullable, type.annotations)
-    }
-
     @OptIn(ExperimentalSerializationApi::class)
     private fun component(classifier: KClass<*>, type: KType): String {
         val arguments = type.arguments.map { it.type }
@@ -548,7 +539,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         val constructorParameters = classifier.primaryConstructor?.parameters.orEmpty().associateBy { it.name }
         val descriptor = descriptor(type)
         if (descriptor?.isInline == true && constructorParameters.size == 1) {
-            val wrapped = substitute(constructorParameters.values.single().type, bindings)
+            val wrapped = constructorParameters.values.single().type.substitute(bindings)
             schemas[name] = documentSchema(valueSchema(wrapped), classifier.findAnnotation<Schema>())
             return name
         }
@@ -562,7 +553,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             if (property.findAnnotation<Transient>() != null) continue
             val serialName = property.findAnnotation<SerialName>()?.value ?: property.name
             val constructorParameter = constructorParameters[property.name]
-            val propertyType = substitute(property.returnType, bindings)
+            val propertyType = property.returnType.substitute(bindings)
             val jsonName: String
             val isRequired: Boolean
             if (fields != null) {

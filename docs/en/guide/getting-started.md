@@ -169,7 +169,7 @@ Gradle builds the vaxcer modules from the local source, whatever version the dep
 
 ## Replace the logging provider
 
-The `vaxcer` dependency includes Logback at runtime. Set log levels and output formats in the application's `src/main/resources/logback.xml`.
+The `vaxcer` dependency includes Logback at runtime. Without a configuration file, the console prints `INFO` and higher. To show `DEBUG` messages or change the output format, add `src/main/resources/logback.xml` to the application. That file takes precedence over the default.
 
 To use another SLF4J 2.x provider, exclude the default Logback dependency in the application's `build.gradle.kts`. This example uses `slf4j-simple` for both the application and its tests. If the app already includes the desired provider, add only the exclusion.
 
@@ -187,7 +187,7 @@ Run `./gradlew dependencies --configuration runtimeClasspath` to check which pro
 
 ## Configuration file
 
-Set the port in `src/main/resources/application.toml`.
+Set the port in `src/main/resources/profile.toml`.
 
 ```toml
 [vaxcer.server]
@@ -244,7 +244,7 @@ Build vaxcer with JDK 25. Applications run on Java 25 or later.
 |---|---|---|
 | Java runtime | 25 or later | 25 (CI), 27 (sample app) |
 | Kotlin compiler in the consuming project | 2.4 or later | 2.4.21, 2.5.0. Earlier compilers (2.3 and below) cannot read the Kotlin metadata. |
-| KSP (when using `vaxcer-ksp`) | 2.3.x | 2.3.15 |
+| KSP (when using `vaxcer-ksp`) | 2.3.x | 2.3.16 |
 | GraalVM (native image) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | Operating system | Any OS that can run the JDK | Linux, macOS |
 

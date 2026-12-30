@@ -38,6 +38,8 @@ import org.vaxcer.web.websocket.isWebSocketUpgrade
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -47,7 +49,6 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Converts Netty messages to [HttpRequest] and runs [WebHandler] in a coroutine for each request on this connection.
@@ -65,6 +66,7 @@ internal class RequestDispatchHandler(
     private val runtime: ServerRuntime,
     private val observer: HttpExchangeObserver?,
     private val config: ServerConfig,
+    private val quicPeer: InetSocketAddress? = null,
 ) : ChannelInboundHandlerAdapter() {
 
     private var inFlight: Job? = null
@@ -80,6 +82,11 @@ internal class RequestDispatchHandler(
     private var draining = false
 
     override fun handlerAdded(ctx: ChannelHandlerContext) {
+        if (quicPeer != null) {
+            remoteAddress = quicPeer.address.hostAddress
+            scheme = "https"
+            return
+        }
         // An HTTP/2 stream channel belongs to the connection channel that holds the socket and TLS state.
         val connection = (ctx.channel() as? Http2StreamChannel)?.parent() ?: ctx.channel()
         remoteAddress = (connection.remoteAddress() as? InetSocketAddress)?.address?.hostAddress
@@ -239,7 +246,7 @@ internal class RequestDispatchHandler(
 
     /**
      * Hands the connection to [WebSocketUpgrade] and leaves the pipeline.
-     * HTTP/2 streams and requests that are not valid upgrades receive 400.
+     * Only HTTP/1.1 connections can upgrade.
      */
     private fun upgrade(
         ctx: ChannelHandlerContext,
@@ -252,7 +259,7 @@ internal class RequestDispatchHandler(
     ) {
         val channel = ctx.channel()
         if (!channel.isActive) return
-        if (channel is Http2StreamChannel || request.method != HttpMethod.GET || !isWebSocketUpgrade(request)) {
+        if (quicPeer != null || channel is Http2StreamChannel || request.method != HttpMethod.GET || !isWebSocketUpgrade(request)) {
             exchange?.status = HttpStatus.BAD_REQUEST.code
             respond(ctx, HttpResponse.text("A WebSocket upgrade requires an HTTP/1.1 GET request with Upgrade: websocket", HttpStatus.BAD_REQUEST), request.protocolVersion, keepAlive, head = false, body = null)
             return
@@ -361,17 +368,18 @@ internal class RequestDispatchHandler(
         if (config.responseWriteTimeout.isPositive()) {
             writeTimeout = StreamWriteTimeout(ctx, config.responseWriteTimeout.inWholeNanoseconds) {
                 runtime.observe { responseWriteTimedOut() }
-                // This is the stream channel for HTTP/2. Leave its parent and sibling streams open.
+                // On HTTP/2 and HTTP/3, leave the parent connection and sibling streams open.
                 inFlight?.cancel(CancellationException("Response write timed out"))
                 ctx.close()
             }
         }
         if (head) {
-            ctx.write(start)
+            ctx.write(start).addListener(ChannelFutureListener.CLOSE_ON_FAILURE)
             finish(ctx, reuse, body)
             return
         }
         writeStream(ctx, start)
+        val job = currentCoroutineContext().job
         var written = 0L
         try {
             stream.collect { bytes ->
@@ -384,7 +392,7 @@ internal class RequestDispatchHandler(
                 do {
                     val size = minOf(chunkSize, bytes.size - offset)
                     val future = writeStream(ctx, DefaultHttpContent(Unpooled.wrappedBuffer(bytes, offset, size)))
-                    if (!channel.isWritable) future.awaitWritten()
+                    if (!channel.isWritable) future.awaitWritten(job)
                     offset += size
                 } while (offset < bytes.size)
             }
@@ -400,7 +408,7 @@ internal class RequestDispatchHandler(
     }
 
     private fun writeStream(ctx: ChannelHandlerContext, message: Any): ChannelFuture =
-        writeTimeout?.write(message) ?: ctx.writeAndFlush(message)
+        writeTimeout?.write(message) ?: ctx.writeAndFlush(message).addListener(ChannelFutureListener.CLOSE_ON_FAILURE)
 
     /** Flushes the end of the stream and checks whether the connection can be reused. */
     private fun finish(ctx: ChannelHandlerContext, keepAlive: Boolean, body: NettyBodyStream?) {
@@ -409,16 +417,17 @@ internal class RequestDispatchHandler(
         future.addListener(written(ctx, keep))
     }
 
-    private suspend fun ChannelFuture.awaitWritten() {
-        if (isDone) {
-            if (!isSuccess) throw IOException("Failed to write response", cause())
-            return
+    private suspend fun ChannelFuture.awaitWritten(job: Job) {
+        if (!isDone) {
+            suspendCancellableCoroutine { continuation -> addListener(ChannelFutureListener { continuation.resume(Unit) }) }
         }
-        suspendCancellableCoroutine { continuation ->
-            addListener(ChannelFutureListener { future ->
-                if (future.isSuccess) continuation.resume(Unit) else continuation.resumeWithException(IOException("Failed to write response", future.cause()))
-            })
+        if (isSuccess) return
+        if (cause() is IOException) {
+            if (job.isActive) exchange?.disconnected = true
+            job.cancel(CancellationException("Client disconnected", cause()))
+            job.ensureActive()
         }
+        throw IOException("Failed to write response", cause())
     }
 
     private fun copyHeaders(msg: NettyRequest): HttpHeaders {
@@ -430,6 +439,7 @@ internal class RequestDispatchHandler(
     }
 
     override fun channelInactive(ctx: ChannelHandlerContext) {
+        if (inFlight?.isActive == true) exchange?.disconnected = true
         reportExchange(false)
         inFlight?.cancel(CancellationException("Client disconnected"))
         while (pending.isNotEmpty()) ReferenceCountUtil.release(pending.removeFirst())

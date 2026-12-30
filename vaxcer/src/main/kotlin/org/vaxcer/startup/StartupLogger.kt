@@ -12,6 +12,7 @@ internal class StartupLogger(
     options: StartupLog,
     private val write: (String) -> Unit = { log.info(it) },
     private val warn: (String) -> Unit = { log.warn(it) },
+    private val banner: BannerPrinter? = null,
 ) {
     val standalone = applicationName == null
     private val applicationName = applicationName ?: "Vaxcer"
@@ -32,6 +33,7 @@ internal class StartupLogger(
     }
 
     fun starting() {
+        banner?.print(applicationName)
         line("application") { "Starting $applicationName using Java ${System.getProperty("java.version")}" }
         // TODO: Remove the namespace-migration entry and its warning in 1.6.0.
         if (selected("namespace-migration")) warn(NAMESPACE_MIGRATION)
@@ -68,6 +70,7 @@ internal class StartupLogger(
             val protocols = buildList {
                 add(if (config.ssl == null) "http" else "https")
                 if (config.http2) add(if (config.ssl == null) "h2c" else "h2")
+                if (config.http3) add("h3")
             }
             "Netty listening on ${config.host}:$boundPort (${transport.name.lowercase()}, ${protocols.joinToString("+")})"
         }

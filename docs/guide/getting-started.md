@@ -169,7 +169,7 @@ Gradle은 의존성에 적은 버전과 관계없이 vaxcer 모듈을 로컬 소
 
 ## 로깅 구현체 교체 {#replace-the-logging-provider}
 
-`vaxcer` 의존성은 런타임에 Logback을 가져옵니다. 로그 레벨과 출력 형식은 앱의 `src/main/resources/logback.xml`에서 설정하세요.
+`vaxcer` 의존성은 런타임에 Logback을 가져옵니다. 설정 파일이 없으면 콘솔에 `INFO` 이상의 로그를 출력합니다. `DEBUG` 로그를 보거나 출력 형식을 바꾸려면 앱에 `src/main/resources/logback.xml`을 추가하세요. 이 파일의 설정이 기본값보다 우선합니다.
 
 다른 SLF4J 2.x 구현체를 쓰려면 앱의 `build.gradle.kts`에서 기본 Logback을 제외하세요. 예를 들어 아래 설정은 앱 실행과 테스트에 `slf4j-simple`을 사용합니다. 앱에 원하는 구현체가 이미 있으면 제외 설정만 추가하세요.
 
@@ -187,7 +187,7 @@ dependencies {
 
 ## 설정 파일
 
-`src/main/resources/application.toml`에 서버 포트를 지정하세요.
+`src/main/resources/profile.toml`에 서버 포트를 지정하세요.
 
 ```toml
 [vaxcer.server]
@@ -244,7 +244,7 @@ vaxcer를 빌드하려면 JDK 25가 필요합니다. 애플리케이션은 Java 
 |---|---|---|
 | Java 런타임 | 25 이상 | 25 (CI), 27 (샘플 앱) |
 | Kotlin (사용하는 프로젝트의 컴파일러) | 2.4 이상 | 2.4.21, 2.5.0. 2.3 이하는 메타데이터 버전이 맞지 않아 컴파일되지 않습니다 |
-| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.15 |
+| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.16 |
 | GraalVM (네이티브 이미지) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | 운영체제 | JDK를 실행할 수 있는 운영체제 | Linux, macOS |
 

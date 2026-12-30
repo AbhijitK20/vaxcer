@@ -3,11 +3,15 @@ package org.vaxcer.data
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.IsolationLevel
 import io.r2dbc.spi.Option
+import io.r2dbc.spi.R2dbcException
+import io.r2dbc.spi.R2dbcTimeoutException
 import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
+import io.r2dbc.spi.ValidationDepth
 import org.vaxcer.core.PendingEvents
 import org.vaxcer.core.TransactionElement
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,18 +25,27 @@ import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.slf4j.LoggerFactory
+import reactor.core.publisher.Mono
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
+import kotlin.time.toJavaDuration
 
 // R2DBC cleanup only awaits nonblocking driver operations. Resume on the callback thread so
 // a full application worker queue cannot reject rollback, session restoration or connection release.
 private val connectionCleanup = NonCancellable + Dispatchers.Unconfined
+
+/** Whether the query may still run. A flow collection that stops early also counts. */
+private suspend fun Throwable.isInterruption(): Boolean = this is CancellationException || !currentCoroutineContext().isActive
 
 /**
  * Executes SQL with suspending operations that leave the event loop free.
@@ -101,9 +114,11 @@ public class DatabaseClient(public val database: Database) {
 
     /**
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
+     * If the rollback gets no answer within 5 seconds, discards the connection. The database then ends the transaction.
      * Joins the current transaction if it belongs to the same database, even inside a transaction on another database.
      * A joined call records events into the joined transaction.
      * Cancellation during the commit does not interrupt it. The call waits for the commit to finish.
+     * If `commit-timeout` ends this wait, throws [UnknownCommitOutcomeException] without a rollback.
      * Starts `AFTER_COMMIT` event listeners published in the transaction right after the commit, and waits for them after the connection release.
      *
      * Run queries sequentially inside the block. A transaction uses one connection.
@@ -114,7 +129,7 @@ public class DatabaseClient(public val database: Database) {
         block: suspend CoroutineScope.() -> T,
     ): T {
         currentBinding()?.let { return join(it, block) }
-        val (result, listeners) = withConnection { runTransaction(it, isolation, readOnly, callerOwnsConnection = false, block) }
+        val (result, listeners) = borrow { runTransaction(it, isolation, readOnly, callerOwnsConnection = false, block) }
         listeners.join()
         return result
     }
@@ -125,6 +140,11 @@ public class DatabaseClient(public val database: Database) {
      * this method restores auto-commit mode. Nested calls join the transaction on the same connection.
      * Use [withTransactionConnection] when the caller already began a transaction.
      * `AFTER_COMMIT` event listeners run after the commit while the caller still holds [connection].
+     *
+     * After an [UnknownCommitOutcomeException], the commit may still be in flight on [connection]. The caller must discard it.
+     * The same applies if the rollback or the auto-commit reset gets no answer within 5 seconds. The [R2dbcTimeoutException]
+     * is suppressed on the original failure. If the transaction already committed, this method throws it.
+     * If the connection comes from [withConnection], stop using it. The client discards it when that block returns.
      */
     public suspend fun <T> transactional(
         connection: Connection,
@@ -167,23 +187,46 @@ public class DatabaseClient(public val database: Database) {
             val events = PendingEvents(currentCoroutineContext())
             val result = withContext(events) { withTransactionConnection(connection, block) }
             currentCoroutineContext().ensureActive()
-            // Cancelling the wait does not undo a commit that the database already received.
-            withContext(NonCancellable) { connection.commitTransaction().awaitFirstOrNull() }
+            commit(connection)
             // Start before cleanup: a cancelled caller can fail the release, but the data is already committed.
             result to events.start()
         }
+        // The commit may still be in flight. A rollback or session reset could wait without a limit.
+        if (connection.isAbandoned()) return outcome.getOrThrow()
         val failure = outcome.exceptionOrNull()
         try {
             withContext(connectionCleanup) {
-                if (failure != null) connection.rollbackTransaction().awaitFirstOrNull()
-                if (callerOwnsConnection && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
-                replacedH2Level?.let { setH2Level(connection, it) }
+                // These commands wait behind an unanswered query, so the caller needs a limit.
+                withTimeoutOrNull(database.cleanupTimeout) {
+                    if (failure != null) connection.rollbackTransaction().awaitFirstOrNull()
+                    if (callerOwnsConnection && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
+                    replacedH2Level?.let { setH2Level(connection, it) }
+                    true
+                } ?: run {
+                    connection.abandon()
+                    throw cleanupTimeoutException()
+                }
             }
         } catch (cleanup: Throwable) {
             if (failure == null) throw cleanup
             if (failure !== cleanup) failure.addSuppressed(cleanup)
         }
         return outcome.getOrThrow()
+    }
+
+    private fun cleanupTimeoutException() = R2dbcTimeoutException("The connection did not finish its cleanup within ${database.cleanupTimeout}")
+
+    /** Cancelling the wait does not undo a commit that the database already received, so only the deadline can end it. */
+    private suspend fun commit(connection: Connection): Unit = withContext(NonCancellable) {
+        val timeout = database.commitTimeout
+        if (timeout == null) {
+            connection.commitTransaction().awaitFirstOrNull()
+        } else {
+            withTimeoutOrNull(timeout) { connection.commitTransaction().awaitFirstOrNull(); true } ?: run {
+                connection.abandon()
+                throw UnknownCommitOutcomeException(timeout)
+            }
+        }
     }
 
     /** The H2 driver does not apply isolation levels to the session. Set the level with SQL and return the one it replaced. */
@@ -203,19 +246,60 @@ public class DatabaseClient(public val database: Database) {
      * Use the supplied connection for all session-scoped work. Leave closing it to this client.
      * Inside [transactional], the surrounding transaction owns commit and rollback.
      * A release failure propagates after success and is suppressed on a failure from [block].
+     * After a cancellation or an incomplete flow collection, the connection returns to the pool in the background once the database answers.
+     * The client cannot see a cancelled driver statement if [block] handles the cancellation. Let the exception leave [block].
      */
-    public suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
+    public suspend fun <T> withConnection(block: suspend (Connection) -> T): T = borrow(ownTransactions = true, block)
+
+    /** Set [ownTransactions] if [block] can leave a transaction open that this client did not start. */
+    internal suspend fun <T> borrow(ownTransactions: Boolean = false, block: suspend (Connection) -> T): T {
         currentTransactionConnection()?.let { return block(it) }
         val connection = database.connectionFactory.borrowConnection()
         val outcome = runCatching { block(connection) }
+        val interrupted = outcome.exceptionOrNull()?.isInterruption() == true || connection.isInterrupted()
+        if (interrupted || connection.isAbandoned()) {
+            // The driver can still wait for the database, so the caller does not wait for the release.
+            releaseWhenIdle(connection)
+            return outcome.getOrThrow()
+        }
         try {
-            withContext(connectionCleanup) { connection.close().awaitFirstOrNull() }
+            // A cancelled caller leaves withContext with an exception, so keep the rollback and the release in one block.
+            withContext(connectionCleanup) {
+                if (ownTransactions && !rollbackOpenTransaction(connection).timeout(database.cleanupTimeout.toJavaDuration(), Mono.just(false)).awaitSingle()) {
+                    connection.abandon()
+                    releaseWhenIdle(connection)
+                    throw cleanupTimeoutException()
+                }
+                connection.close().awaitFirstOrNull()
+            }
         } catch (cleanup: Throwable) {
             val failure = outcome.exceptionOrNull() ?: throw cleanup
             if (failure !== cleanup) failure.addSuppressed(cleanup)
         }
         return outcome.getOrThrow()
     }
+
+    /** Returns the connection to the pool once it answers. If it does not answer in time, the pool discards it. */
+    private fun releaseWhenIdle(connection: Connection) {
+        val idle = if (connection.isAbandoned()) Mono.just(false) else Mono.defer { Mono.from(connection.validate(ValidationDepth.REMOTE)) }
+            .flatMap { valid -> if (valid) rollbackOpenTransaction(connection) else Mono.just(false) }
+            .timeout(database.cleanupTimeout.toJavaDuration())
+            .onErrorReturn(false)
+            .defaultIfEmpty(false)
+        idle.flatMap {
+            if (it) connection.clearInterruption() else connection.abandon()
+            Mono.from(connection.close())
+        }.subscribe({}, { failure ->
+            LoggerFactory.getLogger(DatabaseClient::class.java).warn("Failed to release a connection after an interrupted operation", failure)
+        })
+    }
+
+    /**
+     * Rolls back before the release because the pool waits for its own rollback without a limit.
+     * Ignores a rollback error, as the pool does.
+     */
+    private fun rollbackOpenTransaction(connection: Connection): Mono<Boolean> =
+        Mono.defer { Mono.from(connection.rollbackTransaction()) }.thenReturn(true).onErrorReturn(true)
 
     private fun definition(isolation: IsolationLevel?, readOnly: Boolean) = object : TransactionDefinition {
         @Suppress("UNCHECKED_CAST")
@@ -299,9 +383,12 @@ public class Query @JvmOverloads internal constructor(
     /** Executes an INSERT and returns the database-generated key. */
     public suspend fun <K : Any> executeReturningKey(column: String, type: KClass<K>): K = withConnection { connection ->
         val statement = statement(connection).returnGeneratedValues(column)
+        val inTransaction = client.currentTransactionConnection() != null
         var key: K? = null
         statement.execute().asFlow().collect { result ->
-            result.map { row, metadata -> Row(row, metadata).getOrNull(0, type) ?: NO_KEY }.asFlow().collect { value ->
+            result.map { row, metadata ->
+                beforeLastRow(connection, inTransaction) { Row(row, metadata).getOrNull(0, type) ?: NO_KEY }
+            }.asFlow().collect { value ->
                 @Suppress("UNCHECKED_CAST")
                 if (key == null && value !== NO_KEY) key = value as K
             }
@@ -313,6 +400,7 @@ public class Query @JvmOverloads internal constructor(
 
     internal fun <T : Any> rows(mapper: RowMapper<T>, batchSize: Int = Channel.BUFFERED): Flow<T> = flow {
         withConnection { connection ->
+            val inTransaction = client.currentTransactionConnection() != null
             statement(connection).execute().asFlow().collect { result ->
                 // Drivers pass the same metadata for every row of a result. Resolve the column names once.
                 var described: RowMetadata? = null
@@ -322,17 +410,37 @@ public class Query @JvmOverloads internal constructor(
                         columns = RowColumns(metadata)
                         described = metadata
                     }
-                    mapper.map(Row(row, columns))
-                }.asFlow().buffer(batchSize).collect { emit(it) }
+                    beforeLastRow(connection, inTransaction) { mapper.map(Row(row, columns)) }
+                }.asFlow().buffer(batchSize).collect { beforeLastRow(connection, inTransaction) { emit(it) } }
             }
         }
     }
 
     private suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
-        val borrowed = connection ?: return client.withConnection(block)
+        if (connection == null) return client.borrow { track(it, block) }
         val active = client.currentTransactionConnection()
-        check(active == null || active === borrowed) { "A different transaction is already active for this database" }
-        return block(borrowed)
+        check(active == null || active === connection) { "A different transaction is already active for this database" }
+        return track(connection, block)
+    }
+
+    private suspend fun <T> track(connection: Connection, block: suspend (Connection) -> T): T =
+        runCatching { block(connection) }
+            // A driver exception is the answer of the database. After any other failure, the query can still run.
+            .onFailure { if (it !is R2dbcException || it.isInterruption()) markUnfinished(connection, client.currentTransactionConnection() != null) }
+            .getOrThrow()
+
+    /** Rows can remain when reading or collecting a row fails, even with a driver exception. */
+    private inline fun <T> beforeLastRow(connection: Connection, inTransaction: Boolean, block: () -> T): T =
+        try {
+            block()
+        } catch (e: Throwable) {
+            markUnfinished(connection, inTransaction)
+            throw e
+        }
+
+    /** Inside a transaction, the commit or rollback already waits for the query. */
+    private fun markUnfinished(connection: Connection, inTransaction: Boolean) {
+        if (!inTransaction) connection.markInterrupted()
     }
 
     private fun statement(connection: Connection): Statement {

@@ -45,7 +45,7 @@ class InMemoryBookStore : BookStore {
 }
 ```
 
-`application.toml`에 지정한 키는 프로필 파일에서 제거할 수 없습니다. 데이터 소스 설정은 `application-prod.toml`처럼 데이터베이스를 사용하는 프로필 파일에 넣으세요. 그런 다음 `VAXCER_PROFILES_ACTIVE=local`로 앱을 시작합니다.
+`profile.toml`에 지정한 키는 프로필 파일에서 제거할 수 없습니다. 데이터 소스 설정은 `profile-prod.toml`처럼 데이터베이스를 사용하는 프로필 파일에 넣으세요. 그런 다음 `VAXCER_PROFILES_ACTIVE=local`로 앱을 시작합니다.
 
 ### URL을 유지하고 연결 확인 건너뛰기
 

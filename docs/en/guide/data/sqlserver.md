@@ -8,7 +8,7 @@ This example connects to the `app` database on a local SQL Server instance. To r
 
 ## Configure the connection {#connection}
 
-Add the dependencies for your chosen API to `build.gradle.kts`. Configure the connection in `src/main/resources/application.toml`.
+Add the dependencies for your chosen API to `build.gradle.kts`. Configure the connection in `src/main/resources/profile.toml`.
 
 ```toml
 [vaxcer.data.datasource]
@@ -47,7 +47,7 @@ The SQL Server dialect includes the R2DBC driver.
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 dependencies {

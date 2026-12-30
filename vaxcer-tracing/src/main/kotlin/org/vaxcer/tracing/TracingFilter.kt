@@ -17,8 +17,11 @@ import org.vaxcer.web.http.HttpHeader
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.slf4j.MDCContext
 import kotlinx.coroutines.withContext
 import org.slf4j.MDC
@@ -36,12 +39,15 @@ internal fun Span.recordExceptionType(failure: Throwable) {
     addEvent("exception", Attributes.of(exceptionType, failure.javaClass.name))
 }
 
+internal suspend fun isCallerCancellation(failure: Throwable): Boolean =
+    failure is CancellationException && !currentCoroutineContext().isActive
+
 /**
  * Starts a SERVER span for each request and continues the trace from W3C `traceparent` headers (or the configured propagators).
  *
  * - The span name is `METHOD route`, such as `GET /users/{id}`. Unmatched requests use the method alone.
  * - Attributes follow the OpenTelemetry HTTP semantic conventions. Responses with status 500 or higher mark the span as an error.
- * - For a streaming response, the span ends when the stream ends.
+ * - For a streaming response, the span ends when the stream ends. The stream runs in the same trace context and MDC as the handler.
  * - The trace and span IDs are in the MDC under [TRACE_ID_MDC_KEY] and [SPAN_ID_MDC_KEY].
  */
 public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
@@ -51,6 +57,7 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
     private val propagator = openTelemetry.propagators.textMapPropagator
 
     override suspend fun filter(request: HttpRequest, chain: FilterChain): HttpResponse {
+        val exchange = currentCoroutineContext()[HttpExchangeObservation]
         val parent = propagator.extract(Context.root(), request, RequestGetter)
         val builder = tracer.spanBuilder(request.method.name)
             .setParent(parent)
@@ -63,34 +70,39 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
         val span = builder.startSpan()
         val ids = mapOf(TRACE_ID_MDC_KEY to span.spanContext.traceId, SPAN_ID_MDC_KEY to span.spanContext.spanId)
 
+        val context = parent.with(span).asContextElement() + MDCContext(MDC.getCopyOfContextMap().orEmpty() + ids)
+
         val response = try {
-            withContext(parent.with(span).asContextElement() + MDCContext(MDC.getCopyOfContextMap().orEmpty() + ids)) {
+            withContext(context) {
                 chain.proceed(request)
             }
         } catch (e: Throwable) {
             span.recordExceptionType(e)
-            span.setStatus(StatusCode.ERROR)
+            if (exchange?.disconnected != true) span.setStatus(StatusCode.ERROR)
             span.end()
             throw e
         }
-        currentCoroutineContext()[HttpExchangeObservation]?.route?.let { route ->
+        exchange?.route?.let { route ->
             span.updateName("${request.method.name} $route")
             span.setAttribute("http.route", route)
         }
         val stream = response.stream
         // The server never collects the stream of a HEAD response.
         if (stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
-            finish(span, response.status.code, failure = null)
+            finish(span, response.status.code, failure = null, disconnected = false)
             return response
         }
-        val traced = stream.onCompletion { cause -> finish(span, response.status.code, cause) }
+        // The server collects the stream after the filters return, outside the context above.
+        val traced = stream.flowOn(context).onCompletion { cause ->
+            finish(span, response.status.code, cause, disconnected = exchange?.disconnected == true)
+        }
         return HttpResponse(response.status, response.headers, response.body, traced, response.webSocket)
     }
 
-    private fun finish(span: Span, status: Int, failure: Throwable?) {
+    private fun finish(span: Span, status: Int, failure: Throwable?, disconnected: Boolean) {
         span.setAttribute("http.response.status_code", status.toLong())
         if (failure != null) span.recordExceptionType(failure)
-        if (status >= 500 || failure != null) span.setStatus(StatusCode.ERROR)
+        if (status >= 500 || (failure != null && !disconnected)) span.setStatus(StatusCode.ERROR)
         span.end()
     }
 

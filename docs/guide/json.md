@@ -45,7 +45,13 @@ class ProfileController {
 
 `null`을 허용하는 프로퍼티는 JSON `null`을 받습니다. 필드를 생략해도 되면 기본값을 지정하세요. JSON 문법이 잘못되거나 필수 필드가 빠지거나 값의 타입이 다르면 서버가 HTTP 400으로 응답합니다. 기본 코덱은 어노테이션이 없는 데이터 클래스의 필드를 추론하지 않습니다. 직렬화기를 찾지 못하면 DTO를 선언한 모듈의 플러그인과 `@Serializable`을 확인하세요.
 
-본문의 타입 인자까지 선언하세요. 예를 들어 `List<Profile?>`은 원소로 `null`을 받지만 `List<Profile>`은 받지 않습니다.
+## 요청 본문의 null 값 {#null-values}
+
+본문의 타입 인자까지 선언하세요. 예를 들어 `List<Profile>`을 받는 핸들러에 `[null]`을 보내면 서버는 핸들러를 호출하기 전에 HTTP 400으로 응답합니다. 오류 메시지에 원소의 위치 `[0]`이 표시됩니다. 원소로 `null`을 받으려면 `List<Profile?>`로 선언하세요.
+
+[NDJSON 요청](./streaming)에서는 핸들러가 `Flow`를 수집할 때 각 레코드를 검사합니다. 핸들러는 잘못된 레코드 앞에 있는 레코드를 먼저 처리할 수 있습니다. 오류 메시지에 줄 번호가 표시됩니다.
+
+## 컬렉션과 동적 값 {#collections}
 
 기본 코덱은 `Iterable<T>`와 `Sequence<T>` 타입의 본문을 JSON 배열로 읽고 씁니다. 배열 전체를 읽은 뒤 핸들러를 호출합니다. [앱의 `Json` 인스턴스](#json-mapper)에 해당 인터페이스의 직렬화기를 등록하면 그 직렬화기를 먼저 사용합니다.
 
@@ -92,6 +98,8 @@ class JsonConfig {
 앱에 라이브러리를 추가하고 `org.vaxcer.web.json.JsonCodec` Vaxel을 등록하세요. 컨트롤러와 주입받은 [HTTP 클라이언트](./http-client)가 이 코덱을 사용합니다. DTO 어노테이션과 빌드 플러그인은 직접 등록한 코덱에 맞춰 선택하세요.
 
 `java.lang.reflect.Type`을 임포트하고 `read(bytes: ByteArray, type: Type)`과 `write(value: Any?)`를 구현하세요. 요청 본문이 잘못됐으면 `BindingException`을 던지세요. Kotlin 타입 인자와 `null` 허용 여부까지 확인하려면 `KType`을 받는 오버로드도 재정의하세요.
+
+직접 등록한 코덱이 JSON 요청을 읽으면 서버는 컬렉션, 배열, 맵의 값, Kotlin 프로퍼티에 선언한 타입 인자를 검사합니다. 다형성 하위 타입에만 선언한 프로퍼티는 검사하지 않습니다. 오류 경로에는 `@SerialName`으로 지정한 이름이나 Kotlin 프로퍼티 이름을 표시합니다. 맵의 키는 표시하지 않습니다.
 
 ## PATCH에서 필드 생략과 null 구분하기 {#patch-fields}
 

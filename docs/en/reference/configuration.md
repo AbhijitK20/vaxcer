@@ -8,13 +8,20 @@ All framework configuration keys start with `vaxcer.`.
 
 ## vaxcer.env {#env}
 
-In a TOML file, each entry under `[vaxcer.env]` binds a property path to an environment variable. [Bind a named environment variable](../guide/configuration#env-bindings)
+In a configuration file, each entry under `vaxcer.env` binds a property path to an environment variable. [Bind a named environment variable](../guide/configuration#env-bindings)
 
 | Option | Default | Description |
 |---|---|---|
 | `name` | Required | Exact environment variable name |
 | `literal` | `false` | Read the variable verbatim, including `${...}` |
 | `ignore-blank` | `false` | Treat an empty or whitespace-only variable as absent |
+
+## vaxcer.banner {#banner}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.banner.mode` | `console` | Print the [banner](../guide/startup#banner) to stdout (`console`), send it to SLF4J (`log`), or skip it (`off`) |
+| `vaxcer.banner.location` | Auto | UTF-8 classpath resource. If omitted, use `banner.txt` when present or the built-in logo otherwise. |
 
 ## vaxcer.startup {#startup}
 
@@ -29,13 +36,13 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 |---|---|---|
 | `vaxcer.server.host` | `0.0.0.0` | Bind address |
 | `vaxcer.server.port` | `8080` | Set to `0` to select an available port |
-| `vaxcer.server.io-threads` | `0` | Number of event loop threads. `0` uses twice the number of cores |
+| `vaxcer.server.io-threads` | `0` | Number of event loop threads. `0` uses twice the number of cores. [HTTP/3](../guide/server#http3) uses one event loop regardless of this setting |
 | `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, or `io_uring`. In native images, `auto` selects `nio`. [Select a transport](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | Maximum buffered request body size. Larger bodies receive 413 |
 | `vaxcer.server.max-streaming-content-length` | Unlimited | Maximum streaming request body size |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: wait for in-flight requests before stopping. `immediate`: close connections at once |
 | `vaxcer.server.shutdown-grace-period` | `10s` | Longest wait for in-flight requests in a `graceful` shutdown |
-| `vaxcer.server.idle-timeout` | `60s` | Closes a connection with no request in progress and no traffic. `0s` turns it off |
+| `vaxcer.server.idle-timeout` | `60s` | Idle limit for HTTP/1.1 and HTTP/2 connections with no active requests. For HTTP/3, the server rounds positive values below 1 ms up to 1 ms before negotiating the QUIC idle timeout. `0s` disables the server limit |
 | `vaxcer.server.request-read-timeout` | `30s` | Time limit for reading HTTP/1.1 request headers and any buffered body. `0s` turns it off. [When the read timer starts](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
 | `vaxcer.server.api-version.header` | None | Request header that carries the API version. [API versions](../guide/controllers#api-versioning) |
@@ -44,7 +51,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.problem-details` | `false` | Sends default error responses in the RFC 9457 `application/problem+json` format. [Problem Details format](../guide/errors#problem-details) |
 | `vaxcer.server.max-concurrent-requests` | Unlimited | Maximum active HTTP requests across the server. Positive integer. Excess requests receive 503 |
 | `vaxcer.server.response-write-timeout` | `0s` | Maximum time without progress while a streaming response write is pending. `0s` turns it off |
-| `vaxcer.server.body-read-timeout` | `30s` | If no data arrives for this long, the streaming body reader throws an exception with status 408. The server closes the HTTP/1.1 connection or the affected HTTP/2 stream. Time paused for backpressure does not count. `0s` turns it off |
+| `vaxcer.server.body-read-timeout` | `30s` | Interval for detecting stalled streaming body reads. Detection takes up to two intervals, excluding pauses for backpressure. A timeout raises a 408 exception and closes the connection (HTTP/1.1) or stream (HTTP/2, HTTP/3). `0s` turns it off |
 | `vaxcer.server.ssl.enabled` | `false` | Enable HTTPS |
 | `vaxcer.server.ssl.certificate-chain` | None | Path to the PEM certificate chain |
 | `vaxcer.server.ssl.private-key` | None | Path to the PKCS#8 PEM private key |
@@ -55,10 +62,12 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.ssl.protocols` | `[TLSv1.3, TLSv1.2]` | Allowed TLS protocols |
 | `vaxcer.server.http2.enabled` | `false` | Enable HTTP/2. ALPN with HTTPS, h2c without |
 | `vaxcer.server.http2.max-concurrent-streams` | `100` | Streams that a client can open at the same time on one HTTP/2 connection |
+| `vaxcer.server.http3.enabled` | `false` | Serve [HTTP/3](../guide/server#http3) over UDP on the HTTPS port number. Requires TLS 1.3 and the Netty HTTP/3 codec |
+| `vaxcer.server.http3.max-concurrent-streams` | `100` | Concurrent request streams per QUIC connection. Positive integer |
 | `vaxcer.server.compression.enabled` | `false` | Enable gzip and deflate response compression |
 | `vaxcer.server.compression.min-response-size` | `1KB` | Smallest response to compress |
 | `vaxcer.server.compression.mime-types` | Text, JSON, XML, SVG, and others | Media types to compress. Accepts whole types such as `text/*`. `text/event-stream` is not in the default list |
-| `vaxcer.server.forwarded-headers.enabled` | `false` | Take the client address, scheme, and host from `X-Forwarded-*` headers |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | Use `X-Forwarded-*` headers from trusted proxies for the client address, scheme, and host |
 | `vaxcer.server.forwarded-headers.trusted-proxies` | Loopback, private, and link-local ranges | Proxy addresses or CIDR ranges whose headers are trusted |
 | `vaxcer.server.forwarded-headers.use-forwarded` | `false` | Read the `Forwarded` (RFC 7239) header instead of `X-Forwarded-*` |
 | `vaxcer.server.access-log.enabled` | `false` | Write one line per request to the `org.vaxcer.access` logger |
@@ -161,6 +170,7 @@ Set connection details only for modules your application uses. Use these names w
 | `vaxcer.data.datasource.username` | None | Database username |
 | `vaxcer.data.datasource.password` | None | Database password |
 | `vaxcer.data.datasource.fail-fast` | `true` | Check the database connection at startup and stop startup if the check fails |
+| `vaxcer.data.datasource.commit-timeout` | None | Maximum time `DatabaseClient` waits for a commit response. Must be positive and finite. If omitted, the wait has no limit. [Handle a timeout](./data-access#commit-timeout) |
 | `vaxcer.data.datasource.pool.initial-size` | `2` | Initial number of connections in the pool |
 | `vaxcer.data.datasource.pool.max-size` | `10` | Maximum number of open connections in the pool |
 | `vaxcer.data.datasource.pool.max-idle-time` | `30m` | Maximum time to retain an idle connection |
