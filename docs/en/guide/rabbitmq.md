@@ -4,7 +4,7 @@ description: Publish and consume AMQP 0-9-1 messages with RabbitMQ
 
 # Messaging with RabbitMQ
 
-Add `vaxcer-data-rabbitmq` to publish and consume messages on a RabbitMQ broker. Use `MessagePublisher`, `MessageSubscription`, and `Message` from `org.vaxcer.messaging`.
+Add `vaxcer-data-rabbitmq` to publish and consume RabbitMQ messages. It uses the same `MessagePublisher`, `MessageSubscription`, and `Message` interfaces as the [Kafka module](./messaging).
 
 ```kotlin
 implementation("org.vaxcer:vaxcer-data-rabbitmq:1.5.0")
@@ -12,7 +12,7 @@ implementation("org.vaxcer:vaxcer-data-rabbitmq:1.5.0")
 
 ## Connect and declare broker resources
 
-Set `vaxcer.messaging.rabbitmq.uri` in `config/profile.toml` to enable the module. In this example, `orders` routes messages to `order-work`, and `orders-dead` routes failed messages to `order-failed`.
+Set `vaxcer.messaging.rabbitmq.uri` in `config/profile.toml` to enable the RabbitMQ module. In this example, the `orders` exchange routes messages to the `order-work` queue, and the `orders-dead` exchange routes messages that failed to the `order-failed` queue.
 
 ```toml
 [vaxcer.messaging.rabbitmq]
@@ -44,11 +44,15 @@ queue = "order-failed"
 routing-key = "failed"
 ```
 
-The app opens a connection for consumers and topology at startup. With `declare = true`, it declares exchanges, queues, and bindings in that order each time it opens that connection. The publisher opens a separate connection on first use so publisher flow control cannot delay consumer acknowledgments. Startup fails if the broker is unreachable, a declaration fails, or the app cannot start a configured consumer. For broker-managed resources, keep `declare = false` and prepare the queues and routes before startup. You can configure dead-letter exchanges with [RabbitMQ policies](https://www.rabbitmq.com/docs/dlx). [RabbitMQ connection flow control](https://www.rabbitmq.com/docs/connections#flow-control)
+With `declare = true`, the app declares exchanges, queues, and bindings in that order when it starts or reconnects. The declaration fails if the broker already has an exchange or queue with the same name and different attributes. If the broker manages these resources, keep `declare = false` and set up the queues and routing before you start the app. You can also set a dead-letter exchange with a [RabbitMQ policy](https://www.rabbitmq.com/docs/dlx).
 
-Use `amqps://` for TLS. The client verifies the hostname and uses the JVM trust store. To provide the URI through the process environment, use `VAXCER_MESSAGING_RABBITMQ_URI`.
+The app does not start if the connection, a declaration, or a subscription fails.
+
+Put the user name, password, and virtual host in the URI, as in `amqp://user:password@host:5672/vhost`. To keep the password out of the configuration file, set the URI in the environment variable `VAXCER_MESSAGING_RABBITMQ_URI`. Use `amqps://` for TLS. The client verifies the certificate with the JVM trust store and also checks the hostname.
 
 ## Publish and consume a message
+
+This example publishes an order ID to the `orders` exchange, then receives and processes it from the `order-work` queue.
 
 ```kotlin
 import org.vaxcer.core.Component
@@ -74,33 +78,59 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 }
 ```
 
-For `publish(destination, message)`, the first slash separates the exchange and routing key. A bare destination is a queue name on the default exchange. Use `RabbitMqPublisher.publish(exchange, routingKey, message)` to pass each name as a separate argument.
+### Publish
 
-The module serializes publishes on its publisher channel and waits for a broker confirm for each persistent message. A negative confirm, a timeout, or an unroutable message fails the call. If the connection drops while the app is waiting for a confirm, the broker may already have accepted the message. A caller retry can create a duplicate. [RabbitMQ publisher confirms](https://www.rabbitmq.com/docs/confirms)
+In `publish(destination, message)`, the part before the first `/` is the exchange name and the rest is the routing key. Without a `/`, the message goes to the queue with the same name as `destination`. To pass the exchange and the routing key separately, use `RabbitMqPublisher.publish(exchange, routingKey, message)`.
 
-The body contains the payload bytes. The module uses AMQP table headers for message headers. It groups repeated values for one name in an AMQP array. Header order across different names can change. The module reserves `x-vaxcer-key` for the optional binary key and `x-vaxcer-null-payload` to distinguish a null body from an empty body.
+Messages are published as persistent messages. `publish` returns after the [publisher confirm](https://www.rabbitmq.com/docs/confirms) from the broker. The app publishes one message at a time and waits for its confirm, so concurrent calls wait for earlier ones to finish.
 
-For `MessageSubscription`, `destination` is the queue name and `group` is a metrics label. Consumers on the same queue share work across instances. To give another subscriber its own copy of each message, bind a separate queue to the exchange. Register one subscription per queue in each app.
+The call fails if the broker rejects the message, if no confirm arrives within `confirm-timeout`, or if no queue can receive the message. **After a timeout, a lost connection, or a cancelled call, the broker may already have accepted the message.** If you publish again, the message can be duplicated.
 
-If Kafka is enabled in the same app, RabbitMQ consumes only `BrokerMessageSubscription` Vaxels whose `broker` is `"rabbitmq"`. Unqualified subscriptions go to Kafka. Inject `RabbitMqPublisher` or `KafkaPublisher` to select the broker for publishing.
+### Subscribe
+
+In `MessageSubscription`, `destination` is the queue name and `group` is a metrics label. Instances that subscribe to the same queue divide the messages among themselves. If another subscriber needs its own copy of each message, bind a separate queue to the exchange. An app can register only one subscription per queue.
+
+### Headers
+
+Message headers are sent as AMQP headers. Values with the same header name are grouped in an AMQP array. The order of headers with different names can change. Do not use `x-vaxcer-key` and `x-vaxcer-null-payload` in your app. They carry the message key and mark a `null` body.
+
+### Use with Kafka
+
+If the Kafka module is also enabled in the app, implement RabbitMQ subscriptions as `BrokerMessageSubscription` and set `broker` to `"rabbitmq"`. Kafka handles subscriptions that do not name a broker. To choose the broker when you publish, inject `RabbitMqPublisher` or `KafkaPublisher`.
 
 ## Handle failures and observe the broker
 
-Each subscription processes one message at a time. `prefetch` limits unacknowledged deliveries per subscription. The consumer acknowledges a message when the handler succeeds. On failure, it waits for `retry-backoff` and retries in the same coroutine up to `max-retries` times. If all attempts fail, the consumer rejects the message. RabbitMQ sends it to the queue's dead-letter exchange or discards it if none is configured.
+Each subscription processes one message at a time and acknowledges it when the handler succeeds. If the handler fails, the consumer waits for `retry-backoff` and tries up to `max-retries` more times. With the defaults, the handler runs at most four times. The next message of that subscription waits during the retries.
 
-The module reconnects after a connection failure. If RabbitMQ redelivers an unacknowledged message after a disconnect or shutdown, the retry count starts over. Make handlers safe to run more than once for the same message.
+If all attempts fail, the consumer rejects the message. RabbitMQ sends a rejected message to the dead-letter exchange of the queue. **Without a dead-letter exchange, RabbitMQ discards the message.**
 
-The module stops the subscription and notifies `SubscriptionStoppedObserver` if the broker reports an access or precondition error or the handler encounters a JVM failure such as `OutOfMemoryError` or `InternalError`. RabbitMQ returns unacknowledged messages to the queue.
+**The same message can be processed more than once.** If the connection drops or the app stops before the message is acknowledged, RabbitMQ returns it to the queue and delivers it again. The retry count then starts over. Write handlers that give the same result when they process a message several times.
 
-The `rabbitmq` readiness check verifies that all existing subscription sessions are active. For a publisher-only app, it reuses the connection opened at startup and reconnects only if that connection has closed. `vaxcer-metrics` records each handler attempt in `vaxcer_message_attempts_total` and reports `vaxcer_message_age_seconds` for successful deliveries that have a message timestamp. Labels use the subscription group and queue.
+### Reconnects and stopped subscriptions
 
-To propagate trace context in message headers, add [`vaxcer-tracing`](./tracing) or the OpenTelemetry Kotlin extension. If you only need RabbitMQ propagation, add the extension to `build.gradle.kts`.
+If the connection drops, the consumer reconnects at 1-second intervals. If a queue is deleted while the app is running, the consumer also keeps trying until the queue exists again.
+
+If the broker returns an access (403) or precondition (406) error, or a JVM failure such as `OutOfMemoryError` or `InternalError` occurs in the handler, the consumer stops that subscription. To find out about it, register a [`SubscriptionStoppedObserver`](./messaging#subscription-stopped) Vaxel. Fix the cause and restart the app.
+
+### Shutdown
+
+When shutdown starts, the app cancels active handlers immediately and waits up to `connection-timeout` for cleanup. Messages that were not acknowledged return to the queue and are processed again.
+
+### Health and metrics
+
+The `rabbitmq` [health check](./health) is part of readiness. It is `DOWN` if any subscription is disconnected or stopped. In an app without subscriptions, it checks the broker connection and reconnects if the connection was lost.
+
+With [`vaxcer-metrics`](./metrics), the app records `vaxcer_message_attempts_total` each time a handler runs. If the message has a timestamp, it also records `vaxcer_message_age_seconds` when processing succeeds. The labels are the subscription group and the queue name.
+
+## Propagate trace context
+
+To pass trace context in message headers, add [`vaxcer-tracing`](./tracing). If you need propagation only for RabbitMQ, add only the OpenTelemetry Kotlin extension to `build.gradle.kts`.
 
 ```kotlin
 runtimeOnly("io.opentelemetry:opentelemetry-extension-kotlin:1.68.0")
 ```
 
-The publisher injects the current context. The subscription handler keeps the received context across coroutine suspensions and retries. The codec uses the application or global OpenTelemetry propagator and defaults to W3C Trace Context. Without the extension, the codec passes message headers through without injecting or extracting trace context.
+The publisher puts the current context in the headers. The subscription handler keeps the received context across retries. The module uses the propagator configured in the app or in the global OpenTelemetry instance. The default is W3C Trace Context.
 
 ## Configuration {#configuration}
 
@@ -108,13 +138,13 @@ All keys are under `vaxcer.messaging.rabbitmq`.
 
 | Key | Default | Behavior |
 | --- | --- | --- |
-| `uri` | None | Enables the module. AMQP or AMQPS URI with a host |
-| `declare` | `false` | Declares the configured topology when opening a connection |
+| `uri` | None | Enables the module. An `amqp://` or `amqps://` URI with a host |
+| `declare` | `false` | Declares the configured resources when a connection opens |
 | `exchanges` | Empty list | Each entry requires `name`. `type` can be `direct` (default), `topic`, or `fanout`. `durable` defaults to `true` |
 | `queues` | Empty list | Each entry requires `name`. `durable` defaults to `true`. An optional `dead-letter-exchange` enables dead-lettering for the queue. An optional `dead-letter-routing-key` replaces the original routing key |
 | `bindings` | Empty list | Each entry requires `exchange` and `queue`. `routing-key` defaults to an empty string |
 | `prefetch` | `16` | Outstanding deliveries per subscription, from `1` to `65535` |
-| `max-retries` | `3` | Additional handler attempts per delivery. Use `0` to reject after the first failure |
+| `max-retries` | `3` | Number of further attempts after the first failure, for each delivery. With `0`, the message is rejected after the first failure |
 | `retry-backoff` | `1s` | Delay between handler attempts. Use a finite, nonnegative duration |
 | `connection-timeout` | `5s` | Timeout for each TCP connect, AMQP handshake, or channel RPC. From `1ms` to `2147483647ms` |
 | `confirm-timeout` | `5s` | Time to wait for the broker confirm after publishing. Use a finite duration of at least `1ms` |

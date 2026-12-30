@@ -1,74 +1,31 @@
 ---
-description: Publish and consume messages with Kafka consumer groups and offsets
+description: Publish and consume Kafka messages, and handle retries, offset commits, and stopped subscriptions
 ---
 
-# Messaging with Kafka
+# Publish and consume Kafka messages
 
-To use the same messaging API with RabbitMQ, see the [RabbitMQ guide](./rabbitmq).
-
-Add `vaxcer-data-kafka` to send and receive Kafka messages. The module includes the Kafka client and the common API from `vaxcer-core`. The `org.vaxcer.messaging` package defines the message format and the publishing and subscription interfaces. The metrics module uses this API to measure processing outcomes and lag.
+Add `vaxcer-data-kafka` to publish and consume Kafka messages. For RabbitMQ, see the [RabbitMQ guide](./rabbitmq).
 
 ```kotlin
 implementation("org.vaxcer:vaxcer-data-kafka:1.5.0")
 ```
 
-Libraries that only need the messaging interfaces can depend on `vaxcer-core`.
+The message format and the publishing and subscription interfaces are in the `org.vaxcer.messaging` package of `vaxcer-core`. A library that uses only these interfaces needs only `vaxcer-core`.
 
 ## Connect to a broker
 
-To enable the Kafka module, set `bootstrap-servers` in the working directory’s `config/profile.toml`. This example uses a local broker on port `9092`.
+Set `bootstrap-servers` in `config/profile.toml` to enable the Kafka module.
 
 ```toml
 [vaxcer.data.kafka]
 bootstrap-servers = ["localhost:9092"]
-retry-backoff = "250ms"
-
-[vaxcer.data.kafka.producer-properties]
-"compression.type" = "lz4"
-"linger.ms" = 10
-
-[vaxcer.data.kafka.consumer-properties]
-"auto.offset.reset" = "latest"
 ```
 
-`vaxcer.data.kafka.bootstrap-servers` accepts a list of addresses or a comma-separated string. Put shared TLS and SASL settings under `vaxcer.data.kafka.client-properties`. If producers and consumers use different credentials, broker addresses, or client IDs, set the Kafka keys in their respective property maps. Role-specific values take precedence. Profile files only need to specify the entries they change.
-
-### Producer acknowledgments and idempotence
-
-The default producer uses `acks=all` and idempotent publishing. To wait only for the leader, set `acks = 1` in `producer-properties`. Kafka then disables idempotence by default. To set `"enable.idempotence" = true` explicitly, satisfy Kafka's idempotence requirements, including `acks=all`. [Kafka producer configuration](https://kafka.apache.org/44/configuration/producer-configs/)
-
-### Subscription read positions
-
-Ordinary subscriptions read committed transactions by default. Set `"isolation.level" = "read_uncommitted"` in `consumer-properties` to allow records from aborted transactions. `"auto.offset.reset" = "latest"` starts ordinary subscriptions at the end of the partition when they have no valid committed position. SQL projections always use `read_committed` and resume from database checkpoints.
-
-Managed subscriptions use the group ID from the subscription object. They fetch one record at a time, process it, and commit its offset. The subscription manages `group.id`, `max.poll.records`, and `enable.auto.commit`.
-
-## Read topic identity and offsets {#topic-state}
-
-Inject `KafkaTopicInspector` to read the broker's topic ID and offset range for every partition. You can call it with no subscriptions or while another instance owns some partitions. The module creates one Admin client on first use, shares it with checkpoint subscriptions, and closes it at shutdown. It uses the consumer's broker and security settings. Grant the client `DESCRIBE` access to the topic.
-
-```kotlin
-import org.vaxcer.core.Component
-import org.vaxcer.data.kafka.KafkaTopicInspector
-import org.vaxcer.data.kafka.KafkaTopicState
-
-@Component
-class OrderTopic(private val topics: KafkaTopicInspector) {
-    suspend fun state(): KafkaTopicState = topics.inspect("orders")
-}
-```
-
-`state.topicId` changes when a topic is recreated under the same name. Each entry in `state.partitions` maps a partition number to its earliest retained offset (`startOffset`) and exclusive end (`endOffsetExclusive`). An empty range has equal offsets, which can be greater than zero. Gaps are possible. Subtracting the offsets does not give a reliable record count.
-
-`inspect` defaults to `IsolationLevel.READ_COMMITTED`, even if ordinary subscriptions use another isolation level. Its exclusive end is the last stable offset. An open transaction can hold that offset below the high watermark. Pass `org.apache.kafka.common.IsolationLevel.READ_UNCOMMITTED` to read the high watermark. [Kafka offset semantics](https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
-
-The inspector checks the topic ID and partition set before and after reading offsets. If either changes, the call fails with `IllegalStateException`. A missing topic, denied access, or another broker error fails the entire call with the Kafka client error. The broker must supply a topic ID and valid ranges for all partitions. Retry a changed topic from the beginning and compare its ID with any saved ID. Appends and retention can advance offsets between requests, so these ranges do not describe one instant across the topic.
+`bootstrap-servers` accepts a list of addresses or a comma-separated string.
 
 ## Publish a message
 
-`MessagePublisher.publish` returns after the broker acknowledges the record. The default publisher requires an acknowledgment and rejects `acks=0`. It also rejects `transactional.id`. To manage transactions directly, register your own `MessagePublisher` Vaxel.
-
-The default partitioner sends messages with the same key to the same partition. Changing the partition count can move a key to another partition.
+Inject `MessagePublisher` and call `publish`. `publish` returns after the broker acknowledges the record.
 
 ```kotlin
 import org.vaxcer.core.Component
@@ -83,15 +40,17 @@ class OrderEvents(private val publisher: MessagePublisher) {
 }
 ```
 
-The message body is a byte array. Headers retain their order and can contain duplicate names. To publish a deletion marker (tombstone) for a key, supply that key and a null body.
+The message body and the key are byte arrays. Headers keep their order and can have duplicate names. To publish a deletion marker (tombstone) for a key, supply that key and a `null` body.
 
-Use `KafkaPublisher.send(ProducerRecord)` to choose a partition or retrieve the broker-assigned offset. Cancelling the call can leave a record that has already reached the broker in place.
+The default partitioner sends messages with the same key to the same partition. If the partition count changes, a key can move to another partition. To choose a partition or get the offset that the broker assigned, use `KafkaPublisher.send(ProducerRecord)`.
 
-To publish an event only after a SQL transaction commits, write it to the [Kafka outbox](./kafka-outbox) in that transaction. Pending events remain available after a restart.
+**The broker may have stored the record even if the call fails or is cancelled.** If you publish again, the message can be duplicated.
+
+To publish an event only after a SQL transaction commits, write it to the [Kafka outbox](./kafka-outbox) in that transaction. Pending events can still be published after the app restarts.
 
 ## Subscribe
 
-Register a `MessageSubscription` as a Vaxel. Instances in the same group divide a topic's partitions among themselves. Use another group name for a subscription that needs to read the entire topic independently.
+Register a `MessageSubscription` as a Vaxel. `destination` is the topic name, and `group` is the Kafka consumer group name.
 
 ```kotlin
 import org.vaxcer.core.Component
@@ -110,43 +69,116 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 }
 ```
 
-In the default web mode, consumers start after the HTTP server binds to its port. In [worker mode](./application-modes), consumers start after container initialization without opening an HTTP port. The one-shot entry point, `runVaxcerContext`, does not start consumers.
+Instances that subscribe with the same topic and group divide the partitions among themselves. If another subscription must read the whole topic separately, use a different group name. An app can register only one subscription for the same topic and group.
 
-Each subscription processes one record at a time and checks for group rebalances while its handler runs. An ordinary subscription commits the next offset after the handler returns successfully.
+Each subscription processes one record at a time. It commits the next offset after the handler returns normally. If the group has no committed offset, it reads from the first record that remains in the partition. To change the start position, see [Subscription read positions](#subscription-read-positions).
+
+In the default web mode, consumers start after the HTTP server opens its port. In [worker mode](./application-modes), they start right after container initialization. `runVaxcerContext`, which runs a one-time task, does not start consumers.
 
 ### Failures and retries
 
-If the handler fails, the consumer pauses that partition for `vaxcer.data.kafka.retry-backoff` and reads the same record again. The default delay is one second. Other partitions can process and commit records during the delay. The affected partition advances only after its handler succeeds.
+**The same record can be processed more than once.** If the app stops or the partition is reassigned after the handler finishes but before the offset is committed, the record is read again. For work that must not run twice, such as a payment, use a key that identifies duplicates.
 
-If the partition is revoked during a retry, its new owner resumes at the stored position. The same record can be processed again if the process stops or a rebalance occurs just after processing. Use a deduplication key for external operations such as payments.
+If the handler fails, the consumer pauses that partition for `vaxcer.data.kafka.retry-backoff` (1 second by default) and reads the same record again. The number of retries is not limited. The partition does not move to the next record until the handler succeeds. Other partitions continue. To skip a record that you cannot process, store it elsewhere in the handler and return normally.
 
 The consumer reconnects after a network failure, a topic metadata timeout, or a rebalance during a commit.
 
-The consumer logs the error and stops the affected subscription in these cases. Fix the cause and restart the app.
+In the following cases, the consumer logs the error and stops that subscription. Other subscriptions and the app keep running. Fix the cause and restart the app.
 
 - Kafka rejects the topic name (`InvalidTopicException`).
 - Authentication or authorization fails.
-- An offset is unrecoverable or the broker version is unsupported.
-- A JVM failure such as `OutOfMemoryError` or `InternalError` occurs in the handler. The current record remains uncommitted.
-
-When a rebalance revokes a partition with an active handler, the consumer cancels the handler. At shutdown, it waits up to `shutdown-timeout` for the active handler to finish, then requests cancellation and waits for cleanup. Long-running handlers must respond to coroutine cancellation.
+- An offset cannot be recovered, or the broker version is not supported.
+- Another consumer with the same `group.instance.id` joins the group.
+- A JVM failure such as `OutOfMemoryError` or `InternalError` occurs in the handler. The current record is not committed.
 
 ### Observe a stopped subscription {#subscription-stopped}
 
-Register an `org.vaxcer.messaging.SubscriptionStoppedObserver` Vaxel. When a Kafka subscription stops retrying, Vaxcer calls `stopped(group, destination, cause)` once, even if the subscription received no records. Normal shutdown and temporary reconnects skip the callback. Other subscriptions keep running.
+The Kafka module does not register a [health check](./health), so readiness does not change when a subscription stops. To find out about it, register an `org.vaxcer.messaging.SubscriptionStoppedObserver` Vaxel. When a subscription stops, vaxcer calls `stopped(group, destination, cause)` once. It does not call the function at normal shutdown or on a reconnect.
+
+### Cancellation and shutdown
+
+When a rebalance revokes a partition that is being processed, the consumer cancels the handler and does not commit the offset. The new owner processes the record again.
+
+At shutdown, the consumer processes no new records and waits for the active handler for `vaxcer.data.kafka.shutdown-timeout` (10 seconds by default). After that, it cancels the handler and waits until cleanup finishes. If the handler does not respond to coroutine cancellation, the app does not finish shutting down.
 
 ### Record metadata and subscription lag
 
-`KafkaSubscription` passes a Kafka `ConsumerRecord` containing the topic, partition, offset, and timestamp. To store read model changes and the read position in one SQL transaction, see [Update a SQL read model from Kafka](./kafka-projection).
+If you need the topic, partition, offset, or timestamp, implement `KafkaSubscription` instead of `MessageSubscription`. Its handler receives a Kafka `ConsumerRecord`. To store a read model and the read position in one SQL transaction, see [Update a SQL read model from Kafka](./kafka-projection).
 
-Register a `MessageObserver` Vaxel to observe processing results. Register a `SubscriptionLagObserver` to receive lag measurements per partition about every ten seconds. Lag is the readable end offset minus the offset immediately after the last processed record. Offsets can have gaps. The observer receives `null` when the partition is revoked.
+Register a `MessageObserver` Vaxel to measure processing results. Register a `SubscriptionLagObserver` to receive the lag of each partition about every 10 seconds. Lag is the readable end offset minus the next offset to process. Offsets can have gaps, so the lag can differ from the number of remaining records. The observer receives `null` when the partition is revoked. [`vaxcer-metrics`](./metrics) provides this value as a Prometheus metric.
 
-### Partition assignment and external checkpoints {#partition-lifecycle}
+## Kafka client settings
 
-Set `KafkaSubscription.rebalanceListener` to a Kafka `ConsumerRebalanceListener` to handle assignment, revocation, and partition loss for each subscription. The assignment callback runs before the consumer reads checkpoints. On revocation or loss, the consumer requests cancellation of any active handler for that partition before invoking the callback. Keep callbacks short because they run on the poll thread.
+Set Kafka client properties with their original key names. Put shared TLS and SASL settings in `client-properties`. Put settings for only the producer or only the consumers in `producer-properties` or `consumer-properties`. For the same key, the role-specific value takes precedence.
 
-Implement `KafkaCheckpointSubscription` to manage your own checkpoint store. `nextOffset(partition)` returns the next offset to read and can return `null` on first assignment. A `null` result starts the subscription at the earliest retained offset. `handle` must save the data changes and the next offset before returning.
+```toml
+[vaxcer.data.kafka]
+bootstrap-servers = ["localhost:9092"]
+retry-backoff = "250ms"
 
-If your store detects a checkpoint from a previous topic with the same name, throw `InvalidKafkaCheckpointException` from `nextOffset`. The consumer stops that subscription before committing a starting position. Repair the checkpoint and restart the application. For a temporary store failure, propagate the original exception so the consumer can retry.
+[vaxcer.data.kafka.client-properties]
+"security.protocol" = "SSL"
 
-To use Kafka group lag monitoring as well, set `commitOffsetsToKafka = true` on the subscription. On assignment, the consumer validates all starting positions and commits them to Kafka in one call. After that, each successful handler call commits the next offset. Restarts still read the position from the external store.
+[vaxcer.data.kafka.producer-properties]
+"compression.type" = "lz4"
+"linger.ms" = 10
+
+[vaxcer.data.kafka.consumer-properties]
+"auto.offset.reset" = "latest"
+```
+
+### Producer acknowledgments and idempotence
+
+By default, the publisher uses `acks=all` and idempotent publishing. To wait only for the leader, set `acks = 1` in `producer-properties`. An acknowledged message can then be lost if the leader stops before it replicates the record. Kafka also disables idempotence by default in this case. To set `"enable.idempotence" = true` explicitly, satisfy Kafka's idempotence requirements, including `acks=all`. [Kafka producer configuration](https://kafka.apache.org/44/configuration/producer-configs/)
+
+The default publisher waits for an acknowledgment, so it rejects `acks=0` and `transactional.id`. To manage transactions yourself, register your own publisher as a `MessagePublisher` Vaxel.
+
+### Subscription read positions
+
+`auto.offset.reset` is the start position when the group has no valid committed position. The default in vaxcer is `earliest`. If you change it to `latest`, the subscription starts at the end of the partition and does not process records that were published before.
+
+By default, ordinary subscriptions read only records from committed transactions. Set `"isolation.level" = "read_uncommitted"` to also allow records from aborted transactions.
+
+The subscription manages `group.id`, `max.poll.records`, and `enable.auto.commit`, so you cannot change them. Subscriptions that update a SQL read model always use `read_committed` and resume from the database checkpoint.
+
+## Read topic identity and offsets {#topic-state}
+
+Inject `KafkaTopicInspector` to read the broker's topic ID and the offset range of every partition. You can call it without a subscription or while another instance owns some partitions. It uses the broker addresses and security settings of the consumer, so grant that account `DESCRIBE` access to the topic.
+
+```kotlin
+import org.vaxcer.core.Component
+import org.vaxcer.data.kafka.KafkaTopicInspector
+import org.vaxcer.data.kafka.KafkaTopicState
+
+@Component
+class OrderTopic(private val topics: KafkaTopicInspector) {
+    suspend fun state(): KafkaTopicState = topics.inspect("orders")
+}
+```
+
+| Value | Meaning |
+|---|---|
+| `topicId` | The topic ID. It changes when a topic is recreated under the same name. |
+| `partitions` | The offset range for each partition number |
+| `startOffset` | The first offset that remains |
+| `endOffsetExclusive` | The end boundary. The range does not include this offset. |
+
+In an empty partition, both offsets are equal and can be greater than zero. Offsets can have gaps, so you cannot calculate the exact number of records from the difference. The ranges of different partitions are also read at slightly different times.
+
+The default isolation level of `inspect` is `IsolationLevel.READ_COMMITTED`, whatever the subscription settings are. The end boundary is then the last stable offset. An open transaction can hold it below the high watermark. To read the high watermark, pass `org.apache.kafka.common.IsolationLevel.READ_UNCOMMITTED`. [Kafka offset semantics](https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
+
+If the topic ID or the partitions change during the read, the call throws `IllegalStateException`. Read again and compare the topic ID with the one you saved. If the topic is missing or access is denied, the caller receives the Kafka client error.
+
+## Partition assignment and external checkpoints {#partition-lifecycle}
+
+To run code when a partition is assigned, revoked, or lost, set `KafkaSubscription.rebalanceListener` to a Kafka `ConsumerRebalanceListener`. The assignment callback runs before the consumer reads checkpoints. On revocation or loss, the consumer requests cancellation of the active handler before it calls the callback. Callbacks run on the poll thread, so keep them short.
+
+To store the read position yourself instead of in Kafka, implement `KafkaCheckpointSubscription`.
+
+- `nextOffset(partition)` returns the next offset to read. Return `null` if no position is stored. The consumer then starts at the first offset that remains.
+- `handle` must save the data changes and the next offset together in the same store before it returns.
+- To check whether the topic was recreated, override `nextOffsets(partitions, topicId)` and compare the topic ID with the one you stored.
+
+If a stored offset is outside the range that remains in Kafka, the consumer stops the subscription and does not skip data. If you find that a checkpoint cannot be resumed, for example because it belongs to a previous topic, throw `InvalidKafkaCheckpointException`. The consumer stops the subscription before it commits a start position. Repair the checkpoint and restart the app. For a temporary store failure, pass on the original exception. The consumer then reconnects.
+
+To use Kafka group lag monitoring as well, set `commitOffsetsToKafka = true` on the subscription. The consumer validates all assigned start positions and commits them to Kafka. After that, it commits the next offset each time the handler succeeds. Restarts still read the position from the external store.
