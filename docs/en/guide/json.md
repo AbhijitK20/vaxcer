@@ -45,6 +45,12 @@ Send `{"display_name":"Ada"}` with `Content-Type: application/json` to `POST /pr
 
 A nullable property accepts JSON `null`. To allow clients to omit it, give it a default value. Malformed JSON, a missing required property, or a value of the wrong type produces HTTP 400. If no serializer is available for your DTO, check the plugin and `@Serializable` in the module that declares it. The default codec cannot infer the fields of an unannotated data class.
 
+## Decode a large request body {#large-bodies}
+
+For a buffered JSON `@RequestBody` of 1 MiB or more, vaxcer can run `KotlinxJsonCodec` on `Dispatchers.Default`. This frees the event loop to serve other requests. Custom serializers and DTO initializers can run on a different thread. Avoid relying on `ThreadLocal` values from the event loop in this code.
+
+The number of large bodies that vaxcer can send to this dispatcher at once equals the number of processors available to the JVM, with a minimum of two. When all slots are busy, the caller decodes the body on its own thread. Smaller bodies and custom `JsonCodec` implementations stay on the caller's thread. This rule applies only to buffered controller arguments.
+
 ## Null values in request bodies {#null-values}
 
 Declare the full body type. For example, if you send `[null]` to a handler that takes `List<Profile>`, the server returns HTTP 400 before calling the handler. The error identifies the element at `[0]`. Use `List<Profile?>` to accept null elements.

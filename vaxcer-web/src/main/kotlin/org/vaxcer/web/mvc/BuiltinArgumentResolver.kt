@@ -44,6 +44,7 @@ import kotlin.reflect.KClass
 internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
     private val bodyReaders: List<MessageBodyReader> = emptyList(),
+    private val largeBodies: LargeBodyDecoder = LargeBodyDecoder.shared,
 ) {
     // The default codec checks Kotlin type arguments during decoding. A custom codec can erase their nullability.
     private val nullChecks = if (codec is KotlinxJsonCodec) null else NullChecks()
@@ -238,10 +239,19 @@ internal class BuiltinArgumentResolver(
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) unsupported(contentType)
-            codec.read(request.body, parameter.type)?.also { nullCheck?.verify(it) }
-                ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
+            val bytes = request.body
+            // A custom codec can depend on the calling thread, so only the built-in codec can leave the event loop.
+            // Keep decode() in tail position. Work after it makes every request allocate a continuation.
+            if (codec is KotlinxJsonCodec) {
+                largeBodies.decode(bytes.size) { requiredBody(parameter, codec.read(bytes, parameter.type)) }
+            } else {
+                requiredBody(parameter, codec.read(bytes, parameter.type)?.also { nullCheck?.verify(it) })
+            }
         }
     }
+
+    private fun requiredBody(parameter: MethodParameter, value: Any?): Any? =
+        value ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
 
     /** Supplies the buffered body as one chunk if the transport does not support streaming, for example when a test calls WebHandler directly. */
     private fun streamOf(request: HttpRequest): RequestBodyStream = request.bodyStream ?: object : RequestBodyStream {

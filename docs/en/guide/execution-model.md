@@ -10,6 +10,8 @@ Netty receives requests on event loop threads. By default, both regular and `sus
 
 One event loop thread serves multiple connections. If a handler calls JDBC, `Thread.sleep`, blocking file I/O, or a blocking HTTP client on that thread, other requests on the same event loop wait for the call to finish.
 
+Before calling a controller, vaxcer can [decode a large JSON request body](./json#large-bodies) on `Dispatchers.Default`. The request then resumes on its original dispatcher. The handler still follows the usual rules for `@Blocking`.
+
 ## Blocking calls
 
 If the whole handler blocks, annotate the function with `@Blocking`. Applying the annotation to a controller class runs all its handlers on the worker pool.
