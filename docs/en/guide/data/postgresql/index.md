@@ -4,6 +4,8 @@ description: Configure a PostgreSQL connection pool for vaxcer, Exposed, or Koma
 
 # PostgreSQL
 
+Choose vaxcer, Exposed, or Komapper and connect it to PostgreSQL. The examples in this guide connect to the `app` database on a local PostgreSQL server.
+
 ## Choose a data access API
 
 | API | Use it to |
@@ -14,7 +16,7 @@ description: Configure a PostgreSQL connection pool for vaxcer, Exposed, or Koma
 
 ## Configure the connection
 
-Add the dependencies from the guide you selected. Set the connection details in `src/main/resources/profile.toml`. This example connects to the `app` database on a local PostgreSQL server. Before starting the application, set the `DB_PASSWORD` environment variable to the password for the `app` account.
+Add the dependencies from the guide you chose to `build.gradle.kts`, and set the connection details in `src/main/resources/profile.toml`.
 
 ```toml
 [vaxcer.data.datasource]
@@ -26,6 +28,8 @@ password = "${DB_PASSWORD}"
 max-size = 20
 ```
 
-With the URL set, you can inject `Database` or `DatabaseClient`. By default, vaxcer opens a connection and checks it at startup. If it cannot reach the database, the application fails to start. To skip the startup check, set `vaxcer.data.datasource.fail-fast` to `false`. [Start without a database](../rdb/#local-startup) · [Pool and connection settings](/en/reference/configuration#data-datasource)
+Before you start the application, set the `DB_PASSWORD` environment variable to the password of the `app` account.
 
-To apply schema changes before the server starts, [configure Flyway](../flyway).
+With the URL set, you can inject `Database` and `DatabaseClient`. By default, the application checks the database connection at startup and does not start if it cannot connect. To skip this check, set `vaxcer.data.datasource.fail-fast` to `false`. [Start without a database](../rdb/#local-startup) · [Connection pool settings](/en/reference/configuration#data-datasource)
+
+To apply schema changes before the server starts, set up [Flyway migrations](../flyway).

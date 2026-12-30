@@ -4,9 +4,11 @@ description: Query PostgreSQL with Exposed and share the R2DBC transaction with 
 
 # Exposed with PostgreSQL
 
-Add `vaxcer-data-exposed` and [configure the PostgreSQL connection](./). The module includes `vaxcer-data`. You can inject `ExposedAdapter` to run Exposed queries on the same pool as `DatabaseClient`.
+Inject `ExposedAdapter` to run Exposed queries on the same connection pool as `DatabaseClient`.
 
 ## Add dependencies
+
+Add the `vaxcer-data-exposed` module and [configure the PostgreSQL connection](./). The module includes `vaxcer-data`.
 
 ```kotlin
 dependencies {
@@ -19,7 +21,7 @@ dependencies {
 
 ## Read book titles
 
-This example reads the `display_name` column from an existing `books` table. Map the table with Exposed and run the query inside the injected `ExposedAdapter` transaction.
+This example reads the `display_name` column of an existing `books` table. Declare the table as an Exposed `Table`, and run the query inside `exposed.transaction`.
 
 ```kotlin
 import org.vaxcer.data.exposed.ExposedAdapter
@@ -39,7 +41,9 @@ suspend fun titles(exposed: ExposedAdapter): List<String> = exposed.transaction 
 
 ## Share a transaction with vaxcer
 
-To record the count in `book_counts(total)` in the same database, start the transaction with `exposed.transaction`. Calls to `db.sql`, `db.table`, and `db.transactional` on the same pool use Exposed's active connection. Run queries in sequence. An exception that escapes the block rolls back changes made through either API.
+Start the outer transaction with `exposed.transaction`. Inside the block, `db.sql`, `db.table`, and `db.transactional` on the same pool use Exposed's connection. Run the queries in sequence. If an exception leaves the block, Exposed rolls back the changes of both.
+
+This example stores the number of books in `book_counts(total)` in the same database.
 
 ```kotlin
 import org.vaxcer.data.DatabaseClient
@@ -54,10 +58,12 @@ suspend fun recordBookCount(exposed: ExposedAdapter, db: DatabaseClient) {
 }
 ```
 
-Starting an Exposed transaction inside `db.transactional` throws an exception if the active transaction has a different owner. Use `exposed.database` for direct access to Exposed. vaxcer queries do not automatically join transactions opened through that API.
+If you start `db.transactional` first and call `exposed.transaction` inside it, the call throws an exception. If you open a separate transaction through `exposed.database`, vaxcer queries do not join it.
 
-`AFTER_COMMIT` listeners for events published in the block run after the outermost transaction commits. If the caller is cancelled during the commit, the outcome is unknown. For how rolled-back blocks affect events, see [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit).
+If the call is cancelled during the commit, the outcome of the commit is unknown. [Cancellation and rollback](/en/reference/data-access#cancellation) · [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit)
 
-The default configuration makes one transaction attempt. To change the isolation level, register `ExposedAdapter(client) { defaultR2dbcIsolationLevel = IsolationLevel.READ_COMMITTED }` as an application Vaxel. Import `IsolationLevel` from `io.r2dbc.spi`. [Exposed R2DBC connections](https://www.jetbrains.com/help/exposed/working-with-connectionfactory.html)
+## Change the adapter settings
+
+The adapter tries each transaction once. To change the isolation level, register `ExposedAdapter(client) { defaultR2dbcIsolationLevel = IsolationLevel.READ_COMMITTED }` as a [Vaxel](/en/guide/di) in your application. Import `IsolationLevel` from `io.r2dbc.spi`. [Exposed R2DBC connections](https://www.jetbrains.com/help/exposed/working-with-connectionfactory.html)
 
 <!-- #endregion queries -->

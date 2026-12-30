@@ -4,11 +4,13 @@ description: Komapper로 MySQL/MariaDB의 테이블을 조회하고 같은 트�
 
 # MySQL/MariaDB에서 Komapper 사용하기
 
-`vaxcer-data-komapper` 모듈을 추가하고 [MySQL / MariaDB 연결](./)을 설정하세요. 이 모듈에는 `vaxcer-data`가 포함되어 있습니다. `KomapperAdapter`를 주입받으면 `DatabaseClient`와 같은 연결 풀에서 Komapper 쿼리를 실행할 수 있습니다.
+`KomapperAdapter`를 주입받아 `DatabaseClient`와 같은 연결 풀에서 Komapper 쿼리를 실행하세요.
 
 ## 의존성 추가
 
-애플리케이션 모듈의 `build.gradle.kts`에 KSP 플러그인을 적용하세요. Komapper의 프로세서가 엔티티에서 쿼리용 메타모델을 생성합니다.
+`vaxcer-data-komapper` 모듈을 추가하고 [MySQL / MariaDB 연결](./)을 설정하세요. `vaxcer-data`는 이 모듈에 포함되어 있습니다.
+
+앱 모듈의 `build.gradle.kts`에 KSP 플러그인을 적용하세요. Komapper의 프로세서가 엔티티에서 쿼리용 메타모델을 생성합니다.
 
 ```kotlin
 plugins {
@@ -16,7 +18,7 @@ plugins {
 }
 ```
 
-연결할 DB에 맞는 의존성 블록 하나를 사용하세요.
+그런 다음 사용할 데이터베이스의 의존성을 추가하세요.
 
 ### MySQL
 

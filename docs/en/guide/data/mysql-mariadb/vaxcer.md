@@ -2,9 +2,15 @@
 description: Read MySQL and MariaDB JSON columns and bind query parameters with vaxcer-data
 ---
 
-# Use vaxcer with MySQL or MariaDB
+# vaxcer with MySQL/MariaDB
 
-Add the SQL module and one R2DBC driver for your database to `build.gradle.kts`. This example uses MySQL.
+Inject `DatabaseClient` to run SQL on MySQL or MariaDB or map data classes to tables.
+
+## Add dependencies
+
+Add the `vaxcer-data` module and the R2DBC driver for your database, and [configure the MySQL / MariaDB connection](./).
+
+### MySQL
 
 ```kotlin
 dependencies {
@@ -13,11 +19,18 @@ dependencies {
 }
 ```
 
-For MariaDB, replace the `runtimeOnly` line with `runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")`. Select the URL for your driver in the [MySQL and MariaDB connection guide](./).
+### MariaDB
+
+```kotlin
+dependencies {
+    implementation("org.vaxcer:vaxcer-data:1.5.0")
+    runtimeOnly("org.mariadb:r2dbc-mariadb:1.4.2")
+}
+```
 
 ## Read a JSON column
 
-This example uses an `events` table with an `id BIGINT` primary key and a nullable `payload JSON` column. With named bindings, vaxcer converts `:id` to the driver's `?` marker.
+This example uses an `events` table with an `id BIGINT` primary key and a nullable `payload JSON` column.
 
 ```kotlin
 import org.vaxcer.core.Repository
@@ -34,11 +47,11 @@ class EventRepository(private val db: DatabaseClient) {
 }
 ```
 
-If no row matches, `find` returns `null`. If the row has a SQL `NULL` in `payload`, `Event.payload` is `null`. A row containing the JSON literal `null` yields `SqlJson("null")`. [Table mappings](/en/reference/data-access#table-mapping) · [SQL queries](/en/reference/data-access#sql)
+If no row matches, `find` returns `null`. If `payload` is SQL `NULL`, `Event.payload` is `null`. If it is JSON `null`, the value is `SqlJson("null")`. [Table mapping](/en/reference/data-access#table-mapping) · [Queries with SQL](/en/reference/data-access#sql)
 
 ## Indexed binding
 
-If your SQL already uses `?` markers, bind each value by its position in the statement.
+If the SQL contains `?`, bind each value by index.
 
 ```kotlin
 suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long =
@@ -46,7 +59,7 @@ suspend fun updatePayload(db: DatabaseClient, id: Long, payload: SqlJson?): Long
         .bindNullable(0, payload).bind(1, id).execute()
 ```
 
-Number the `?` markers in statement order, starting at index `0`. Bind each position, even when two positions use the same value. `bindNullable` passes the `SqlJson` text or a SQL `NULL` to the driver. [Indexed binding](/en/reference/data-access#indexed-bindings)
+Indexes follow the order of the `?` markers in the SQL, starting at `0`. To use the same value for several `?` markers, bind it at each position. [Indexed binding](/en/reference/data-access#indexed-bindings)
 
 ## Lock a row
 
@@ -68,6 +81,6 @@ suspend fun clearPayload(db: DatabaseClient, id: Long) {
 }
 ```
 
-The example locks the row with `FOR UPDATE` and clears `payload` to SQL `NULL`. If no row has that ID, `single()` throws `NoSuchElementException`.
+The example locks the row and sets `payload` to SQL `NULL`. If no row has that ID, `single()` throws `NoSuchElementException`.
 
-Use `forShare()` when readers need to prevent changes to a row while allowing other transactions to take a shared lock. On MySQL and MariaDB it emits `LOCK IN SHARE MODE`.
+To prevent changes by other transactions but allow shared locks, use `forShare()`. [Row locks](/en/reference/data-access#row-locks)
