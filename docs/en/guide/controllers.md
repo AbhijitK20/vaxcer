@@ -184,9 +184,9 @@ Using `strict = true` with another type fails at handler registration. A request
 
 Use `@Produces` to respond with CSV, HTML, or another format. [Request and response formats](./formats)
 
-The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 100 to 599, as in `@ResponseStatus(499)`.
+The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 200 to 599, as in `@ResponseStatus(499)`.
 
-Return a status of 200 or higher to complete the request. A 1xx status such as 103 is interim. If the controller returns only a 1xx, the client can time out waiting for a final response.
+If `@ResponseStatus` declares a 1xx status other than 101, such as 103, the application fails to start. At runtime, the server accepts 101 only for a [WebSocket upgrade](./websocket). If a handler returns any other 1xx response, the server passes the failure to the registered [`ErrorHandler`](./errors). The default error handler responds with 500.
 
 `HttpResponse` discards any bytes or stream you supply for 1xx, 204, 205, and 304 responses. The server handles `Content-Length` as follows.
 
