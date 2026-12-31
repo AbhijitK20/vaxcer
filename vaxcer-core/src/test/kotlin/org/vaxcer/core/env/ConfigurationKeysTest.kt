@@ -13,8 +13,8 @@ class ConfigurationKeysTest {
     @Test
     fun `a typo identifies the source and suggests the closest sibling`() {
         assertEquals(
-            "Unknown property 'vaxcer.health.enabld' in classpath:application.toml. Did you mean 'vaxcer.health.enabled'?",
-            keys.warning("vaxcer.health.enabld", "classpath:application.toml"),
+            "Unknown property 'vaxcer.health.enabld' in classpath:profile.toml. Did you mean 'vaxcer.health.enabled'?",
+            keys.warning("vaxcer.health.enabld", "classpath:profile.toml"),
         )
         assertEquals(
             "Unknown property 'vaxcer.data.datasource.urll' in system properties. Did you mean 'vaxcer.data.datasource.url'?",
@@ -96,10 +96,12 @@ class ConfigurationKeysTest {
         val input = """
             {"properties":[
               {"type":"kotlin.String","extra":{"name":"hidden"},"name":"foo.bar"},
+              {"name":42},
               {"name":"foo.mode","enumValues":["one","two"]}
             ],"version":1}
         """.trimIndent()
         assertEquals(listOf("foo.bar", "foo.mode"), ConfigurationMetadata.read(input.byteInputStream()))
         assertEquals(emptyList(), ConfigurationMetadata.read(input.replace(":1}", ":2}").byteInputStream()))
+        assertEquals(emptyList(), ConfigurationMetadata.read(input.replace(":1}", ":\"1\"}").byteInputStream()))
     }
 }

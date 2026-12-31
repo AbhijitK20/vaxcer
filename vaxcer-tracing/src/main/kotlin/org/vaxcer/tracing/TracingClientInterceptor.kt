@@ -43,7 +43,7 @@ public class TracingClientInterceptor(openTelemetry: OpenTelemetry) : ClientInte
             return response
         } catch (e: Throwable) {
             span.recordExceptionType(e)
-            span.setStatus(StatusCode.ERROR)
+            if (!isCallerCancellation(e)) span.setStatus(StatusCode.ERROR)
             throw e
         } finally {
             span.end()

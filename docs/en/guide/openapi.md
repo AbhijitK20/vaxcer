@@ -1,12 +1,12 @@
 ---
-description: Serve a classpath JSON contract or generate an OpenAPI 3.1 or 3.2 document from routes and view it in Swagger UI
+description: Generate an OpenAPI 3.1 or 3.2 document from routes or serve an existing JSON contract, and view it in Swagger UI
 ---
 
 # OpenAPI documents
 
-The `vaxcer` dependency includes OpenAPI support through `vaxcer-web`. Set `vaxcer.openapi.enabled` to `true` in `application.toml`. At startup, vaxcer generates the document from the registered routes and caches it for subsequent requests.
+To serve an OpenAPI document of the registered routes, turn on `vaxcer.openapi.enabled` in `profile.toml`. No additional dependency is needed. vaxcer generates the document once, when the application starts.
 
-Set `spec-version` in `application.toml` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.
+Set `spec-version` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.
 
 ```toml
 [vaxcer.openapi]
@@ -19,15 +19,15 @@ exclude-paths = ["/health", "/health/live", "/health/ready", "/metrics"]
 ui = true
 ```
 
-With these settings, `GET /openapi.json` returns `"3.2.1"` in `openapi` and `"1.4.0"` in `info.version`. Swagger UI is at `GET /swagger-ui`.
+The document from `GET /openapi.json` has `"3.2.1"` in `openapi` and `"1.4.0"` in `info.version`. To view Swagger UI, open `/swagger-ui` in a browser.
 
-List each registered path pattern exactly as written in `exclude-paths`. Specify `/health` and `/health/live` separately. A match removes all HTTP methods for that path from the generated document and Swagger UI. The route still serves requests. Vaxcer automatically excludes the document path and the enabled UI path.
+List each registered path pattern exactly as written in `exclude-paths`. Specify `/health` and `/health/live` separately. A match removes all HTTP methods for that path from the document, but the route still serves requests. The document path and the UI path are excluded automatically.
 
-When Vaxcer omits 3.2-only entries from a 3.1.0 document, it logs their locations in one `WARN` before the server starts listening. For example, a registered `QUERY` route still handles requests when the 3.1.0 document omits its operation. Set `spec-version` to `"3.2.0"` or `"3.2.1"` to include it.
+A 3.1.0 document does not contain 3.2-only entries such as `QUERY` routes. When the application starts, vaxcer logs the omitted locations in one `WARN` message. To include these entries, set `spec-version` to `"3.2.0"` or `"3.2.1"`.
 
 ## Serve an existing JSON contract
 
-Put the JSON document in `src/main/resources/contracts/orders.json` and set its classpath location in `application.toml`.
+Put the JSON document in `src/main/resources/contracts/orders.json` and set its classpath location in `profile.toml`.
 
 ```toml
 [vaxcer.openapi]
@@ -37,11 +37,11 @@ path = "/v3/api-docs"
 ui = true
 ```
 
-`GET /v3/api-docs` returns the file unchanged with `Content-Type: application/json`. Swagger UI loads the same URL. Setting `source` bypasses `spec-version`, `exclude-paths`, document customizers, and version filtering. Edit the JSON file to change the published paths, API title, version, servers, or security schemes.
+`GET /v3/api-docs` returns the file unchanged with `Content-Type: application/json`. Swagger UI loads the same URL. Settings such as `title`, `version`, `spec-version`, and `exclude-paths` do not apply to this file, and neither do [document customizers](./openapi-customization). Edit the JSON file to change the published paths, API title, version, servers, or security schemes.
 
 Clients resolve relative references. For example, if a 3.2 document has no `$self`, a `"$ref": "orders-path.json"` under `paths` resolves to `/v3/orders-path.json`. If the document sets `$self`, clients use that URI as the base. Serve the referenced file where clients will look for it. [OpenAPI base URI rules](https://spec.openapis.org/oas/v3.2.1.html#establishing-the-base-uri)
 
-Vaxcer reads the file once during startup and checks that it contains a single JSON object. A missing file or invalid JSON stops startup. For a native image, include the resource in the application's reachability metadata. Omit `source` to generate the document from the registered routes.
+The application does not start if the file is missing or does not contain a single JSON object. For a native image, register the resource in the application's [metadata](./native-image).
 
 ## What the document contains
 
@@ -50,22 +50,32 @@ Vaxcer reads the file once during startup and checks that it contains a single J
 | `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, and unannotated scalar parameters | Path parameters are always required. Other scalar parameters are required if they have no default and their type is non-nullable. |
 | `@RequestBody` | Objects use JSON, strings use plain text, and byte arrays use binary. A `Flow<T>` of objects uses NDJSON. With [`@Consumes`](./formats#request-body), the generator lists each declared media type with the request body schema. |
 | `@FormField` | A `multipart/form-data` schema if a field is a file, otherwise `application/x-www-form-urlencoded` |
-| Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. HEAD operations and 1xx, 204, 205, and 304 responses have no body schema. |
-| Data classes | `components.schemas`, with Jackson `@JsonProperty` and `@JsonIgnore`, nullability, enums, and generic type arguments |
+| Return type | The generator infers the response schema from `T` in `ResponseEntity<T>`, `Flow<T>`, and similar types. `@ResponseStatus` sets the status. The generator skips body inference for HEAD and for 1xx, 204, 205, and 304 responses. |
+| Data classes | `components.schemas` reflects `@SerialName`, `@Transient`, nullability, enums, and generic type arguments. |
 
-List and set parameters in the query or headers, and collection-valued form fields, are optional by default. For example, omitting `@RequestParam tags: List<String>` gives the handler an empty list. Adding `@Size(min = 1)` in the default validation group marks this parameter as required. For a nullable query parameter such as `List<String>?` that receives `null` when omitted, `@Size` alone leaves the parameter optional.
+### Required fields and validation constraints
 
-Jackson's `ObjectNode` describes a JSON object with arbitrary keys. `ArrayNode` describes an array. Scalar nodes use their Jackson JSON representation. For example, a `BinaryNode` is a Base64 string. `JsonNode` accepts objects, arrays, and scalar values.
+List and set parameters in the query or headers, and collection form fields, are optional. If you add `@NotEmpty` or `@Size(min = 1)` to `@RequestParam tags: List<String>`, the document marks it as required. A `List<String>?` parameter receives `null` when omitted, so it stays optional even with `@Size(min = 1)`.
 
-For a DTO that accepts a value through a `@JsonSetter` method or field, the schema uses the Jackson input name. A property used only for input has `writeOnly: true`. For example, the `avatarUrl` property in `AvatarPatch` accepts both omission and an explicit `null`. [PATCH request example](./json#patch-fields)
+In a `@Serializable` DTO, a field without a default is required. This includes nullable fields. If callers can omit the field, add `= null`. A property with `@Required` is required even if it has a default.
 
-The generator reads default-group Jakarta Validation constraints on DTO properties and handler parameters. It maps numeric bounds and signs, `@Size` for strings, arrays, or maps, and simple portable `@Pattern` expressions without flags. For sealed types with Jackson name-based type IDs stored in a property, it generates `oneOf` and `discriminator` when it can resolve the subtype names. Use a document customizer for other validation groups, serialization rules, or schema keywords.
+From the Jakarta Validation constraints on DTO properties and handler parameters, the document includes numeric bounds and signs, `@Size` for strings, arrays, and maps, and simple `@Pattern` expressions. [Add the others in Kotlin](./openapi-customization#document-customizers), such as a `@Pattern` that has flags or a different meaning in Java and JSON Schema, and constraints outside the default group.
 
-In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
+### JSON types
 
-The generator infers response formats from the element type of a `Flow<T>`. For an ordinary stream it lists the default format, SSE, and NDJSON. For `Flow<ServerSentEvent<T>>` it lists only SSE. With [`@Produces`](./formats), it lists the declared media types. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
+For [JSON trees](./json#json-nodes), `JsonObject` describes an object with arbitrary keys and `JsonArray` describes an array. `JsonPrimitive` accepts a string, number, boolean, or null. `JsonElement` accepts any JSON value. A `ByteArray` property in a JSON object is an array of integers.
 
-A controller function gets the `operationId` `Controller.function` and a tag with the controller name. If several operations would share an ID, later ones get a number, such as `Controller.function_1`. The generator skips a number if the result is the ID of another function. A lambda route contributes only its path variables automatically.
+A sealed `@Serializable` type is described with `oneOf` and `discriminator` if the generator can resolve its discriminator property and subtype names.
+
+### Streams and media types
+
+The default [streaming format](./streaming#responses) comes first. For `Flow<String>` and `Flow<ByteArray>`, the document also lists a JSON array, SSE, and NDJSON. For other object streams, the JSON array is the default. For `Flow<ServerSentEvent<T>>`, it lists only SSE. In 3.2, `itemSchema` describes each NDJSON item and each SSE event.
+
+With [`@Produces`](./formats), the document lists only the declared media types. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
+
+### Tags and operationId
+
+The controller name is the tag and `Controller.function` is the `operationId`. If IDs collide, the second operation gets a number, as in `Controller.function_1`. For lambda routes, only path variables are documented automatically. In a 3.2 document, a `QUERY` route appears under `query` and a `CONNECT` route under `additionalOperations.CONNECT`.
 
 ## Customize the generated document
 
@@ -81,7 +91,7 @@ With the [security module](./security) enabled (`vaxcer.security.enabled = true`
 - A route with a `PUBLIC` policy in `vaxcer.security.routes` or `@AccessPolicy` gets `security: []`, which marks it as callable without authentication.
 - Other routes list 401 and 403 responses.
 
-To choose yourself, for example when a gateway in front of the service authenticates requests, set `bearer-auth`. Without the security module, the generator does not read `PUBLIC` policies, so every operation requires the scheme.
+If a gateway in front of the application authenticates requests, turn on `bearer-auth` without the security module to add the scheme. The generator does not read `PUBLIC` policies in this case, so every operation requires the scheme.
 
 ```toml
 [vaxcer.openapi]
@@ -90,9 +100,9 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## Limitations
 
-- For a contract that targets both 3.1 and 3.2, use absolute URIs for external references that depend on the 3.2 `$self` base URI, or set them per version in the customizer. When preparing 3.1 output, Vaxcer can inline a reusable media type from the same document. An external media type reference leaves the media type without a schema.
-- The route-based generator uses reflection. In a native image, `vaxcer-web` provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
+- To generate the document in a native image, apply [KSP](./ksp). Without KSP, you must register reflection metadata for controllers and their parameter and return types yourself.
+- If a document customizer adds external references that depend on the 3.2 `$self`, they resolve to another location in a 3.1 document. Use absolute URIs or set the URI for each version. An external media type reference leaves only the media type name, without a schema, in a 3.1 document.
 - For a controller function with parameters, the document lists a 400 response alongside the normal response. Describe error body schemas with `@ApiResponse`.
 - Swagger UI loads its scripts from the jsDelivr CDN. If the CDN is unreachable, read the JSON document directly at the configured `vaxcer.openapi.path`.
-- With the security module enabled, add access rules for both paths. Decide whether to expose the document in production.
-- If one method and path have handlers for several [API versions](./controllers#api-versioning), the document contains only one. The generator selects the handler of `vaxcer.server.api-version.default-version`, then the handler without `@ApiVersion`, then the handler of the highest version. It compares versions by the numbers between dots. The operation of a versioned handler lists the `vaxcer.server.api-version` header, or else the query parameter, with the handler's version. The parameter is required unless the version is the default version.
+- With the security module enabled, set an [access policy](./security) for the document path and the UI path too. Decide whether to expose the document in production.
+- If one method and path have handlers for several [API versions](./controllers#api-versioning), the document contains only one. The generator selects the handler of `vaxcer.server.api-version.default-version`, then the handler without `@ApiVersion`, then the handler of the highest version. It compares versions by the numbers between dots. The operation of a versioned handler also lists the header or query parameter that carries the version.

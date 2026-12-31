@@ -24,12 +24,12 @@ import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.bodyLines
 import org.vaxcer.web.http.isNdjson
 import org.vaxcer.web.json.JsonCodec
+import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.map
 import java.math.BigInteger
 import kotlin.reflect.KClass
-import kotlin.reflect.jvm.javaType
 
 /**
  * Built-in parameter binding rules.
@@ -44,7 +44,10 @@ import kotlin.reflect.jvm.javaType
 internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
     private val bodyReaders: List<MessageBodyReader> = emptyList(),
+    private val largeBodies: LargeBodyDecoder = LargeBodyDecoder.shared,
 ) {
+    // The default codec checks Kotlin type arguments during decoding. A custom codec can erase their nullability.
+    private val nullChecks = if (codec is KotlinxJsonCodec) null else NullChecks()
 
     /** [consumes] lists the media types from `@Consumes`. An empty list keeps the default for the body type. */
     fun binderFor(parameter: MethodParameter, consumes: List<String> = emptyList()): ArgumentBinder? {
@@ -231,15 +234,24 @@ internal class BuiltinArgumentResolver(
             String::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.bodyAsText() }
             ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
-        val javaType = parameter.type.javaType
+        val nullCheck = nullChecks?.forType(parameter.type)
         return ArgumentBinder { request ->
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) unsupported(contentType)
-            codec.read(request.body, javaType)
-                ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
+            val bytes = request.body
+            // A custom codec can depend on the calling thread, so only the built-in codec can leave the event loop.
+            // Keep decode() in tail position. Work after it makes every request allocate a continuation.
+            if (codec is KotlinxJsonCodec) {
+                largeBodies.decode(bytes.size) { requiredBody(parameter, codec.read(bytes, parameter.type)) }
+            } else {
+                requiredBody(parameter, codec.read(bytes, parameter.type)?.also { nullCheck?.verify(it) })
+            }
         }
     }
+
+    private fun requiredBody(parameter: MethodParameter, value: Any?): Any? =
+        value ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
 
     /** Supplies the buffered body as one chunk if the transport does not support streaming, for example when a test calls WebHandler directly. */
     private fun streamOf(request: HttpRequest): RequestBodyStream = request.bodyStream ?: object : RequestBodyStream {
@@ -261,7 +273,7 @@ internal class BuiltinArgumentResolver(
         if (elementClass == ByteArray::class) return ArgumentBinder { streamOf(it) }
         if (elementClass == String::class) return ArgumentBinder { request -> lines(streamOf(request)).map { it.toString(Charsets.UTF_8) } }
 
-        val javaType = element.javaType
+        val nullCheck = nullChecks?.forType(element)
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !isNdjson(contentType)) {
@@ -271,10 +283,10 @@ internal class BuiltinArgumentResolver(
             lines(streamOf(request)).map { bytes ->
                 line++
                 try {
-                    codec.read(bytes, javaType)
+                    codec.read(bytes, element)?.also { nullCheck?.verify(it) }
                 } catch (e: BindingException) {
                     throw BindingException("Request body line $line: ${e.message}", e)
-                } ?: throw BindingException("Null JSON value on request body line $line")
+                } ?: if (element.isMarkedNullable) null else throw BindingException("Null JSON value on request body line $line")
             }
         }
     }

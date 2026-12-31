@@ -1,12 +1,12 @@
 ---
-description: Configure SMTP and send plain text or HTML email from a vaxcer application
+description: Configure SMTP and send plain text or HTML email from a vaxcer app
 ---
 
 # Send email
 
-To send email, inject the `MailSender` that `vaxcer` provides and call its suspend function `send`. You can also send email from [workers and one-off tasks](./application-modes).
+To send email, inject `MailSender` and call its `suspend` function `send`. You can also send email from [workers and one-off tasks](./application-modes).
 
-For the default SMTP sender, add Angus Mail to the app’s `build.gradle.kts`. Angus Mail brings in the Jakarta Mail API. If you register your own `MailSender` as a Vaxel, it replaces the default sender and you can omit Angus Mail.
+For the default SMTP sender, add Angus Mail to the app's `build.gradle.kts`. Angus Mail brings in the Jakarta Mail API. If you register your own `MailSender` as a Vaxel, it replaces the default sender and you can omit Angus Mail.
 
 ```kotlin
 dependencies {
@@ -17,7 +17,7 @@ dependencies {
 
 ## Configure SMTP {#configure}
 
-Set the SMTP hostname in `application.toml` to register the default `MailSender`. The example reads the password directly from `SMTP_PASSWORD` without expanding placeholders in its value. Omit both credentials if your SMTP relay accepts unauthenticated connections.
+Set the SMTP hostname in `profile.toml` to register the default `MailSender`. The example reads the password from the `SMTP_PASSWORD` environment variable. Because of `literal = true`, a `${...}` in the password is not replaced. If your SMTP relay needs no authentication, omit both the username and the password.
 
 ```toml
 [vaxcer.mail]
@@ -31,20 +31,22 @@ tls-mode = "STARTTLS"
 
 | Key under `vaxcer.mail` | Default | Description |
 | --- | --- | --- |
-| `host` | None | SMTP hostname. Set it to enable the sender. |
+| `host` | None | SMTP hostname. Setting it registers the default sender. |
 | `port` | `587` with `STARTTLS`, `465` with `IMPLICIT_TLS` | SMTP port. Set it if your server uses a different port. |
-| `username`, `password` | None | SMTP credentials. Set both to authenticate. |
-| `tls-mode` | `STARTTLS` | `STARTTLS` requires the server to upgrade the connection to TLS before authentication. `IMPLICIT_TLS` starts with TLS. Both modes verify the SMTP hostname against the server certificate. |
-| `connect-timeout` | `"5s"` | Time limit for opening the SMTP socket. |
-| `read-timeout` | `"30s"` | Time limit for each socket read or write. |
+| `username`, `password` | None | SMTP credentials. Set both or omit both. |
+| `tls-mode` | `STARTTLS` | `STARTTLS` switches the connection to TLS before authentication. `IMPLICIT_TLS` connects with TLS from the start. Both modes verify the SMTP hostname against the server certificate. |
+| `connect-timeout` | `5s` | Time limit for opening the SMTP socket. |
+| `read-timeout` | `30s` | Time limit for each socket read or write. |
 
-The app opens an SMTP connection when it sends a message. Template rendering and SMTP I/O run on the [blocking worker pool](./execution-model). A successful call means the SMTP server accepted the message for delivery. The sender reports provider failures during preparation or submission as `MailSendException`. If closing the connection fails after acceptance, the sender logs a warning and returns successfully.
+The app opens an SMTP connection when it sends a message. Template rendering and SMTP I/O run on the [blocking worker pool](./execution-model). If `send` succeeds, the SMTP server accepted the message. It does not tell you whether the message reached the recipient.
+
+If the mail library reports a failure while creating or sending the message, `send` throws `MailSendException`. If closing the connection fails after the server accepted the message, the sender only logs a warning and `send` succeeds.
 
 ## Compose a message {#message}
 
 Use `MailBody.Text` for literal content in `plainText` or `html`. Supply both to let a mail client choose which format to display. Give each recipient a separate entry in `to`, `cc`, or `bcc`.
 
-For a template, register a [TemplateEngine Vaxel](./templates) and use `MailBody.Template` in either body. The engine receives the template name and model at send time. For an inline image, put the image in `inlineImages` and reference its content ID in the HTML. In this example, the `welcome` template contains `<img src="cid:logo@example.com" alt="Company logo">`. Pass attachment and image contents as byte arrays.
+For a template, register a [TemplateEngine Vaxel](./templates) and use `MailBody.Template` in either body. Without a registered engine, `send` throws `IllegalStateException`. For an inline image, put the image in `inlineImages` and reference its content ID in the HTML. In this example, the `welcome` template contains `<img src="cid:logo@example.com" alt="Company logo">`. Pass attachment and image contents as byte arrays.
 
 ```kotlin
 import org.vaxcer.core.Component
@@ -74,4 +76,4 @@ class WelcomeEmails(private val mailSender: MailSender) {
 
 ## Check sent messages in a test {#testing}
 
-Use `RecordingMailSender` from [`vaxcer-test`](./testing). Pass it directly to the code under test or register it with `replace(MailSender::class, RecordingMailSender())` in a test Vaxel configuration. Assert against `sentMessages`. The recorder stores the messages as submitted, including any template names and models. Call `clear()` to reset a recorder that tests share.
+Use `RecordingMailSender` from [`vaxcer-test`](./testing). Pass it directly to the code under test or register it with `replace(MailSender::class, RecordingMailSender())` in a test Vaxel configuration. Assert against `sentMessages`. The recorder does not render templates. It stores their names and models as submitted. Call `clear()` to reset a recorder that tests share.

@@ -4,11 +4,11 @@ description: Declare SELECT queries on Kotlin interfaces and generate their impl
 
 # SQL repositories
 
-Declare a query with `@Select` on a `@Repository` interface. KSP generates the implementation at compile time. Add `vaxcer-data` and apply the [vaxcer KSP processor](../ksp) to the module that declares the interface. The application needs a configured `DatabaseClient`. [Database connections](./rdb/)
+Declare a query with `@Select` on a `@Repository` interface. KSP generates the implementation at compile time. Add `vaxcer-data` and apply the [vaxcer KSP processor](../ksp) in the module that declares the interface. Configure a [datasource](./rdb/) in the application.
 
 ## Declare the repository {#declare-repository}
 
-Place the top-level interface in a package your application scans. Declare each query as an abstract method. Only methods returning `Flow<T>` can omit `suspend`. The interface must have no type parameters, superinterfaces, or properties.
+Declare a top-level interface in a package that your application scans. Declare each query as an abstract function. Only functions that return `Flow<T>` can omit `suspend`. The interface cannot have type parameters, superinterfaces, or properties.
 
 ```kotlin
 package com.example
@@ -31,32 +31,34 @@ interface AccountRoles {
 }
 ```
 
-Inject `AccountRoles` into your service through its constructor. Calling `findIds(accountId)` returns the role IDs in query order. Calling `find(id)` returns the matching role or `null`. Both methods use the injected `DatabaseClient` and participate in the active `db.transactional` block.
+Inject `AccountRoles` into your service through its constructor. `findIds(accountId)` returns the role IDs in `ORDER BY` order. `find(id)` returns the role, or `null` if it does not exist. Calls inside a `db.transactional` block join that transaction.
 
 ## Bind query parameters
 
-Write one `SELECT` statement per method. Leading comments and one trailing semicolon are allowed. Match each named parameter, such as `:accountId`, to a Kotlin argument. Declare one argument for each name, even if the name occurs more than once. Use database permissions to enforce read-only access.
+Write one `SELECT` statement per function, and declare a Kotlin argument with the same name as each parameter in the SQL, such as `:accountId`. Declare one argument per name, even if the name occurs several times. Comments before the statement and one trailing semicolon are allowed. To enforce read-only access, set database permissions.
 
-For example, if the SQL uses `:accountId` and the method declares `id`, the KSP compiler error lists both names. No argument binds `:accountId`, and the query never uses `id`. Rename either one to match the other.
+If a name in the SQL and the argument name differ, compilation fails. For example, if the SQL uses `:accountId` and the argument is `id`, the error message lists both names.
 
-KSP runs without a database connection. If SQL dialects disagree on whether a name is a parameter, the container checks it using the configured dialect when it creates the repository.
+KSP does not connect to a database, so it does not check that tables and columns exist. For some names, databases differ on whether the name is a parameter. The container checks these names with the syntax of the configured database when it creates the repository.
 
 ## Choose the return type
 
-Use a row type or scalar with no type arguments for `T`, such as `RoleSummary` or `Long`. Elements of `List<T>` and `Flow<T>` must be non-null. Use SQL aliases when column names differ from constructor property names.
+For `T`, use a row type or scalar type without type arguments, such as `RoleSummary` or `Long`. Elements of `List<T>` and `Flow<T>` cannot be nullable. If a column name differs from the constructor property name, use a SQL alias.
 
 | Return type | Empty result | Several rows |
-|---|---|---|
+| --- | --- | --- |
 | `List<T>` | Empty list | All rows |
 | `Flow<T>` | Completes without emitting a value | Emits one row at a time in query order |
 | `T?` | `null` | `IllegalStateException` |
 | `T` | `NoSuchElementException` | `IllegalStateException` |
 
-Use `DatabaseClient` directly for `WITH` queries, other statement types, custom result mapping, and writes. [DatabaseClient SQL reference](../../reference/data-access#sql)
+For `WITH` queries, writes, and handwritten result mapping, use [`DatabaseClient`](../../reference/data-access#sql).
 
 ## Stream query results {#streaming}
 
-Return the repository's `Flow` from a controller to [stream the response](../streaming) without building a list. Calling `findByUserId` only creates the flow. Each collection executes a new query.
+Return the repository's `Flow` from a controller to [stream the response](../streaming) without building a list. The query runs each time the `Flow` is collected. Calling the function alone does not run it.
+
+To send each `Order` as JSON, apply the [serialization plugin](../json).
 
 ```kotlin
 package com.example
@@ -70,7 +72,9 @@ import org.vaxcer.web.annotation.PathVariable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Order(val id: Long, val amount: Int)
 
 @Repository
@@ -90,4 +94,6 @@ suspend fun firstOrders(db: DatabaseClient, orders: OrderRepository, userId: Lon
     db.transactional { orders.findByUserId(userId).take(10).toList() }
 ```
 
-To use a transaction, collect the flow inside `db.transactional` as in `firstOrders`. If the block only returns the flow, the transaction can end before collection starts. When collection completes, fails, or is cancelled, the query releases a connection it borrowed. An active transaction retains its connection until it ends.
+To use a transaction, collect the `Flow` inside a `db.transactional` block, as in `firstOrders`. If the block only returns the `Flow`, the query runs after the transaction ends.
+
+Outside a transaction, the query holds one connection until the collection completes, fails, or is cancelled.

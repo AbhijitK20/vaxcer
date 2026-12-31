@@ -1,12 +1,11 @@
 package org.vaxcer.openapi
 
-import com.fasterxml.jackson.annotation.JsonIgnore
-import com.fasterxml.jackson.annotation.JsonProperty
 import org.vaxcer.core.pagination.PageRequest
 import org.vaxcer.web.annotation.CookieValue
 import org.vaxcer.web.annotation.FormField
 import org.vaxcer.web.annotation.Pagination
 import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.Produces
 import org.vaxcer.web.annotation.RateLimit
 import org.vaxcer.web.annotation.RequestBody
 import org.vaxcer.web.annotation.RequestHeader
@@ -18,6 +17,7 @@ import io.mockk.mockk
 import org.vaxcer.web.mvc.HandlerInfo
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpResponse
+import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.StandardHttpStatus
 import org.vaxcer.web.http.HttpMethod.GET
@@ -29,29 +29,62 @@ import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.junit.jupiter.api.Test
-import java.time.Instant
 import java.util.UUID
 import kotlin.reflect.KFunction
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
 
 class OpenApiGeneratorTest {
-    enum class Status { ACTIVE, CLOSED }
+    @Serializable
+    enum class Status { @SerialName("active") ACTIVE, @SerialName("closed") CLOSED }
+
+    @Serializable
     data class Page<T>(val items: List<T>, val next: String?)
+
+    @Serializable
+    @JvmInline
+    value class UserId(val value: Uuid)
+
+    @Serializable
     data class User(
-        val id: UUID,
-        @param:JsonProperty("display_name") val name: String,
+        val id: UserId,
+        @SerialName("display_name") val name: String,
         val status: Status,
         val createdAt: Instant,
         val manager: User? = null,
         val tags: Set<String> = emptySet(),
-        @get:JsonIgnore val internal: String = "",
+        @Transient val internal: String = "",
     )
+
     data class CreateUser(val name: String, val age: Int?)
+
+    @Serializable
     data class Groups<T>(val byName: Map<String, List<T?>?>, val latest: T)
+
+    @Serializable
+    sealed interface Result<out T>
+
+    @Serializable
+    @SerialName("success")
+    data class Success<T>(val value: T) : Result<T>
+
+    @Serializable
+    @SerialName("failure")
+    data class Failure(val message: String) : Result<Nothing>
+
+    @Serializable
+    sealed interface Lookup {
+        @Serializable data object Missing : Lookup
+        @Serializable data class Present<T>(val value: T) : Lookup
+    }
 
     class UserController {
         fun get(@PathVariable id: UUID, @RequestHeader("X-Tenant") tenant: String?, @CookieValue session: String): User = error("unused")
@@ -82,7 +115,17 @@ class OpenApiGeneratorTest {
         fun text(): Flow<String> = emptyFlow()
         fun bytes(): Flow<ByteArray> = emptyFlow()
 
+        @Produces("application/json; charset=UTF-8", "application/vnd.example+json", "application/pdf")
+        fun declaredBytes(): Flow<ByteArray> = emptyFlow()
+
+        @Produces("application/json", "Application/Vnd.Example+Json")
+        fun declaredText(): ResponseEntity<Flow<String>> = error("unused")
+
         fun groups(): Groups<Status?> = error("unused")
+
+        fun result(): Result<String> = error("unused")
+
+        fun lookup(): Lookup = error("unused")
 
         fun importUsers(@RequestBody users: Flow<CreateUser>): Flow<ServerSentEvent<String>> = emptyFlow()
     }
@@ -199,13 +242,14 @@ class OpenApiGeneratorTest {
 
     @Test
     fun `when a schema has generic or nullable fields then the document preserves their types and JSON names`() {
+        assertEquals(mapOf("type" to "string", "format" to "uuid"), at("components", "schemas", "UserId"))
         assertEquals(
             mapOf(
                 "type" to "object",
                 "properties" to mapOf(
-                    "id" to mapOf("type" to "string", "format" to "uuid"),
+                    "id" to mapOf("\$ref" to "#/components/schemas/UserId"),
                     "display_name" to mapOf("type" to "string"),
-                    "status" to mapOf("type" to "string", "enum" to listOf("ACTIVE", "CLOSED")),
+                    "status" to mapOf("type" to "string", "enum" to listOf("active", "closed")),
                     "createdAt" to mapOf("type" to "string", "format" to "date-time"),
                     "manager" to mapOf("anyOf" to listOf(mapOf("\$ref" to "#/components/schemas/User"), mapOf("type" to "null"))),
                     "tags" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "uniqueItems" to true),
@@ -233,13 +277,37 @@ class OpenApiGeneratorTest {
     }
 
     @Test
+    fun `a sealed response binds the handler type arguments to its variants`() {
+        val router = Router()
+        router.documentedRoute(UserController::class, GET, "/result", UserController()::result)
+        val doc = OpenApiGenerator().generate(router.routes)
+        val base = at("components", "schemas", "ResultString", source = doc) as Map<*, *>
+        val mapping = mapOf("success" to "#/components/schemas/SuccessString", "failure" to "#/components/schemas/Failure")
+        assertEquals(mapOf("propertyName" to "type", "mapping" to mapping), base["discriminator"])
+        assertEquals(mapping.values.toSet(), (base["oneOf"] as List<*>).map { (it as Map<*, *>)["\$ref"] }.toSet())
+        assertEquals(mapOf("type" to "string"), at("components", "schemas", "SuccessString", "properties", "value", source = doc))
+    }
+
+    @Test
+    fun `an unbound sealed subtype leaves neither partial alternatives nor unused components`() {
+        val router = Router()
+        router.documentedRoute(UserController::class, GET, "/lookup", UserController()::lookup)
+        val doc = OpenApiGenerator().generate(router.routes)
+        val schemas = at("components", "schemas", source = doc) as Map<*, *>
+        assertEquals(setOf("Lookup"), schemas.keys)
+        val base = schemas["Lookup"] as Map<*, *>
+        assertNull(base["oneOf"])
+        assertNull(base["discriminator"])
+    }
+
+    @Test
     fun `nullable generic values remain nullable inside collections and enum constraints`() {
         val router = Router()
         router.documentedRoute(UserController::class, GET, "/groups", UserController()::groups)
         val doc = OpenApiGenerator().generate(router.routes)
-        val nullableStatus = mapOf("type" to listOf("string", "null"), "enum" to listOf("ACTIVE", "CLOSED", null))
+        val nullableStatus = mapOf("type" to listOf("string", "null"), "enum" to listOf("active", "closed", null))
         assertEquals(nullableStatus, at("components", "schemas", "GroupsStatus", "properties", "latest", source = doc))
-        assertEquals(listOf("byName"), at("components", "schemas", "GroupsStatus", "required", source = doc))
+        assertEquals(listOf("byName", "latest"), at("components", "schemas", "GroupsStatus", "required", source = doc))
         assertEquals(mapOf("type" to listOf("array", "null"), "items" to nullableStatus),
             at("components", "schemas", "GroupsStatus", "properties", "byName", "additionalProperties", source = doc))
     }
@@ -320,17 +388,45 @@ class OpenApiGeneratorTest {
             val doc = OpenApiGenerator(version).generate(router.routes)
             fun content(path: String) = at("paths", path, "get", "responses", "200", "content", source = doc) as Map<*, *>
             for ((path, default) in mapOf("/users" to "application/json", "/text" to "text/plain", "/bytes" to "application/octet-stream")) {
-                assertEquals(listOf(default, "text/event-stream", "application/x-ndjson"), content(path).keys.toList())
+                assertEquals(listOf(default, "application/json", "text/event-stream", "application/x-ndjson").distinct(), content(path).keys.toList())
             }
+            val bytes = arraySchema(mapOf("type" to "integer", "format" to "int32"))
+            assertEquals(mapOf("schema" to arraySchema(mapOf("type" to "string"))), content("/text")["application/json"])
+            assertEquals(mapOf("schema" to arraySchema(bytes)), content("/bytes")["application/json"])
             if (version == "3.1.0") {
                 assertEquals(emptyMap<String, Any?>(), content("/users")["application/x-ndjson"])
             } else {
                 assertEquals(mapOf("itemSchema" to mapOf("\$ref" to "#/components/schemas/User")), content("/users")["application/x-ndjson"])
-                assertEquals(mapOf("itemSchema" to mapOf("type" to "string", "contentEncoding" to "base64")), content("/bytes")["application/x-ndjson"])
+                assertEquals(mapOf("itemSchema" to bytes), content("/bytes")["application/x-ndjson"])
                 assertEquals("object", at("paths", "/users", "get", "responses", "200", "content", "text/event-stream", "itemSchema", "type", source = doc))
             }
         }
     }
+
+    @Test
+    fun `declared JSON stream formats keep their media type and share the array schema`() {
+        val router = Router()
+        val controller = UserController()
+        router.documentedRoute(UserController::class, GET, "/bytes", controller::declaredBytes)
+        router.documentedRoute(UserController::class, GET, "/text", controller::declaredText)
+        for (version in listOf("3.1.0", "3.2.0", "3.2.1")) {
+            val doc = OpenApiGenerator(version).generate(router.routes)
+            fun content(path: String) = at("paths", path, "get", "responses", "200", "content", source = doc)
+            val bytes = mapOf("schema" to arraySchema(arraySchema(mapOf("type" to "integer", "format" to "int32"))))
+            val text = mapOf("schema" to arraySchema(mapOf("type" to "string")))
+            assertEquals(
+                mapOf(
+                    "application/json; charset=UTF-8" to bytes,
+                    "application/vnd.example+json" to bytes,
+                    "application/pdf" to emptyMap<String, Any?>(),
+                ),
+                content("/bytes"),
+            )
+            assertEquals(mapOf("application/json" to text, "Application/Vnd.Example+Json" to text), content("/text"))
+        }
+    }
+
+    private fun arraySchema(items: Map<String, Any?>) = mapOf("type" to "array", "items" to items)
 
     @Test
     fun `an unsupported specification version is rejected`() {

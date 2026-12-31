@@ -16,7 +16,7 @@ dependencies {
 }
 ```
 
-This example assumes you have [generated the Java and Kotlin gRPC sources](https://grpc.io/docs/languages/kotlin/basics/) for this contract. The dependency supplies the runtime libraries. Run the code generators in your build or import a module with the generated code.
+[Generate the Java and Kotlin gRPC sources](https://grpc.io/docs/languages/kotlin/basics/) for this contract. Run the code generators in your build or add a module with the generated code. `vaxcer-grpc` supplies only the runtime libraries.
 
 ```proto
 syntax = "proto3";
@@ -31,7 +31,7 @@ service Echo {
 }
 ```
 
-Set the server address and the client named `echo` in `application.toml`. This example uses plaintext on the loopback interface.
+Set the server port and the client named `echo` in `profile.toml`. This example uses plaintext on the loopback interface. Clients use TLS by default, so the example sets `plaintext = true`.
 
 ```toml
 [vaxcer.grpc]
@@ -43,6 +43,8 @@ target = "127.0.0.1:9090"
 plaintext = true
 deadline = "3s"
 ```
+
+By default, the dedicated port accepts connections only on `127.0.0.1`. To accept connections from other machines, change `vaxcer.grpc.host` and configure TLS with `certificate-chain` and `private-key`. [Configuration reference](../reference/configuration#grpc)
 
 Annotate the implementation with `@Service` so that the container registers it as a Vaxel. The server binds each `BindableService` Vaxel. Register the generated client with `grpcClient` and the same name as the configuration section.
 
@@ -86,11 +88,11 @@ Run `main`. The unary call prints `hello` once. The stream prints it twice. You 
 
 Use a `suspend` function for a single response. Use `Flow<Message>` for a stream of requests, responses, or both. Cancelling the client coroutine or stopping collection cancels the RPC. The server coroutine receives cancellation. Release resources in `finally`.
 
-The deadline starts with each call and covers the entire stream. A shorter deadline on the stub takes precedence. The container closes the channel at shutdown.
+The default `deadline` is 10 seconds. It starts with each call and covers the entire stream. A shorter deadline on the stub takes precedence. The container closes the channel at shutdown.
 
 ## Share the HTTP/2 port {#shared-port}
 
-Replace the server settings in `application.toml` with the following sections. Change the client target to the HTTP address, such as `127.0.0.1:8080`.
+Replace the server settings in `profile.toml` with the following sections. Change the client target to the HTTP address, such as `127.0.0.1:8080`.
 
 ```toml
 [vaxcer.server.http2]
@@ -101,7 +103,10 @@ enabled = true
 share-port = true
 ```
 
-The server selects gRPC for each native gRPC stream before it buffers HTTP bodies. Other streams use the HTTP pipeline. Shared streams use the [HTTP server's TLS settings](./server) and count toward its concurrency limit. Remove `plaintext = true` on the client when using TLS. The [configuration reference](../reference/configuration#grpc) lists the certificate settings for a dedicated listener.
+The HTTP server still handles requests other than gRPC. On a shared port, these HTTP server settings apply.
+
+- [HTTPS settings](./server#https). Omit `vaxcer.grpc.certificate-chain` and `private-key`. If you use TLS, remove `plaintext = true` on the client.
+- The [concurrent request limit](./server#concurrency). At the limit, the server closes new gRPC streams. The limit does not apply to a dedicated port.
 
 ## Authenticate calls {#authentication}
 
@@ -114,7 +119,7 @@ path = "/demo.Echo/Say"
 access = "AUTHENTICATED"
 ```
 
-Send the token in the `authorization` metadata field. Use `currentPrincipalOrNull()` in the service. Missing or invalid credentials return `UNAUTHENTICATED`. A verified caller without a matching rule or the required permissions gets `PERMISSION_DENIED`. HTTP filters do not run for RPCs. Register gRPC `ServerInterceptor` and `ClientInterceptor` Vaxels for custom behavior.
+Send the token in the `authorization` metadata field. Call `currentPrincipalOrNull()` in the service to read the principal. Missing or invalid credentials return `UNAUTHENTICATED`. A verified caller without a matching rule or the required permissions gets `PERMISSION_DENIED`. HTTP filters do not run for RPCs. To intercept calls, register gRPC `ServerInterceptor` and `ClientInterceptor` Vaxels.
 
 ## Check the service {#operations}
 

@@ -14,14 +14,26 @@ Use a filter for work that applies to every request. Use an interceptor when the
 
 Register filters and interceptors as Vaxels. When there are several of the same kind, use `@Order` or `Ordered` to set their order. The default is 0. Lower values run first.
 
-Application filters cannot log requests rejected at the [server's concurrent request limit](./server#concurrency).
+Filters do not run for requests rejected at the [server's concurrent request limit](./server#concurrency).
 
 ## WebFilter
 
+This filter logs the time spent on each request.
+
 ```kotlin
+import org.slf4j.LoggerFactory
+import org.vaxcer.core.Component
+import org.vaxcer.core.Order
+import org.vaxcer.web.filter.FilterChain
+import org.vaxcer.web.filter.WebFilter
+import org.vaxcer.web.http.HttpRequest
+import org.vaxcer.web.http.HttpResponse
+
 @Component
 @Order(10)
 class TimingFilter : WebFilter {
+    private val log = LoggerFactory.getLogger(TimingFilter::class.java)
+
     override suspend fun filter(request: HttpRequest, chain: FilterChain): HttpResponse {
         val start = System.nanoTime()
         val response = chain.proceed(request)
@@ -31,13 +43,24 @@ class TimingFilter : WebFilter {
 }
 ```
 
-If a filter returns a response without calling `chain.proceed`, the remaining filters and handler do not run. To register a filter directly, use `runVaxcer<App> { filter(MyFilter()) }`.
+If a filter returns a response without calling `chain.proceed`, the remaining filters and handler do not run. To register a filter that is not a Vaxel, use `runVaxcer<App> { filter(MyFilter()) }`.
 
 To limit the number of requests per client, see [Rate limiting](./rate-limiting).
 
 ## HandlerInterceptor
 
+This interceptor applies only to handlers with `@RequiresRole` and returns 403 for a request without the role. `AuthService` is a type that your application implements.
+
 ```kotlin
+import org.vaxcer.core.Component
+import org.vaxcer.web.error.ResponseStatusException
+import org.vaxcer.web.http.HttpRequest
+import org.vaxcer.web.http.HttpResponse
+import org.vaxcer.web.http.HttpStatus
+import org.vaxcer.web.mvc.HandlerChain
+import org.vaxcer.web.mvc.HandlerInfo
+import org.vaxcer.web.mvc.HandlerInterceptor
+
 annotation class RequiresRole(val value: String)
 
 @Component
@@ -53,11 +76,11 @@ class RoleInterceptor(private val auth: AuthService) : HandlerInterceptor {
 }
 ```
 
-This interceptor applies only to handlers with `@RequiresRole`. `findAnnotation` checks the handler function first and then its controller class.
+`findAnnotation` checks the handler function first and then its controller class.
 
 ## CORS
 
-To allow browser requests from `https://app.example.com`, specify the origin and allowed methods. This example also lets the browser read the `X-Request-Id` response header.
+The CORS filter is off by default. To allow browser requests from another origin, `https://app.example.com`, turn it on and specify the origin and HTTP methods. `allowed-methods` defaults to `GET`, `HEAD`, and `POST`. List the response headers that browser scripts can read in `exposed-headers`. [CORS configuration keys](/en/reference/configuration#server)
 
 ```toml
 [vaxcer.server.cors]
@@ -72,8 +95,7 @@ max-age = "30m"
 
 To configure an origin in code, use `runVaxcer<App> { cors(CorsConfig(allowedOrigins = setOf("https://app.example.com"))) }`.
 
-The CORS filter runs before filters with the default order. It responds directly to a browser's `OPTIONS` request when it includes `Origin` and `Access-Control-Request-Method`.
-
-With an explicit origin list, the filter includes `Origin` in `Vary` on ordinary responses, even for requests without an `Origin` header. It preserves an existing `Vary: *`. If the request's origin is on the list, the filter returns it in `Access-Control-Allow-Origin`.
-
-To allow all origins, set `allowed-origins = ["*"]` and `allow-credentials = false`. Ordinary responses then carry `Access-Control-Allow-Origin: *` even when the request has no `Origin` header. Combining the wildcard with `allow-credentials = true` stops the application at startup.
+- The CORS filter runs before filters with the default order and responds to the browser's preflight requests itself. It returns 403 for a preflight request with an origin, method, or header that is not allowed.
+- Other requests from an origin that is not allowed still reach the handler. The response has no `Access-Control-Allow-Origin`, so the browser prevents scripts from reading it. Do not use CORS as access control.
+- With an origin list, the filter adds `Origin` to the `Vary` header of responses. A shared cache keeps one response for each origin.
+- To allow all origins, set `allowed-origins = ["*"]` and `allow-credentials = false`. The application does not start if you combine the wildcard with `allow-credentials = true`.

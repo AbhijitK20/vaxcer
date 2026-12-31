@@ -1,6 +1,6 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
-import { resolveExportedMarkdownLinks } from './markdown-links.mts'
+import { docsOrigin, pageConfig } from './pages.mts'
 
 function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   const label = (ko: string, en: string) => locale === 'ko' ? ko : en
@@ -26,6 +26,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
       text: label('시작', 'Getting started'),
       items: [
         page('/guide/getting-started', '시작하기', 'Getting started'),
+        page('/guide/project-templates', 'GitHub 템플릿', 'GitHub templates'),
         page('/guide/project-cli', '프로젝트 생성 CLI', 'Project generator'),
         page('/guide/execution-model', '실행 모델', 'Execution model'),
       ],
@@ -62,7 +63,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/configuration', '설정', 'Configuration'),
         page('/guide/local-cache', '조회 캐시', 'Caching lookups'),
         page('/guide/application-modes', '애플리케이션 실행 모드', 'Application modes'),
-        page('/guide/startup', '시작 로그', 'Startup logs'),
+        page('/guide/startup', '시작 로그와 배너', 'Startup logs and banners'),
         page('/guide/shell', '셸과 명령어', 'Shell and commands'),
         page('/guide/devtools', '애플리케이션 진단', 'Application diagnostics'),
         page('/guide/background-jobs', '백그라운드 작업', 'Background jobs'),
@@ -141,7 +142,6 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   ]
 }
 
-const docsOrigin = 'https://vaxcer.org'
 const development = process.env.VAXCER_DOCS_CHANNEL === 'dev'
 const releaseBase = '/'
 const developmentBase = releaseBase + 'dev/'
@@ -178,7 +178,7 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'brand/vaxcer-icon.svg' }]],
   cleanUrls: true,
   lastUpdated: true,
-  buildEnd: config => resolveExportedMarkdownLinks(config, docsOrigin),
+  ...pageConfig(development),
   vite: {
     plugins: [llmstxt({
       domain: docsOrigin,

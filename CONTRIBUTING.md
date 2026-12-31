@@ -68,7 +68,7 @@ Each push to `main` updates the development guides in [English](https://vaxcer.o
 
 The site root serves the guides and CLI archives from the highest stable tag. When a stable `vX.Y.Z` tag uploads successfully, CD builds its guides and both CLI archives from that tag. If the upload fails, the next push to `main` can still deploy that tag. Snapshot and prerelease uploads do not update the stable site. Run CD manually on `main` only to upload a snapshot.
 
-To check the documentation, use Node.js 24 and build the site. The build fails on dead links.
+To check the documentation, use Node.js 24 and build the site. The build fails on links to missing pages. It does not check heading anchors.
 
 ```sh
 cd docs
@@ -81,7 +81,8 @@ npm run build
 Use the [compatibility policy](docs/en/reference/compatibility.md) when you prepare the release notes.
 
 - [ ] Review the ABI diff and check existing Kotlin calls for overload ambiguity.
-- [ ] List deprecated or removed APIs, their replacements, and the release that announced each removal.
+- [ ] List deprecated or removed APIs, their replacements, and the announcement and removal versions.
+- [ ] For package moves or module mergers, show how to update imports and dependencies. List what to recompile.
 - [ ] Document renamed keys, environment variables, module coordinates, and changes to the minimum JDK, Kotlin, or KSP version.
 - [ ] Explain any exception to the notice period and the action users must take. Check both languages.
 
@@ -97,8 +98,8 @@ git commit -s
 
 Select your branches on GitHub. To open the pull request form with a template, add its filename to the compare URL, as in `/compare/main...my-branch?quick_pull=1&template=with_issue.md`.
 
-- **With a related issue**, use [with_issue.md](.github/PULL_REQUEST_TEMPLATE/with_issue.md). Under **Related issue**, enter the issue number or URL.
-- **Without a related issue**, use [without_issue.md](.github/PULL_REQUEST_TEMPLATE/without_issue.md). Under **Motivation**, explain what prompted the change.
+- With a related issue, use [with_issue.md](.github/PULL_REQUEST_TEMPLATE/with_issue.md). Under `Related issue`, enter the issue number or URL.
+- Without a related issue, use [without_issue.md](.github/PULL_REQUEST_TEMPLATE/without_issue.md). Under `Motivation`, explain what prompted the change.
 
 In both templates, summarize the change and list the checks you ran and their results. CI runs the Gradle build, the documentation build, and the native image check on each pull request.
 

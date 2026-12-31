@@ -4,16 +4,21 @@ description: Build a native executable with GraalVM and register reflection meta
 
 # Native images
 
-In the [getting-started application](./getting-started), add [KSP](./ksp) and the GraalVM Native Build Tools plugin to `build.gradle.kts`. The build uses metadata from the framework JAR and metadata that KSP generates for the app. You can skip the tracing agent for this example.
+To build your app as a native executable that runs without a JVM, add [KSP](./ksp) and the GraalVM Native Build Tools plugin to `build.gradle.kts` in the [getting-started example](./getting-started). vaxcer and KSP supply the reflection metadata, so this example does not need the GraalVM tracing agent.
 
 ```kotlin
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("com.google.devtools.ksp") version "2.3.15"
-    id("org.graalvm.buildtools.native") version "1.1.20"
+    kotlin("plugin.serialization") version "2.5.0"
+    id("com.google.devtools.ksp") version "2.3.16"
+    id("org.graalvm.buildtools.native") version "1.1.21"
+    application
 }
 
+repositories { mavenCentral() }
+
 kotlin { jvmToolchain(25) }
+application { mainClass.set("com.example.AppKt") }
 
 dependencies {
     implementation("org.vaxcer:vaxcer:1.5.0")
@@ -38,7 +43,7 @@ export JAVA_HOME="$GRAALVM_HOME"
 ./build/native/nativeCompile/app
 ```
 
-With the executable running on its default port, send a request from another terminal.
+Send a request from another terminal.
 
 ```sh
 curl http://localhost:8080/greet/kim
@@ -48,18 +53,14 @@ curl http://localhost:8080/greet/kim
 {"message":"hello, kim"}
 ```
 
-On GraalVM 25, `vaxcer-metrics` supports Prometheus scraping and `vaxcer-security` supports HTTPS public key retrieval. The security module registers the HTTPS protocol at build time for JWKS requests.
-
-With a PLAINTEXT broker, `vaxcer-data-kafka` was verified in a native image for two tasks.
-
-- A KSP-registered subscription receives messages with the default byte-array serialization and commits offsets.
-- A KSP-registered fixed-delay worker injects `KafkaTopicInspector` and reads topic IDs and partition offsets. [Register a fixed-delay worker](./background-jobs#fixed-delay-jobs)
+## Verified features {#verified}
 
 CI builds `samples/native-check` in a GraalVM 25 container, then sends HTTP requests to the native executable to check these features.
 
-- **Documentation and serialization** — OpenAPI document generation and annotations, and serialization of Kotlin collections, `Pair`, and `Triple`.
-- **Request and response bodies** — XML, YAML, CBOR, and Smile [requests and responses](./formats), CSV responses, file and ZIP downloads, and HTML rendered from a `View`.
-- **Server behavior** — h2c HTTP/2 and its concurrent stream setting, multipart temporary files, streaming body read timeouts, static file `ETag`, `Range`, and precompressed files, WebSocket permessage-deflate, and graceful shutdown.
+- OpenAPI document generation and annotations, and serialization of Kotlin collections, `Pair`, and `Triple`
+- JSON and CBOR [requests and responses](./formats), CSV responses, file and ZIP downloads, and HTML rendered from a `View`
+- Unencrypted HTTP/2 (h2c) and its concurrent stream setting, read timeouts for streaming bodies, and graceful shutdown
+- Multipart temporary files, `ETag` and `Range` for static files, precompressed files, and WebSocket compression (permessage-deflate)
 
 To run the same checks locally, run these commands from the repository root.
 
@@ -68,25 +69,36 @@ docker build -f samples/native-check/Dockerfile -t vaxcer-native-check .
 docker run --rm vaxcer-native-check
 ```
 
+This table shows what was verified for each module. CI does not check these items.
+
+| Module | Verified scope |
+|---|---|
+| `vaxcer-metrics` | Prometheus scraping |
+| `vaxcer-security` | HTTPS public key retrieval. The module adds the HTTPS URL protocol option |
+| `vaxcer-data-kafka` | With a PLAINTEXT broker: subscribing to byte-array messages and committing offsets, and reading topic IDs and partition offsets with `KafkaTopicInspector` in a [fixed-delay worker](./background-jobs#fixed-delay-jobs) |
+| `vaxcer-data`, `vaxcer-data-redis` | Not verified |
+
 ## Metadata coverage
 
-KSP includes the following types in the application metadata.
+KSP includes the following types in the app metadata.
 
 - Components, controllers, `@ConfigurationProperties` classes, and `@Vaxel` return types
-- Parameter and return types of handlers and `@HttpClient` methods, types reached recursively through their properties, and subclasses of sealed classes
-- Classes named in annotation arguments of handlers, such as `Problem` in `@ApiResponse(type = Problem::class)`
+- Parameter and return types of handlers, `@Command` functions, `@Select` methods, and `@HttpClient` methods
+- Property types and type arguments of those types, and subclasses of `sealed` classes, including nested types
+- Classes used in annotation arguments of handlers, such as `Problem` in `@ApiResponse(type = Problem::class)`
+- Companion objects of the `@Serializable` classes found above
 - Proxies for `@HttpClient` interfaces
 
-vaxcer-web registers the Kotlin standard types that Jackson reads by reflection: `Pair`, `Triple`, unsigned integers, ranges, `IndexedValue`, `Regex`, `Uuid`, `kotlin.time.Instant`, and internal collection classes of the standard library. The image includes only the types that the application uses.
+In modules with classes that the default [JSON codec](./json) reads or writes, apply the serialization plugin and annotate those classes with `@Serializable`.
 
-Register metadata for types you access through reflection if they do not appear in function declarations. Examples include objects sent inside a `Map<String, Any>` and classes loaded through `Class.forName`. Libraries that use reflection internally also need metadata.
+If you use a type through reflection and it does not appear in a function declaration, register its metadata yourself. Examples are objects sent inside a `Map<String, Any>` and classes loaded with `Class.forName`. Save the metadata as `reachability-metadata.json` under `src/main/resources/META-INF/native-image/`.
 
-Save the metadata file as `reachability-metadata.json` under `src/main/resources/META-INF/native-image/`. You can also enable `metadataRepository` in Native Build Tools.
+Libraries that use reflection also need metadata. If a library does not include it, enable `metadataRepository` in Native Build Tools to look for published metadata.
 
 ## Limitations
 
-- The framework includes files under `static/` on the classpath in the image. If `vaxcer.static.locations` names another `classpath:` location, register that path in your resource metadata.
-- Classpath scanning is unavailable. Startup fails if there are no generated definitions.
-- In a native image, `vaxcer.server.transport = "auto"` selects NIO. You can select epoll or kqueue explicitly. Each launch then extracts native libraries to temporary files, adding several hundred milliseconds to startup.
-- Logback supports the Console, File, RollingFile, and Async appenders. Add metadata for other appenders.
-- Native image support for `vaxcer-data` and `vaxcer-data-redis` has not been verified.
+- Files under `static/` on the classpath are included in the image automatically. If `vaxcer.static.locations` names another `classpath:` location, register that path in your resource metadata.
+- vaxcer cannot scan the classpath. The app fails to start if there are no Vaxel definitions generated by KSP.
+- In a native image, `vaxcer.server.transport = "auto"` selects NIO. If you select epoll or kqueue explicitly, each launch extracts the native library to a temporary file and startup takes several hundred milliseconds longer.
+- For [HTTP/3](./server#http3), add `netty-codec-http3` and the `netty-codec-native-quic` JAR for the target platform to your dependencies. GraalVM reads JNI metadata from that JAR, so it must be on the build classpath even with NIO.
+- The Console, File, RollingFile, and Async appenders of Logback work. Add metadata for other appenders.

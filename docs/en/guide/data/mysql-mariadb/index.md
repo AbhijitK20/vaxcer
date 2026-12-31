@@ -1,8 +1,10 @@
 ---
-description: Select a MySQL or MariaDB R2DBC URL for vaxcer, Exposed, or Komapper
+description: Configure a MySQL or MariaDB connection pool for vaxcer, Exposed, or Komapper
 ---
 
 # MySQL / MariaDB
+
+Choose vaxcer, Exposed, or Komapper and connect it to MySQL or MariaDB. The examples in this guide connect to the `app` database on a local server.
 
 ## Choose a data access API
 
@@ -14,14 +16,7 @@ description: Select a MySQL or MariaDB R2DBC URL for vaxcer, Exposed, or Komappe
 
 ## Configure the connection
 
-Add the dependencies for your database from the guide you selected. In `src/main/resources/application.toml`, set `vaxcer.data.datasource.url` to a URL for the driver you installed.
-
-| Database | URL for a local database named `app` |
-| --- | --- |
-| MySQL | `r2dbc:mysql://localhost:3306/app` |
-| MariaDB | `r2dbc:mariadb://localhost:3306/app` |
-
-This configuration uses MySQL. For MariaDB, use the MariaDB URL from the table. Before starting the application, set the `DB_PASSWORD` environment variable to the password for the `app` account.
+Add the dependencies for your database from the guide you chose to `build.gradle.kts`, and set the connection details in `src/main/resources/profile.toml`. This configuration is for MySQL. For MariaDB, change `url` to `r2dbc:mariadb://localhost:3306/app`.
 
 ```toml
 [vaxcer.data.datasource]
@@ -33,6 +28,8 @@ password = "${DB_PASSWORD}"
 max-size = 20
 ```
 
-With the URL set, you can inject `Database` or `DatabaseClient`. By default, vaxcer opens a connection and checks it at startup. If it cannot reach the database, the application fails to start. To skip the startup check, set `vaxcer.data.datasource.fail-fast` to `false`. [Pool and connection settings](/en/reference/configuration#data-datasource)
+Before you start the application, set the `DB_PASSWORD` environment variable to the password of the `app` account.
 
-To apply schema changes before the server starts, [configure Flyway](../flyway).
+With the URL set, you can inject `Database` and `DatabaseClient`. By default, the application checks the database connection at startup and does not start if it cannot connect. To skip this check, set `vaxcer.data.datasource.fail-fast` to `false`. [Start without a database](../rdb/#local-startup) · [Connection pool settings](/en/reference/configuration#data-datasource)
+
+To apply schema changes before the server starts, set up [Flyway migrations](../flyway).

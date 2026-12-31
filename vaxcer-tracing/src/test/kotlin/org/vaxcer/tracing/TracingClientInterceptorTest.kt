@@ -10,7 +10,9 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import org.vaxcer.web.client.WebClient
 import org.vaxcer.web.client.WebClientRequestException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import kotlin.test.assertEquals
@@ -69,5 +71,17 @@ class TracingClientInterceptorTest {
         assertEquals("https://api.example.com:8443/users", attributes["url.full"])
         assertEquals("api.example.com", attributes["server.address"])
         assertEquals(8443L, attributes["server.port"])
+    }
+
+    @Test
+    fun `when the caller cancels then the client span status stays unset`() {
+        WebClient.create().use { client ->
+            val request = client.get("https://api.example.com/users")
+            val interceptor = TracingClientInterceptor(openTelemetry)
+            runBlocking {
+                withTimeoutOrNull(10) { interceptor.intercept(request) { awaitCancellation() } }
+            }
+        }
+        assertEquals(StatusCode.UNSET, exporter.finishedSpanItems.single().status.statusCode)
     }
 }

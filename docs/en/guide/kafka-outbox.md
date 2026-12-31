@@ -4,18 +4,20 @@ description: Store business changes and Kafka events in one SQL transaction and 
 
 # Publish events from a SQL outbox to Kafka
 
-To publish an event when you create an order, save the order and its event in the same SQL transaction with `KafkaOutbox`. If the app stops just after commit, the relay can read the pending event when it restarts. If you roll back the order, the event rolls back with it.
+To publish a Kafka event only after a SQL transaction commits, save the business data and the event in the same transaction with `KafkaOutbox`. If the transaction rolls back, the event rolls back with it. If the app stops just after the commit, the relay publishes the pending event when it restarts.
+
+**The same event can be published more than once.** [Identify duplicates](#handle-failed-and-duplicate-deliveries) in the consumer.
 
 ## Configure storage and Kafka
 
-Add `vaxcer-data-kafka`, `vaxcer-data`, and your database's R2DBC driver. Configure the [database connection](./data/rdb/) and the [Kafka publisher](./messaging). Keep the default `acks=all` so the relay waits for acknowledgment from the in-sync replicas before deleting an event.
+Add `vaxcer-data-kafka`, `vaxcer-data`, and your database's R2DBC driver. Configure the [database connection](./data/rdb/) and the [Kafka publisher](./messaging). Keep the default `acks=all` for the publisher. With `acks=1`, the event row can be deleted and the message lost if the leader stops before replication.
 
 ```kotlin
 implementation("org.vaxcer:vaxcer-data-kafka:1.5.0")
 implementation("org.vaxcer:vaxcer-data:1.5.0")
 ```
 
-Add these statements to a database migration. They create the PostgreSQL outbox table and the `orders` table used in the example.
+Add these statements to a [database migration](./data/flyway). They create the PostgreSQL outbox table and the `orders` table used in the example.
 
 ```sql
 CREATE TABLE vaxcer_kafka_outbox (
@@ -31,11 +33,11 @@ CREATE TABLE orders (id BIGINT PRIMARY KEY);
 
 On MySQL 8.0 or later and MariaDB 10.6 or later, use InnoDB tables. Change the `sequence_id` declaration to `BIGINT AUTO_INCREMENT PRIMARY KEY` and use `LONGBLOB` for both `BYTEA` columns. `KafkaOutbox` does not support SQL Server or Oracle.
 
-The application account needs `INSERT`, `SELECT`, and `DELETE` privileges on the outbox table. The relay locks a row with `SELECT … FOR UPDATE SKIP LOCKED`. On PostgreSQL, this query also requires `UPDATE` on at least one column of the outbox table. [PostgreSQL privileges](https://www.postgresql.org/docs/current/ddl-priv.html)
+The app account needs `INSERT`, `SELECT`, and `DELETE` privileges on the outbox table. The relay locks rows with `SELECT … FOR UPDATE SKIP LOCKED`, so on PostgreSQL the account also needs `UPDATE` on at least one column of this table. [PostgreSQL privileges](https://www.postgresql.org/docs/current/ddl-priv.html)
 
 ## Save an event with the business change
 
-Call `enqueue` on the same database, inside the transaction that saves the order. It fails without an active transaction and returns the event UUID on success. If you already have a UUID, pass it as `eventId`. The message key and payload are byte arrays. To send a deletion marker (tombstone) for a key, supply that key and a null payload.
+Call `enqueue` inside the transaction that saves the order. Without an active transaction, it throws `IllegalStateException`.
 
 ```kotlin
 import org.vaxcer.core.Service
@@ -52,9 +54,11 @@ class Orders(private val db: DatabaseClient, private val outbox: KafkaOutbox) {
 }
 ```
 
+`enqueue` returns the UUID of the event. If you already have a UUID, pass it as `eventId`. To send a deletion marker (tombstone) for a key, supply that key and a `null` payload.
+
 ## Relay pending events
 
-Register the outbox and a [fixed-delay worker](./background-jobs#fixed-delay-jobs). Each call to `publishPending` sends at most `limit` events and returns the number of rows removed. Call it outside the business transaction.
+Register the outbox and a [fixed-delay worker](./background-jobs#fixed-delay-jobs). The worker publishes pending events with a delay of 1 second between runs. Each call to `publishPending` publishes at most `limit` events and returns the number of rows deleted. Call it outside a transaction.
 
 ```kotlin
 import org.vaxcer.core.ApplicationWorker
@@ -79,10 +83,18 @@ class OutboxConfiguration {
 }
 ```
 
-The relay uses one SQL connection per delivery. It locks the row until Kafka acknowledges the message and the database commits the deletion. Concurrent relays skip rows locked by other relays, so events can arrive in a different order than you saved them, even for the same Kafka key.
+The relay publishes one event at a time. It locks the row and uses one SQL connection until Kafka acknowledges the message and the row deletion commits. When you size the connection pool, add one connection for each active relay.
+
+### Event order
+
+Each app instance runs its own relay. Concurrent relays skip rows that other relays locked, so events can arrive in a different order than you saved them, even for the same key. To let only one relay publish at a time, set [`lock`](./background-jobs#job-lock) on `fixedDelayWorker`.
+
+Even a single relay skips events that are not committed yet. Events from concurrent transactions can therefore be published in a different order than they were saved.
 
 ## Handle failed and duplicate deliveries
 
-If publishing fails, the relay stops the current batch. The row stays in the table for the next run. With a single relay, one row that keeps failing can delay every row behind it. Check the worker log for the failing record or a broker error. When you size the SQL pool, account for one connection per active relay. The producer delivery timeout limits how long a send can wait for Kafka.
+If publishing fails, the relay logs the error and stops the current run. The row stays in the table, and the next run publishes it again. The number of retries is not limited. If one event keeps failing, the events behind it are not published either, so check the worker log for the cause.
 
-If the app stops after Kafka accepts a message but before the database commits the deletion, the next run can send the event again. The `vaxcer-event-id` header carries the same UTF-8 UUID on every attempt. To handle an event only once, record its ID in a column with a unique constraint. Apply the consumer’s database change in the same transaction only if the ID is new.
+To change how long a send waits for Kafka, set `"delivery.timeout.ms"` in [`producer-properties`](./messaging#kafka-client-settings). The Kafka default is 2 minutes.
+
+If the app stops after Kafka accepts a message but before the row deletion commits, the next run sends the event again. The `vaxcer-event-id` header of the repeated message has the same UUID as a UTF-8 string. In the consumer, record this ID in a column with a unique constraint. Change the business data in the same transaction only if the ID is new.

@@ -1,24 +1,30 @@
 ---
-description: Document OpenAPI responses with annotations, reference shared schemas, and edit generated documents in Kotlin
+description: Add OpenAPI descriptions and response examples with annotations, reuse schemas, and edit generated documents in Kotlin
 ---
 
 # Customize a generated OpenAPI document
 
-Use controller annotations to add descriptions and response examples to a document that Vaxcer generates from routes. Register an `OpenApiDocumentCustomizer` to define schemas or edit fields across the document. First, [enable OpenAPI document generation](./openapi) in your application.
+[Enable OpenAPI document generation](./openapi), then use controller annotations to add descriptions and response examples. Register an `OpenApiDocumentCustomizer` to define schemas or edit fields across the document.
 
 If the application serves an existing contract with `vaxcer.openapi.source`, edit the JSON file directly.
 
 ## Add descriptions and examples to a controller {#annotations}
 
-Use annotations from `org.vaxcer.openapi` to document a controller. This example assumes the application provides an `OrderService` with `get(id)` and `save(order)` methods.
+This controller adds a description and a 404 response example to the operation that gets an order. `OrderService` is a type that your application implements.
 
 ```kotlin
+import kotlinx.serialization.Serializable
+import org.vaxcer.openapi.*
+import org.vaxcer.web.annotation.*
+
+@Serializable
 @Schema(description = "An order")
 data class Order(
     @param:Schema(description = "Order number", example = "A-1001") val id: String,
     @param:Schema(example = "3") val quantity: Int,
 )
 
+@Serializable
 data class Problem(val message: String)
 
 @Controller
@@ -47,15 +53,19 @@ class OrderController(private val orders: OrderService) {
 | Annotation | Target | Document content |
 |---|---|---|
 | `@ApiOperation` | Controller function | `summary` and `description` describe the operation. `tags` replace the default tag, the controller name. `requestBodyRef` sets the schema reference for a JSON request body. |
-| `@ApiResponse` | Controller function | Replaces the generated response for the same status. Use `type` or `ref` for a JSON body schema, `content` for media types and named examples, and `headers` for response headers. Omit all body options to document a response without a body. For 1xx, 204, 205, and 304 responses, the document ignores the body options and keeps the description and headers. [Infer the body from the return type](#infer-return-type) |
+| `@ApiResponse` | Controller function | Replaces the response for that status. Set `type` or `ref` for a JSON schema, `content` for media types and named examples, and `headers` for headers. The body defaults to empty. [Infer the body from the return type](#infer-return-type) |
 | `@Schema` | Class, property, field, constructor parameter, handler parameter | A class contributes its `description`. Property examples appear in `examples`. Path, query, header, and cookie parameter examples appear in `example`. |
 | `@Deprecated` | Controller function | `deprecated: true` |
 
 Write `example` as a string. If the schema type is integer, number, or boolean, the value is converted to that type. If it cannot be converted, it stays a string. For a primary constructor property, use `@param:Schema`, `@property:Schema`, or `@field:Schema`.
 
-Use `@Schema(description = "...")` on a `@RequestBody` parameter to describe the whole request body. Each `ApiExample.value` contains one JSON value. For example, write a JSON string in Kotlin as `value = "\"missing\""`. If the example cannot be parsed as JSON, startup fails. An explicit `ApiContent` for `application/json` takes precedence over both `type` and `ref` on `@ApiResponse`.
+To describe the entire request body, add `@Schema(description = "...")` to the `@RequestBody` parameter.
 
-The example's `@ApiResponse` documents the 404 response. Configure the application's error handler to return `application/problem+json` and the documented body when it cannot find an order. [Exception handling](./errors)
+Set `ApiExample.value` to one JSON value. For a JSON string in Kotlin, use `value = "\"missing\""`. The application does not start if the JSON is invalid.
+
+For `application/json`, `ApiContent` takes precedence over `type` and `ref` on `@ApiResponse`. For HEAD operations and 1xx, 204, 205, and 304 responses, the generator ignores body settings and keeps only the description and headers.
+
+`@ApiResponse` changes only the document. To send an `application/problem+json` body like the example when an order is missing, write an [`@ExceptionHandler`](./errors#exceptionhandler).
 
 ## Add a response description and keep the inferred body {#infer-return-type}
 
@@ -70,16 +80,19 @@ fun list(): List<Order> = listOf(Order("A-1001", 3))
 The 200 response for `GET /orders` has the description `Order list`. In the `application/json` schema, `type` is `array` and `items.$ref` is `#/components/schemas/Order`.
 
 - The generator infers the body only if `status` matches the handler's response code and that code is in the 2xx range. The default is 200. If the handler uses `@ResponseStatus`, specify that code.
-- HEAD operations and 204 and 205 responses get no `content`. The description and headers remain.
+- The generator skips `content` inference for HEAD operations and for 204 and 205 responses. It keeps the description and headers.
 - The generator uses the media types in `@Produces` if present. If the handler returns `Unit`, the generator omits `content`.
 - If you specify a `type` other than `Unit::class`, a nonempty `ref`, or any `content` entry, the generator uses only the explicit body settings. It does not add inferred media types.
 
 ## Reuse a schema for a request and response {#schema-references}
 
-This example registers the `AccountSettings` schema and references it from the request body and the 200 response for `PUT /settings`. The application supplies `SettingsService.update`, which takes a Jackson `ObjectNode` and returns an `ObjectNode`.
+This example registers the `AccountSettings` schema and references it from the request body and the 200 response for `PUT /settings`. `SettingsService` is a type that your application implements.
 
 ```kotlin
-import tools.jackson.databind.node.ObjectNode
+import kotlinx.serialization.json.JsonObject
+import org.vaxcer.core.Service
+import org.vaxcer.openapi.*
+import org.vaxcer.web.annotation.*
 
 private const val SETTINGS_SCHEMA = "#/components/schemas/AccountSettings"
 
@@ -98,21 +111,21 @@ class SettingsController(private val settingsService: SettingsService) {
     @PutMapping("/settings")
     @ApiOperation(requestBodyRef = SETTINGS_SCHEMA)
     @ApiResponse(status = 200, ref = SETTINGS_SCHEMA)
-    fun update(@RequestBody settings: ObjectNode): ObjectNode = settingsService.update(settings)
+    fun update(@RequestBody settings: JsonObject): JsonObject = settingsService.update(settings)
 }
 ```
 
 Check the response to `GET /openapi.json` for `components.schemas.AccountSettings`. The request body and the 200 response for `PUT /settings` both contain `"$ref": "#/components/schemas/AccountSettings"`. To enforce the type of `theme`, add validation to your application.
 
-`requestBodyRef` requires a JSON `@RequestBody`. If the handler has no body, takes plain text or binary data, or reads a `Flow<T>` stream, document generation fails at startup.
+`requestBodyRef` requires a JSON `@RequestBody`. The application does not start if you set it on a handler that has no body, takes plain text or binary data, or reads a `Flow<T>` stream.
 
 For another response media type, use an entry such as `ApiContent(mediaType = "application/problem+json", ref = "#/components/schemas/Problem")`. When both `type` and `ref` are set on the same response schema, `ref` takes precedence.
 
-If a setter and getter use the same JSON name with different types, the shared schema lists both shapes in `anyOf`. Use separate request and response schema references when clients need the exact type for each direction, or when a custom Jackson mapper changes the JSON representation.
+If a [custom JSON codec](./json#custom-codec) reads and writes different shapes, use separate schema references for the request and response.
 
 ## Edit the document in Kotlin {#document-customizers}
 
-Register an `OpenApiDocumentCustomizer` as a Vaxel. This example uses `@Service` in a package processed by Vaxcer KSP. If several customizers edit the same field, use `@Order` to set their order. Lower values run first.
+Register an `OpenApiDocumentCustomizer` as a Vaxel. If several customizers edit the same field, use `@Order` to set their order. Lower values run first.
 
 ```kotlin
 import org.vaxcer.core.Order as CustomizerOrder
@@ -135,6 +148,18 @@ class OrdersDocumentation : OpenApiDocumentCustomizer {
 }
 ```
 
-Read a copy of any value with `document["paths", "/orders/{id}", "get"]`. Each path segment selects an object key or a zero-based index in an existing array. For example, `"200"` under `responses` selects the status code, and `"0"` under `parameters` selects the first parameter. Pass the exact HTTP method name to `operation`, including its case, as in `"GET"`. Use `merge` for any OpenAPI field, including `webhooks`, callbacks, and security schemes. It merges nested maps and replaces lists, scalar values, and nulls. Use `append` to add one item to an array, `replace` to replace a value, or `remove` to delete one.
+To specify a location, list object keys or array indexes as strings. `"200"` under `responses` is a status code, and `"0"` under `parameters` is the first parameter.
 
-To supply the entire document from Kotlin, call `replace(value = mapOf(...))`. If you omit the root `openapi` field, Vaxcer fills it with the configured `spec-version`. If you supply a different value, startup fails.
+| Function | Behavior |
+|---|---|
+| `document["paths", "/orders/{id}", "get"]` | Reads a copy of the value. |
+| `merge` | Merges nested maps. Replaces lists, single values, and `null` with the new value. |
+| `append` | Adds one item to an array. |
+| `replace` | Replaces a value. |
+| `remove` | Deletes a value. |
+| `operation` | Merges fields into the operation for a path and HTTP method. Match the case of the method name, as in `"GET"`. |
+| `schema` | Adds or merges a schema in `components.schemas`. |
+
+Add `webhooks`, callbacks, and security schemes with `merge`.
+
+To supply the entire document from Kotlin, call `replace(value = mapOf(...))`. If you omit the root `openapi` field, it gets the `spec-version` value. The application does not start if you supply a different value.

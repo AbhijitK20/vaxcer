@@ -3,7 +3,8 @@ package org.vaxcer.test
 import org.vaxcer.VaxcerApplication
 import org.vaxcer.VaxcerBuilder
 import org.vaxcer.runVaxcer
-import tools.jackson.databind.json.JsonMapper
+import org.vaxcer.startup.BannerMode
+import org.vaxcer.web.json.JsonCodec
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
@@ -23,12 +24,9 @@ public class TestApplication internal constructor(
 ) : AutoCloseable {
     public val port: Int get() = application.port
 
-    /** Uses the application's JsonMapper. Accessing this client in worker mode throws [IllegalStateException]. */
+    /** Uses the application's [JsonCodec]. Accessing this client in worker mode throws [IllegalStateException]. */
     public val client: TestClient by lazy {
-        TestClient(
-            "http://127.0.0.1:${application.port}",
-            application.container.getOrNull<JsonMapper>() ?: JsonMapper.builder().findAndAddModules().build(),
-        )
+        TestClient("http://127.0.0.1:${application.port}", application.container.get<JsonCodec>())
     }
 
     public fun <T : Any> vaxel(type: KClass<T>): T = application.container.get(type)
@@ -43,7 +41,7 @@ public class TestApplication internal constructor(
 public inline fun <reified T : Any> startTestApplication(noinline configure: VaxcerBuilder.() -> Unit = {}): TestApplication =
     startTestApplication(T::class, configure)
 
-/** Defaults to an ephemeral port on 127.0.0.1, no shutdown hook, and a one-second shutdown grace period. Override these in [configure]. */
+/** Defaults to an ephemeral loopback port, no banner or shutdown hook, and a one-second shutdown grace period. Override these in [configure]. */
 public fun startTestApplication(application: KClass<*>, configure: VaxcerBuilder.() -> Unit = {}): TestApplication =
     TestApplication(
         runVaxcer(application) {
@@ -51,6 +49,7 @@ public fun startTestApplication(application: KClass<*>, configure: VaxcerBuilder
             port = 0
             installShutdownHook = false
             shutdownGracePeriod = 1.seconds
+            bannerMode = BannerMode.OFF
             configure()
         },
     )

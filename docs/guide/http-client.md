@@ -1,20 +1,24 @@
 ---
-description: 선언형 @HttpClient 인터페이스와 WebClient
+description: 선언형 @HttpClient 인터페이스와 WebClient, 제한 시간, 재시도, 서킷 브레이커, NDJSON과 SSE 응답
 ---
 
 # HTTP 클라이언트
 
-외부 HTTP API의 경로를 인터페이스에 선언하려면 `@HttpClient`를 쓰세요. 코드에서 요청을 조립하려면 `WebClient`를 주입받으세요.
+외부 HTTP API를 인터페이스로 선언하려면 `@HttpClient`를 쓰세요. 코드에서 요청을 조립하려면 `WebClient`를 주입받으세요.
 
-두 방식 모두 JDK의 논블로킹 `HttpClient`를 사용합니다. 응답이 오면 요청을 보낸 코루틴이 재개되고, 코루틴을 취소하면 HTTP 요청도 취소됩니다. 기본 설정에서는 서버가 다른 서비스를 호출할 때 처리 중인 요청의 ID를 `X-Request-Id` 헤더에 담습니다.
+두 방식 모두 JDK의 논블로킹 `HttpClient`를 사용합니다. 코루틴을 취소하면 HTTP 요청도 취소됩니다. 서버가 요청을 처리하는 동안 다른 서비스를 호출하면 처리 중인 요청의 ID를 `X-Request-Id` 헤더에 담습니다. 끄려면 `propagate-request-id = false`로 설정하세요.
+
+주입받은 두 클라이언트는 앱의 [JSON 코덱](./json)을 함께 사용합니다. 기본 코덱을 쓰려면 직렬화 플러그인을 적용하고 `User`, `CreateUser` 같은 DTO에 `@Serializable`을 붙이세요.
 
 ## @HttpClient
 
-[KSP](./ksp#validation)는 빌드할 때 매핑을 검사합니다.
-
-스캔 대상 패키지에 인터페이스를 선언하고 `@HttpClient`를 붙이세요. 각 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다. 다른 Vaxel의 생성자에서 이 인터페이스를 받을 수 있습니다.
+스캔 대상 패키지에 인터페이스를 선언하고 `@HttpClient`를 붙이세요. 각 메서드에는 컨트롤러와 같은 매핑 어노테이션을 사용합니다. 다른 Vaxel의 생성자에서 이 인터페이스를 받을 수 있습니다. [KSP](./ksp#validation)를 적용하면 빌드할 때 매핑을 검사합니다.
 
 ```kotlin
+import org.vaxcer.core.Service
+import org.vaxcer.web.annotation.*
+import org.vaxcer.web.client.HttpClient
+
 @HttpClient(url = "\${services.user.url}")
 interface UserClient {
     @GetMapping("/users/{id}")
@@ -34,7 +38,7 @@ interface UserClient {
 class SignupService(private val users: UserClient)
 ```
 
-- `Flow<T>`를 반환하는 요청 메서드만 `suspend`를 생략할 수 있습니다. 클라이언트를 생성할 때 선언을 검사합니다.
+- `Flow<T>`를 반환하는 요청 메서드만 `suspend`를 생략할 수 있습니다. 앱은 클라이언트를 생성할 때 선언을 검사합니다.
 - 함수마다 매핑 어노테이션을 하나만 붙이세요. `@RequestMapping`에는 `methods = [HttpMethod.GET]`처럼 HTTP 메서드 하나를 지정하세요.
 - `@RequestHeader`에서 이름을 생략하면 파라미터 `xRevision`은 `x-revision` 헤더로 전송됩니다. 하이픈 없는 이름이 필요하면 `@RequestHeader("xRevision")`을 쓰세요. 표준 헤더는 `@RequestHeader(header = HttpHeader.AUTHORIZATION)`처럼 지정할 수 있습니다.
 - `url`에는 설정값을 참조하는 `${...}` 표현식을 쓸 수 있습니다. Vaxel 이름은 `name`으로 지정합니다. 생략하면 인터페이스 이름의 첫 글자를 소문자로 바꾼 이름을 사용합니다.
@@ -46,15 +50,20 @@ class SignupService(private val users: UserClient)
 | `T` | 2xx 응답이면 본문을 `T`로 읽습니다. 객체는 JSON으로 역직렬화하며, 2xx 이외의 상태 코드에서는 `WebClientResponseException`이 발생합니다 |
 | `T?` | 404이면 `null`, 2xx이면 본문을 `T?`로 읽습니다. 그 밖의 상태 코드에서는 `WebClientResponseException`이 발생합니다 |
 | `Unit` | 본문을 읽은 뒤 버립니다. 2xx가 아니면 `WebClientResponseException`이 발생합니다 |
-| `ClientResponse` | 상태와 상관없이 응답 그대로 |
+| `ClientResponse` | 상태 코드와 관계없이 응답을 그대로 반환합니다 |
 | `Flow<T>` | [NDJSON](#ndjson) 응답을 한 줄씩 읽어 `T`로 변환합니다. 2xx 이외의 응답이면 수집할 때 `WebClientResponseException`이 발생합니다 |
 | `Flow<ServerSentEvent<T>>` | [SSE](#sse) 응답의 각 이벤트에서 `data`를 `T`로 변환합니다 |
 
 ## WebClient
 
-`WebClient`를 생성자로 받아 서비스의 기본 URL과 헤더를 지정하세요. 예제의 `charge`는 결제 결과를 반환하고, `status`는 상태 코드를 반환합니다. 두 호출 모두 응답 본문을 메모리에 담습니다.
+`WebClient`를 생성자로 받아 서비스의 기본 URL과 헤더를 지정하세요. 다음 호출은 모두 응답 본문을 메모리에 담습니다. 본문을 나눠 읽으려면 [NDJSON](#ndjson)이나 [SSE](#sse) 메서드를 사용하세요.
 
 ```kotlin
+import org.vaxcer.core.Service
+import org.vaxcer.web.client.WebClient
+import org.vaxcer.web.http.HttpStatus
+import kotlin.time.Duration.Companion.seconds
+
 @Service
 class PaymentGateway(webClient: WebClient) {
     private val client = webClient.withBaseUrl("https://pay.example.com").withHeader("Authorization", "Bearer ...")
@@ -70,16 +79,153 @@ class PaymentGateway(webClient: WebClient) {
 }
 ```
 
-- URI의 `{name}`에는 인자를 전달한 순서대로 인코딩해 넣습니다.
+- URI의 `{name}` 자리에는 전달한 인자를 순서대로 인코딩해 넣습니다.
+- `withBaseUrl`과 `withHeader`는 연결 풀을 공유하는 새 클라이언트를 반환합니다. `withHeader`는 헤더 이름의 대소문자를 구분하지 않고 마지막에 지정한 값을 씁니다.
+
+### 요청 본문 보내기
+
 - JSON 본문은 `body(value)`, 바이트 본문은 `body(bytes, contentType)`, 텍스트 본문은 `textBody(text)`로 지정합니다.
-- `textBody(text, contentType)`은 `contentType`의 `charset`으로 문자열을 인코딩합니다. `charset`을 생략하면 UTF-8을 사용합니다. 이때 `text/event-stream`을 제외한 `text/*` 타입에는 `charset=UTF-8`을 추가합니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 요청을 보내기 전에 `IllegalArgumentException`이 발생합니다.
+- 요청 본문에 제네릭이나 다형 타입을 쓰면 `body(pets, typeOf<List<Pet>>())`처럼 선언한 타입을 전달하세요. `typeOf`는 `kotlin.reflect.typeOf`입니다. `@HttpClient` 메서드는 파라미터에 선언한 타입을 자동으로 전달합니다.
+- `textBody(text, contentType)`는 `contentType`의 `charset`을 따릅니다. 생략하면 UTF-8로 인코딩하고 `text/event-stream`을 제외한 `text/*`에 `charset=UTF-8`을 붙입니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 요청을 보내기 전에 `IllegalArgumentException`이 발생합니다.
+
+### 응답 읽기
+
 - `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 2xx 이외의 응답을 받으면 `WebClientResponseException`이 발생합니다. 예외의 `status`, `headers`, `body`에서 응답을 확인할 수 있습니다.
 - `exchange()`는 상태 코드와 관계없이 `ClientResponse`를 반환합니다. 본문은 `body<T>()`나 `bodyAsString()`으로 읽고, 성공 여부는 `requireSuccess()`로 검사합니다.
-- 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
 - `body<String>()`은 본문을 텍스트로, `body<ByteArray>()`는 바이트로 읽습니다. `body<Unit>()`은 본문을 버립니다. 세 타입 모두 빈 본문을 허용합니다.
-- `bodyAsString()`, `body<String>()`, `WebClientResponseException.body`는 응답의 `Content-Type`에 지정된 `charset`으로 본문을 읽습니다. 문자셋이 없거나 이름이 잘못됐거나 지원하지 않는 문자셋이면 UTF-8을 사용합니다.
-- `Item`처럼 JSON으로 읽는 타입은 본문이 비어 있거나 타입이 맞지 않으면 `WebClientDecodingException`이 발생합니다. 본문이 JSON 값 `null`이면 `body<Item?>()`은 `null`을 반환하고 `body<Item>()`은 예외를 던집니다. `retrieve<T>()`와 선언형 클라이언트도 같은 규칙을 따릅니다. 게이트웨이에서는 이 예외를 `@ExceptionHandler`로 처리해 502를 반환할 수 있습니다.
-- `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다. `withHeader`는 헤더 이름의 대소문자를 구분하지 않습니다. 같은 이름으로 여러 번 설정하면 마지막 값이 적용됩니다.
+- `bodyAsString()`, `body<String>()`, `WebClientResponseException.body`는 응답의 `Content-Type`에 지정한 `charset`을 따릅니다. 문자셋이 없거나 유효하지 않거나 지원되지 않으면 UTF-8로 읽습니다.
+- 본문이 JSON 값 `null`이면 `body<Item?>()`은 `null`을 반환하고 `body<Item>()`은 `WebClientDecodingException`을 일으킵니다. `retrieve<T>()`와 `@HttpClient` 메서드도 같은 규칙을 따릅니다.
+
+### 실패 구분하기
+
+두 클라이언트는 실패 원인에 따라 다음 예외를 일으킵니다.
+
+| 예외 | 원인 |
+|---|---|
+| `WebClientRequestException` | 연결 실패, 제한 시간 초과, 응답이 `max-response-size`를 넘음 |
+| `WebClientResponseException` | 2xx 이외의 응답 |
+| `WebClientDecodingException` | JSON으로 읽을 본문이 비어 있거나 지정한 타입과 맞지 않음 |
+| `CircuitBreakerOpenException` | [서킷 브레이커](#circuit-breaker)가 거부한 요청 |
+
+이 예외를 [`@ExceptionHandler`](./errors)로 처리하면 502처럼 원하는 상태 코드로 응답할 수 있습니다.
+
+## 설정
+
+기본 클라이언트의 제한 시간과 응답 크기는 `src/main/resources/profile.toml`에서 바꿉니다. 다음은 기본값입니다.
+
+```toml
+[vaxcer.http.client]
+connect-timeout = "5s"
+read-timeout = "30s"          # Override per request with timeout(...).
+propagate-request-id = true
+follow-redirects = true
+max-response-size = "10MB"
+```
+
+`@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 설정이 다른 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요. 이 클라이언트는 연결 풀을 따로 만들므로 다 쓴 뒤 `close()`를 호출하세요.
+
+### 제한 시간
+
+`connect-timeout`은 연결을 맺는 시간을, `read-timeout`은 요청을 시작한 뒤 응답을 기다리는 시간을 제한합니다. `read-timeout`이 끝나는 시점은 JDK 버전에 따라 다릅니다.
+
+| JDK | 제한 시간을 재는 마지막 시점 |
+|---|---|
+| 25 | 응답 헤더를 받은 시점 |
+| 26 이상 | 응답 본문을 모두 받은 시점 |
+
+JDK 25에서는 헤더를 받은 뒤 본문 전송이 멈춰도 시간 초과가 발생하지 않습니다. 본문을 받는 시간까지 제한하려면 호출을 `withTimeout`으로 감싸세요. [JDK의 HTTP 요청 시간 제한](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))
+
+[재시도](#retry)를 켜면 시도마다 `read-timeout`을 새로 적용합니다. 기본값으로 세 번 시도하면 호출 하나가 90초를 넘을 수 있습니다.
+
+### 응답 크기
+
+응답 본문을 버퍼에 담을 때 `max-response-size`의 기본 한도는 응답당 `10MB`(10,485,760바이트)입니다. 코드에서 설정하려면 `WebClientOptions.maxResponseSize`에 바이트 단위의 양수를 지정하세요.
+
+클라이언트는 `Content-Length`와 실제로 읽은 바이트 수를 확인합니다. `HEAD` 요청의 응답과 `304 Not Modified` 응답에서는 `Content-Length`가 전송할 본문 크기를 뜻하지 않으므로 실제로 읽은 바이트만 셉니다. 한도를 넘으면 상태 코드를 처리하기 전에 `WebClientRequestException`이 발생합니다. 예를 들어 404 응답 본문이 한도를 넘으면 `retrieveOrNull()`에서도 예외가 발생합니다.
+
+## 인터셉터
+
+모든 호출에 헤더를 붙이거나 호출 시간을 재려면 `ClientInterceptor`를 Vaxel로 등록하세요. 기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시에 적용됩니다. 여러 개를 등록하면 `@Order` 순서대로 실행합니다. 먼저 실행한 인터셉터가 뒤의 인터셉터를 감쌉니다.
+
+```kotlin
+import org.vaxcer.core.Service
+import org.vaxcer.core.Value
+import org.vaxcer.web.client.ClientExchange
+import org.vaxcer.web.client.ClientInterceptor
+import org.vaxcer.web.client.ClientRequest
+import org.vaxcer.web.client.ClientResponse
+
+@Service
+class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: String) : ClientInterceptor {
+    override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
+        if (request.url.host == "pay.example.com") request.header("X-Api-Key", apiKey)
+        return next.proceed(request)
+    }
+}
+```
+
+`withBaseUrl`, `withHeader`로 만든 클라이언트도 같은 인터셉터를 사용합니다. [분산 추적](./tracing) 모듈은 이 방식으로 `traceparent` 헤더를 붙입니다.
+
+## 재시도와 서킷 브레이커 {#resilience}
+
+실패한 요청을 다시 보내려면 재시도를 켜세요. 계속 실패하는 호스트에 요청을 보내지 않으려면 서킷 브레이커를 켜세요. 두 기능은 기본으로 꺼져 있습니다. 켜면 기본 `WebClient`와 `@HttpClient` 프록시에 적용됩니다.
+
+```toml
+[vaxcer.http.client.retry]
+enabled = true
+max-attempts = 3              # Includes the first attempt.
+initial-backoff = "100ms"
+max-backoff = "2s"
+multiplier = 2.0
+
+[vaxcer.http.client.circuit-breaker]
+enabled = true
+failure-threshold = 5
+open-duration = "30s"
+```
+
+### 재시도 {#retry}
+
+클라이언트는 다음 경우에 같은 요청을 다시 보냅니다.
+
+- 연결 오류나 응답 시간 초과로 `WebClientRequestException`이 발생한 경우
+- 응답 상태가 `statuses`에 있는 경우. 기본값은 502, 503, 504입니다.
+
+재시도하는 메서드는 `methods`에 지정합니다. 기본값은 서버가 두 번 처리해도 결과가 같은 `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`입니다. `POST`나 `PATCH`는 서버가 같은 요청을 여러 번 처리해도 안전할 때만 추가하세요. 다음 경우에는 재시도하지 않습니다.
+
+- 응답이 `max-response-size`를 넘은 경우
+- 서킷이 열린 경우
+- NDJSON이나 SSE의 2xx 응답 헤더를 받은 뒤 전송이 끊긴 경우
+
+두 번째 시도 전에는 `initial-backoff`만큼 기다립니다. 그 뒤로는 대기 시간에 `multiplier`를 곱하며, `max-backoff`를 넘지 않습니다. 여러 클라이언트가 동시에 재시도하지 않도록 실제 대기 시간은 계산한 값의 50~100% 사이에서 임의로 정합니다.
+
+응답에 `Retry-After` 헤더가 있으면 그 시간만큼 기다립니다. 값은 초 단위 숫자나 `Sun, 06 Nov 1994 08:49:37 GMT`와 같은 HTTP 날짜입니다. 기다릴 시간이 `max-backoff`보다 길면 재시도하지 않고 응답을 반환합니다. 마지막 시도도 실패하면 클라이언트는 마지막에 받은 응답이나 예외를 호출한 코드에 전달합니다.
+
+### 서킷 브레이커 {#circuit-breaker}
+
+한 호스트로 보낸 요청이 `failure-threshold`번 연속으로 실패하면 서킷이 열립니다. 서킷이 열린 동안에는 요청을 보내지 않고 바로 `CircuitBreakerOpenException`이 발생합니다. 서킷은 스킴, 호스트, 포트 조합마다 따로 관리합니다. 스킴과 호스트의 대소문자는 구분하지 않고, 포트가 없으면 기본 포트로 봅니다. `https://API.example.com:443`과 `https://api.example.com`은 같은 서킷을 씁니다.
+
+`open-duration`이 지나면 요청 하나를 시험으로 보냅니다. 이 요청이 성공하면 서킷을 닫고, 실패하면 다시 엽니다. 시험 요청이 끝날 때까지 다른 요청은 계속 거부합니다.
+
+연결 오류와 응답 시간 초과는 항상 실패로 셉니다. 응답은 상태가 `failure-statuses`에 있을 때만 실패로 셉니다. 기본값은 500, 502, 503, 504입니다. NDJSON이나 SSE의 2xx 응답 헤더를 받은 뒤 발생한 오류는 실패로 세지 않습니다.
+
+### 실행 순서
+
+재시도는 서킷 브레이커 바깥에서 실행합니다. 서킷 브레이커는 시도마다 실패를 세고, 서킷이 열리면 클라이언트는 남은 재시도를 멈춥니다. 두 기능은 앱이 등록한 `ClientInterceptor`보다 안쪽에서 실행합니다. 앱의 인터셉터는 재시도 횟수와 관계없이 호출마다 한 번 실행됩니다.
+
+`WebClient.create`로 만든 클라이언트에 적용하려면 인터셉터를 직접 전달하세요.
+
+```kotlin
+import org.vaxcer.web.client.CircuitBreakerInterceptor
+import org.vaxcer.web.client.RetryInterceptor
+import org.vaxcer.web.client.RetryPolicy
+import org.vaxcer.web.client.WebClient
+
+val client = WebClient.create(
+    baseUrl = "https://pay.example.com",
+    interceptors = listOf(RetryInterceptor(RetryPolicy(maxAttempts = 2)), CircuitBreakerInterceptor()),
+)
+```
 
 ## NDJSON 응답을 스트림으로 읽기 {#ndjson}
 
@@ -96,7 +242,9 @@ import org.vaxcer.web.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Order(val id: Long, val amount: Int)
 
 @HttpClient(url = "\${services.orders.url}")
@@ -122,7 +270,7 @@ suspend fun firstOrders(client: WebClient): List<Order> =
 
 클라이언트는 `Flow`를 수집할 때마다 새 요청을 보냅니다. 요청에 `Accept` 헤더가 없으면 `Accept: application/x-ndjson`을 붙입니다. 위 예제에서는 주문 10개를 받으면 `take(10)`이 HTTP 본문 구독을 취소합니다. 수집을 직접 취소한 경우에도 구독은 끝납니다.
 
-클라이언트는 LF와 CRLF로 줄을 나누고 빈 줄은 건너뜁니다. 마지막 줄에는 줄바꿈이 없어도 됩니다. 레코드를 `T`로 변환할 수 없거나 값이 `null`이면 `WebClientException`이 발생합니다. 예외 메시지의 레코드 번호는 빈 줄을 제외하고 1부터 셉니다.
+클라이언트는 LF와 CRLF로 줄을 나눕니다. 비어 있거나 공백과 탭만 있는 줄은 건너뜁니다. 마지막 줄에는 줄바꿈이 없어도 됩니다. 레코드를 `T`로 변환할 수 없거나 값이 `null`이면 `WebClientException`이 발생합니다. 예외 메시지의 레코드 번호는 건너뛴 줄을 제외하고 1부터 셉니다.
 
 2xx 응답에서 `max-response-size`는 줄바꿈을 제외한 한 줄의 바이트 수를 제한합니다. 그 밖의 상태 코드에서는 오류 본문 전체에 같은 한도를 적용합니다.
 
@@ -140,7 +288,9 @@ import org.vaxcer.web.http.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Price(val symbol: String, val amount: Long)
 
 @HttpClient(url = "\${services.market.url}")
@@ -158,99 +308,3 @@ suspend fun firstPrices(client: WebClient): List<ServerSentEvent<Price>> =
 - 빈 줄까지의 `data` 값을 줄바꿈으로 연결합니다. `String`은 텍스트 그대로 전달하고 다른 타입은 JSON으로 읽습니다. 주석만 있는 하트비트와 빈 줄로 끝나지 않은 마지막 이벤트는 건너뜁니다.
 - `event`, 마지막 `id`, `retry`를 확인할 수 있습니다. 클라이언트는 자동으로 다시 연결하지 않습니다.
 - `max-response-size`는 줄바꿈을 제외한 이벤트 하나의 전체 바이트 수를 제한합니다. 한도를 넘으면 `WebClientRequestException`이 발생합니다. 응답 형식이 다르면 `WebClientException`, JSON을 지정한 타입으로 읽을 수 없으면 `WebClientDecodingException`이 발생합니다.
-
-## 인터셉터
-
-모든 호출에 헤더를 붙이거나 호출 시간을 재려면 `ClientInterceptor`를 Vaxel로 등록하세요. 기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시에 적용됩니다. 여러 개면 `@Order` 순서대로 실행하며, 먼저 실행하는 인터셉터가 바깥쪽에서 감쌉니다.
-
-```kotlin
-@Service
-class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: String) : ClientInterceptor {
-    override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
-        if (request.url.host == "pay.example.com") request.header("X-Api-Key", apiKey)
-        return next.proceed(request)
-    }
-}
-```
-
-`withBaseUrl`, `withHeader`로 만든 클라이언트도 같은 인터셉터를 사용합니다. [분산 추적](./tracing) 모듈은 이 방식으로 `traceparent` 헤더를 붙입니다.
-
-## 재시도와 서킷 브레이커 {#resilience}
-
-일시적인 장애를 견디려면 재시도와 서킷 브레이커를 켜세요. 기본 `WebClient`와 `@HttpClient` 프록시에 적용됩니다. 두 기능은 기본으로 꺼져 있습니다.
-
-```toml
-[vaxcer.http.client.retry]
-enabled = true
-max-attempts = 3              # Includes the first attempt.
-initial-backoff = "100ms"
-max-backoff = "2s"
-multiplier = 2.0
-
-[vaxcer.http.client.circuit-breaker]
-enabled = true
-failure-threshold = 5
-open-duration = "30s"
-```
-
-### 재시도 {#retry}
-
-다음 경우에 같은 요청을 다시 보냅니다.
-
-- 연결 오류나 응답 시간 초과로 `WebClientRequestException`이 발생한 경우
-- 응답 상태가 `statuses`에 있는 경우. 기본값은 502, 503, 504입니다.
-
-재시도하는 메서드는 `methods`에 지정합니다. 기본값은 서버가 두 번 처리해도 결과가 같은 `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`입니다. `POST`나 `PATCH`는 서버가 같은 요청을 여러 번 처리해도 안전할 때만 추가하세요. 응답이 `max-response-size`를 넘은 경우와 서킷이 열린 경우에는 재시도하지 않습니다.
-
-두 번째 시도 전에는 `initial-backoff`만큼 기다립니다. 그 뒤로는 대기 시간에 `multiplier`를 곱하며, `max-backoff`를 넘지 않습니다. 여러 클라이언트가 동시에 재시도하지 않도록 실제 대기 시간은 계산한 값의 50~100% 사이에서 임의로 정합니다.
-
-응답에 `Retry-After` 헤더가 있으면 그 시간만큼 기다립니다. 값은 초 단위 숫자나 `Sun, 06 Nov 1994 08:49:37 GMT`와 같은 HTTP 날짜입니다. 기다릴 시간이 `max-backoff`보다 길면 재시도하지 않고 응답을 반환합니다. 마지막 시도도 실패하면 마지막 응답을 반환하거나 마지막 예외를 던집니다.
-
-### 서킷 브레이커 {#circuit-breaker}
-
-한 호스트에 대한 요청이 `failure-threshold`번 연속으로 실패하면 서킷을 엽니다. 서킷이 열린 동안에는 요청을 보내지 않고 바로 `CircuitBreakerOpenException`을 던집니다. 서킷은 스킴, 호스트, 포트 조합마다 따로 관리합니다. 스킴과 호스트의 대소문자는 구분하지 않고, 포트가 없으면 기본 포트로 봅니다. `https://API.example.com:443`과 `https://api.example.com`은 같은 서킷을 씁니다.
-
-`open-duration`이 지나면 요청 하나를 시험으로 보냅니다. 이 요청이 성공하면 서킷을 닫고, 실패하면 다시 엽니다. 시험 요청이 끝날 때까지 다른 요청은 계속 거부합니다.
-
-연결 오류와 응답 시간 초과는 항상 실패로 셉니다. 응답은 상태가 `failure-statuses`에 있을 때만 실패로 셉니다. 기본값은 500, 502, 503, 504입니다. 4xx 응답은 서버 장애가 아니므로 실패로 세지 않습니다.
-
-### 실행 순서
-
-재시도는 서킷 브레이커 바깥에서 실행합니다. 그래서 각 시도의 실패를 서킷 브레이커가 세고, 서킷이 열리면 남은 재시도를 멈춥니다. 두 기능은 애플리케이션의 `ClientInterceptor`보다 안쪽에서 실행합니다. 애플리케이션 인터셉터는 재시도 횟수와 관계없이 호출마다 한 번 실행됩니다.
-
-별도의 클라이언트에 적용하려면 인터셉터를 직접 전달하세요.
-
-```kotlin
-val client = WebClient.create(
-    baseUrl = "https://pay.example.com",
-    interceptors = listOf(RetryInterceptor(RetryPolicy(maxAttempts = 2)), CircuitBreakerInterceptor()),
-)
-```
-
-## 설정
-
-`src/main/resources/application.toml`에서 기본 클라이언트의 설정을 바꿀 수 있습니다. 다음은 기본값입니다.
-
-```toml
-[vaxcer.http.client]
-connect-timeout = "5s"
-read-timeout = "30s"          # Override per request with timeout(...).
-propagate-request-id = true
-follow-redirects = true
-max-response-size = "10MB"
-```
-
-`@HttpClient` 인터페이스와 기본 `WebClient`는 설정과 연결 풀을 공유합니다. 별도의 클라이언트가 필요하면 `WebClient.create(baseUrl, codec, WebClientOptions(...))`로 생성하세요.
-
-응답 본문을 버퍼에 담을 때 `max-response-size`의 기본 한도는 응답당 `10MB`(10,485,760바이트)입니다. 코드에서 설정하려면 `WebClientOptions.maxResponseSize`에 바이트 단위의 양수를 지정하세요.
-
-클라이언트는 `Content-Length`와 실제로 읽은 바이트 수를 확인합니다. `HEAD` 요청의 응답과 `304 Not Modified` 응답에서는 `Content-Length`가 전송할 본문 크기를 뜻하지 않으므로 실제로 읽은 바이트만 셉니다. 한도를 넘으면 상태 코드를 처리하기 전에 `WebClientRequestException`을 던집니다. 예를 들어 404 응답 본문이 한도를 넘으면 `retrieveOrNull()`도 예외를 던집니다.
-
-`read-timeout`은 요청을 보낼 때부터 적용됩니다. JDK 버전에 따라 제한 시간을 재는 구간이 다릅니다.
-
-| JDK | 제한 시간을 재는 마지막 시점 |
-|---|---|
-| 25 | 응답 헤더를 받은 시점 |
-| 26 이상 | 응답 본문을 모두 받은 시점 |
-
-[JDK의 HTTP 요청 시간 제한](https://docs.oracle.com/en/java/javase/26/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html#timeout(java.time.Duration))

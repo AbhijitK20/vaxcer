@@ -6,7 +6,7 @@ description: Check HTTP responses with vaxcer-test, test forms, files, cookies, 
 
 <span id="controller"></span>
 
-[Test a controller without starting a server](./controller-testing) to check route matching, parameter binding, or a streaming response. To test the application with its filters and injected services, use `@VaxcerTest` and `TestClient`.
+Use `@VaxcerTest` and `TestClient` to check HTTP responses from the app with its filters and injected services. To check only route matching, parameter binding, or a streaming response, [test the controller without a server](./controller-testing).
 
 ## Test dependencies {#test-dependencies}
 
@@ -24,9 +24,13 @@ tasks.test { useJUnitPlatform() }
 
 ## @VaxcerTest
 
-By default, `@VaxcerTest` starts your app on an available port on `127.0.0.1`. Declare the `TestClient` and any Vaxels you need as constructor parameters on the test class.
+By default, `@VaxcerTest` starts your app on an available port on `127.0.0.1`. Declare the `TestClient` and the Vaxels you need as parameters of the test class constructor or of a test function.
 
 ```kotlin
+import org.vaxcer.test.TestClient
+import org.vaxcer.test.VaxcerTest
+import org.junit.jupiter.api.Test
+
 @VaxcerTest(App::class, properties = ["feature.beta=true"], profiles = ["test"])
 class UserApiTest(private val client: TestClient, private val users: UserRepository) {
     @Test
@@ -41,10 +45,11 @@ class UserApiTest(private val client: TestClient, private val users: UserReposit
 }
 ```
 
-- `@VaxcerTest` applies profiles in declaration order. With `profiles = ["staging", "local"]`, `local` takes precedence for keys defined in both profiles.
-- Test classes with the same `application`, `properties`, `profiles`, and `configurer` share one application. A different profile order starts a separate application. Applications shut down after the test run.
-- The container looks up Vaxels by parameter type. When several Vaxels match, it uses the container's selection rules, including the parameter name.
-- If several test classes share a configuration, annotate a common base class.
+- Values in `properties` take precedence over configuration files and environment variables.
+- Profiles apply in declaration order. With `profiles = ["staging", "local"]`, `local` takes precedence for keys defined in both profiles.
+- Test classes with the same `application`, `properties`, `profiles`, and `configurer` share one app. State that one class changes in a Vaxel can remain for the next class. A different profile order starts a separate app. Apps shut down after the test run.
+- Vaxels are looked up by parameter type. When several Vaxels match, the selection rules of the container apply. They also compare the parameter name.
+- If several test classes use the same configuration, you can annotate a common base class.
 
 ## TestClient
 
@@ -53,17 +58,33 @@ class UserApiTest(private val client: TestClient, private val users: UserReposit
 | Send a request | `get`, `delete`, `head`, `post(path, body)`, `put`, `patch`, `request(method, path, body)` |
 | Configure a request | `{ header(name, value); query(name, value); bearer(token); cookie(name, value); rawBody = "..."; body(bytes, contentType); form(...); multipart { ... }; timeout = ... }` |
 | Check a response | `expectStatus(201)`, `expectHeader(name, value)`, `expectCookie(name, value)`, `expectJson("/a/0/b", value)`, `expectBody(value)` |
-| Read a value | `status`, `body` (string), `bytes` (byte array), `json` (`JsonNode`), `body<T>()`, `header(name)`, `cookies` (names and values from `Set-Cookie`) |
+| Specify a JSON type (`KType`) | `body(value, type)`, `expectJson("/a/0/b", value, type)`, `expectBody(value, type)` |
+| Read a value | `status`, `body` (string), `bytes` (byte array), `json` (`JsonElement`), `body<T>()`, `header(name)`, `cookies` (names and values from `Set-Cookie`) |
 
-Values passed as `body` are sent as JSON. To send another format such as NDJSON, assign a string to `rawBody` as shown in the example.
+`TestClient` does not follow redirects and does not send cookies from a response in the next request. The request timeout is 30 seconds by default. To change it, set `timeout` to a `java.time.Duration`.
 
-`expectJson` checks the value at a JSON Pointer. Numeric values compare by value across numeric types. On failure, `AssertionFailedError` reports the expected and actual values.
+`expectJson` checks the value at a JSON Pointer. Numbers of different types pass if their values are equal. A failed check throws `AssertionFailedError` with the expected and actual values.
+
+Values passed as `body` are sent as JSON. To send another format such as NDJSON, assign a string to `rawBody`.
 
 ```kotlin
 client.post("/events") {
     header("Content-Type", "application/x-ndjson")
     rawBody = "{\"name\":\"a\"}\n{\"name\":\"b\"}"
 }.expectStatus(200)
+```
+
+The client from `@VaxcerTest` or `startTestApplication` uses the [JSON codec](./json) of your app. When you construct a client yourself, pass the codec with `TestClient(baseUrl, codec)` or `ControllerTestClient(controller, codec = codec)`. Both default to `KotlinxJsonCodec()`.
+
+If `Pet` is a sealed interface with `@Serializable`, also pass the declared type `List<Pet>`. Then each element includes its JSON type discriminator. To check a list in the `pets` field of the response, use `expectJson("/pets", pets, petListType)`.
+
+```kotlin
+import kotlin.reflect.typeOf
+
+val pets = listOf(Cat("Ada"))
+val petListType = typeOf<List<Pet>>()
+client.post("/pets") { body(pets, petListType) }
+    .expectBody(pets, petListType)
 ```
 
 ## Forms, files, and cookies
@@ -84,7 +105,7 @@ client.post("/avatars") {
 }.expectStatus(200)
 ```
 
-Without a `contentType`, `file` uses `application/octet-stream`. `cookies` holds names and values only, without attributes such as `Path` or `Max-Age`.
+If you omit `contentType`, `file` uses `application/octet-stream`. `cookies` holds names and values only, without attributes such as `Path` or `Max-Age`.
 
 ## WebSocket
 
@@ -104,13 +125,18 @@ client.webSocket("/echo").use { socket ->
 | `awaitClose()` | Expects the next event to be a close frame and returns its code. Fails if a message arrives first |
 | `close()` | Closes with `1000` and waits for the server's close frame |
 
-Set handshake headers and the wait time (default 5 seconds) with `webSocket(path, headers, timeout)`. If no message arrives in time, the call fails with `AssertionFailedError`.
+Set the handshake headers and the wait time with `webSocket(path, headers, timeout)`. The wait time is 5 seconds by default. If no message arrives in this time, the call throws `AssertionFailedError`.
 
 ## Replace a Vaxel
 
 To keep tests from calling a payment service, replace `PaymentGateway` with a test implementation in a `VaxcerTestConfigurer`. Set `configurer` on the test classes that need this configuration.
 
 ```kotlin
+import org.vaxcer.VaxcerBuilder
+import org.vaxcer.test.TestClient
+import org.vaxcer.test.VaxcerTest
+import org.vaxcer.test.VaxcerTestConfigurer
+
 class FakePayments : VaxcerTestConfigurer {
     override fun configure(builder: VaxcerBuilder) {
         builder.vaxels { replace(PaymentGateway::class, FakePaymentGateway()) }
@@ -121,15 +147,17 @@ class FakePayments : VaxcerTestConfigurer {
 class CheckoutTest(private val client: TestClient)
 ```
 
-## Manage the application lifecycle
+## Start the app from test code {#manage-the-application-lifecycle}
 
-Call `startTestApplication` to start the app from test code. Wrap the assertions in `use` so the app closes even if an assertion fails.
+Call `startTestApplication` to start and stop a separate app in a test. Check responses inside `use`, so the app closes even if an assertion fails.
 
 ```kotlin
+import org.vaxcer.test.startTestApplication
+
 startTestApplication<App> { properties("feature.beta" to true) }.use { app ->
     app.client.get("/health").expectStatus(200)
     val repo = app.vaxel<UserRepository>()
 }
 ```
 
-To test workers, call `startTestApplication<App> { mode = ApplicationMode.WORKER }`. Use `app.vaxel<T>()` to access services. Leaving the `use` block stops the workers. In worker mode, accessing `app.client` or `app.port` throws `IllegalStateException`.
+To test [workers](./application-modes), call `startTestApplication<App> { mode = ApplicationMode.WORKER }` and use `app.vaxel<T>()` to look up services. Leaving the `use` block stops the workers. In worker mode, accessing `app.client` or `app.port` throws `IllegalStateException`.

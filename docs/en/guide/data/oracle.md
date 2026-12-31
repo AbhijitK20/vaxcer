@@ -4,11 +4,11 @@ description: Connect vaxcer, Exposed, or Komapper to Oracle and check the differ
 
 # Oracle
 
-This example connects to the `FREEPDB1` service on a local Oracle instance. To run the examples from source, [include your local vaxcer checkout in the Gradle build](../getting-started#build-from-source).
+Choose vaxcer, Exposed, or Komapper and connect it to Oracle. The examples in this guide connect to the `FREEPDB1` service on a local Oracle server.
 
 ## Configure the connection {#connection}
 
-Add the dependencies for your chosen API to `build.gradle.kts`. Configure the connection in `src/main/resources/application.toml`.
+Add the dependencies for your chosen API to `build.gradle.kts`, and set the connection details in `src/main/resources/profile.toml`.
 
 ```toml
 [vaxcer.data.datasource]
@@ -17,7 +17,9 @@ username = "app"
 password = "${DB_PASSWORD}"
 ```
 
-The last part of the URL is the service name, not the SID. Set the `DB_PASSWORD` environment variable before you start the application. [Pool and connection settings](/en/reference/configuration#data-datasource)
+Before you start the application, set the `DB_PASSWORD` environment variable to the password of the `app` account. The last part of the URL is the service name, not the SID.
+
+With the URL set, you can inject `Database` and `DatabaseClient`. By default, the application checks the database connection at startup and does not start if it cannot connect. To skip this check, set `vaxcer.data.datasource.fail-fast` to `false`. [Start without a database](./rdb/#local-startup) · [Connection pool settings](/en/reference/configuration#data-datasource)
 
 ## vaxcer {#vaxcer}
 
@@ -28,7 +30,7 @@ dependencies {
 }
 ```
 
-Use the same `DatabaseClient` API as on other databases. [Table mappings](/en/reference/data-access#table-mapping) · [SQL queries](/en/reference/data-access#sql)
+[Table mapping](/en/reference/data-access#table-mapping) · [Queries with SQL](/en/reference/data-access#sql)
 
 ## Exposed {#exposed}
 
@@ -43,11 +45,11 @@ dependencies {
 
 ## Komapper {#komapper}
 
-The Oracle dialect includes the R2DBC driver.
+The Oracle dialect includes the Oracle R2DBC driver.
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 dependencies {
@@ -61,7 +63,7 @@ dependencies {
 
 ## Run Flyway migrations {#flyway}
 
-Add the vaxcer Flyway module, `flyway-database-oracle`, and the Oracle JDBC driver. Flyway connects to the server and service in the datasource URL.
+Add the vaxcer Flyway module, `flyway-database-oracle`, and the Oracle JDBC driver.
 
 ```kotlin
 dependencies {
@@ -71,17 +73,22 @@ dependencies {
 }
 ```
 
+Turn on migrations in `profile.toml`.
+
 ```toml
 [vaxcer.data.flyway]
 enabled = true
 ```
 
-The [Oracle migration for `project_roles`](./flyway#oracle) declares `project_id` as `NUMBER(19,0) NOT NULL`.
+Flyway connects to the server and service in the datasource URL.
 
-## Oracle behavior {#differences}
+[Write a migration script for Oracle](./flyway#oracle)
 
-- Table mappings convert names to uppercase, as Oracle does for unquoted names. A mapping cannot reach a table created with a quoted lowercase or mixed-case name.
+## Oracle differences {#differences}
+
+- Table mappings convert names to uppercase. A mapping cannot reach a table created with a quoted lowercase or mixed-case name.
 - Oracle stores an empty string as `NULL`. Mapping that column to a non-null `String` fails, and an equality condition on `""` matches no rows.
-- Oracle rejects a page with row locks. `forUpdate` together with `limit` throws an exception.
+- `forUpdate` together with `limit`, `slice`, or `page` throws an exception.
+- The only isolation levels are `READ_COMMITTED` and `SERIALIZABLE`. The driver throws an exception if you combine `readOnly = true` with `READ_COMMITTED`.
 - The driver cannot bind `Instant` or `UUID`. Use `OffsetDateTime`, and store a UUID as a string.
 - `forShare`, `whereJsonText`, and `upsertReturning` throw an exception. Use `forUpdate`, `JSON_VALUE`, or `MERGE`.

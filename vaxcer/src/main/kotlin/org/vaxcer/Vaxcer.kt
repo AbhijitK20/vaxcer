@@ -8,6 +8,7 @@ import org.vaxcer.core.container.VaxelDefinition
 import org.vaxcer.core.env.Environment
 import org.vaxcer.core.env.EnvironmentLoader
 import org.vaxcer.core.health.HealthIndicator
+import org.vaxcer.core.json.defaultJson
 import org.vaxcer.core.sortedByOrder
 import org.vaxcer.graphql.GraphQlModule
 import org.vaxcer.mail.MailModule
@@ -15,6 +16,9 @@ import org.vaxcer.netty.NettyHttpServer
 import org.vaxcer.openapi.OpenApiModule
 import org.vaxcer.runtime.BlockingDispatcher
 import org.vaxcer.runtime.BlockingWorkerObserver
+import org.vaxcer.startup.Banner
+import org.vaxcer.startup.BannerMode
+import org.vaxcer.startup.BannerPrinter
 import org.vaxcer.startup.StartupLog
 import org.vaxcer.startup.StartupLogContributor
 import org.vaxcer.startup.StartupLogger
@@ -35,9 +39,8 @@ import org.vaxcer.web.filter.ForwardedHeadersFilter
 import org.vaxcer.web.filter.WebFilter
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.MultipartConfig
-import org.vaxcer.web.json.JacksonJsonCodec
 import org.vaxcer.web.json.JsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.mvc.ArgumentResolver
 import org.vaxcer.web.mvc.ControllerRegistrar
 import org.vaxcer.web.mvc.GeneratedInvokers
@@ -55,11 +58,11 @@ import org.vaxcer.web.routing.routes
 import org.vaxcer.web.server.HttpServer
 import org.vaxcer.web.server.ServerConfig
 import org.vaxcer.web.server.Transport
+import org.vaxcer.web.template.TemplateEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import org.vaxcer.web.template.TemplateEngine
-import tools.jackson.databind.json.JsonMapper
+import kotlinx.serialization.json.Json
 import kotlin.reflect.KClass
 import kotlin.reflect.full.findAnnotation
 import kotlin.time.Duration
@@ -145,7 +148,7 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
     val builder = VaxcerBuilder().apply(block)
     require(builder.mode == ApplicationMode.WEB) { "Use runVaxcer for worker mode" }
     val settings = builder.resolveSettings()
-    val codec = JacksonJsonCodec(defaultJsonMapper())
+    val codec = KotlinxJsonCodec()
     val router = Router().apply { builder.routeBlocks.forEach { routes(it) } }
     builder.configureBlocking(settings.blocking)
     val webHandler = WebHandler(
@@ -204,6 +207,15 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     private val literalOverrideKeys = mutableSetOf<String>()
     private val activeProfiles = mutableListOf<String>()
     private val startupLog = StartupLog()
+    private var banner: Banner? = null
+
+    /** Overrides `vaxcer.banner.mode`. Applications use [BannerMode.CONSOLE] by default. */
+    public var bannerMode: BannerMode? = null
+
+    /** Use this banner in place of the classpath resource or the built-in banner. */
+    public fun banner(banner: Banner) {
+        this.banner = banner
+    }
 
     /** Select startup messages and add application-specific entries. */
     public fun startup(configure: StartupLog.() -> Unit) {
@@ -211,7 +223,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     }
 
     internal fun startupLogger(environment: Environment, applicationName: String?): StartupLogger =
-        StartupLogger(environment, applicationName, startupLog)
+        StartupLogger(environment, applicationName, startupLog, banner = BannerPrinter(environment, bannerMode, banner))
 
     /** Overrides all other property sources. Values can contain configuration placeholders. */
     public fun properties(vararg entries: Pair<String, Any>) {
@@ -315,6 +327,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             ssl = server.ssl.toConfig(),
             http2 = server.http2.enabled,
             http2MaxConcurrentStreams = server.http2.maxConcurrentStreams,
+            http3 = server.http3.enabled,
+            http3MaxConcurrentStreams = server.http3.maxConcurrentStreams,
             compression = server.compression.toConfig(),
             webSocketMaxFrameSize = server.websocket.maxFrameSize.intBytes,
             webSocketMaxMessageSize = server.websocket.maxMessageSize.intBytes,
@@ -464,9 +478,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
 
     /** Fallback Vaxels used unless the application registers a matching type. */
     private fun registerFrameworkDefaults(container: VaxelContainer, startup: StartupLogger?) {
-        container.register(VaxelDefinition("jsonMapper", JsonMapper::class, fallback = true, source = "Vaxcer default") { defaultJsonMapper() })
-        container.register(VaxelDefinition("jsonCodec", JacksonJsonCodec::class, fallbackFor = JsonCodec::class, source = "Vaxcer default") { resolver ->
-            JacksonJsonCodec(resolver.resolve(InjectionPoint(JsonMapper::class))!!)
+        container.register(VaxelDefinition("vaxcerJson", Json::class, fallback = true, source = "Vaxcer default") { defaultJson() })
+        container.register(VaxelDefinition("jsonCodec", KotlinxJsonCodec::class, fallbackFor = JsonCodec::class, source = "Vaxcer default") { resolver ->
+            KotlinxJsonCodec(resolver.resolve(InjectionPoint(Json::class))!!)
         })
         container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "Vaxcer default") { resolver ->
             val problemDetails = container.environment.property<Boolean>("vaxcer.server.problem-details") == true

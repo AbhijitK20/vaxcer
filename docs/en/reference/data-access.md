@@ -1,14 +1,16 @@
 ---
-description: Table mappings, SQL bindings, result rows, and transaction ownership in vaxcer-data
+description: Table mappings, SQL bindings, result mapping, and transaction behavior in vaxcer-data
 ---
 
 # vaxcer-data API
 
-Use this reference with a configured `DatabaseClient`. For dependencies and connection settings, select [your database](../guide/data/rdb/).
+Use this reference when you read and write tables or run SQL and transactions with `DatabaseClient`. For dependencies and connection settings, see [the guide for your database](../guide/data/rdb/).
+
+vaxcer types without an import in the examples are in the `org.vaxcer.data` package. `@Repository` is in `org.vaxcer.core`.
 
 ## CRUD with data classes {#table-mapping}
 
-Pass the table name and primary key property to `db.table()`. Store the result in a repository property so all repository methods share the mapping. In the example, the database generates the primary key for `books.id`.
+Pass the table name and the primary key property to `db.table()`, and keep the result in a repository property. In the example, the database generates the primary key `books.id`.
 
 ```kotlin
 data class Book(val id: Long?, val displayName: String, val subtitle: String?)
@@ -35,19 +37,29 @@ class BookRepository(db: DatabaseClient) {
 }
 ```
 
-### Map tables and columns {#columns}
+### Table and column mapping {#columns}
 
-Each primary constructor property maps to one column. For example, `displayName` maps to `display_name` by default. If your schema uses another name, specify it explicitly, as in `db.table("catalog.books", Book::id, columns = mapOf(Book::displayName to "title"))`. Dots separate parts of a qualified table name, such as the schema and table.
+Each primary constructor property maps to one column. For example, `displayName` maps to `display_name` by default. If the column has another name, specify it as in `db.table("catalog.books", Book::id, columns = mapOf(Book::displayName to "title"))`. A dot in the table name separates the schema from the table.
+
+For a composite primary key, pass the list of properties as `primaryKey`. The tables in [Writes](#writes) and [Reads](#filtering) show which functions work with a composite key.
+
+Create tables and constraints through the migrations of your application. In a native image, register reflection metadata for the primary constructor and properties of models that are accessed only through reflection. [Native images](../guide/native-image)
 
 ### Writes and return values {#writes}
 
-- `books.insert(book)` returns the ID of the inserted row. It stores `book.id` when present and obtains a database-generated key when `book.id` is `null`. Use `book.copy(id = id)` if you need a copy with the ID set.
-- `update` locates a row by ID and writes all mapped columns except the key, including `null` values. `update` and `deleteById` return the number of changed rows reported by the driver.
-- `updateById` changes one column. To clear a value, pass null as in `books.updateById(id, Book::subtitle, null)`.
+| Function | Primary key | Behavior | Return value |
+| --- | --- | --- | --- |
+| `insert(entity)` | Single | Stores the ID if it is set. If the ID is `null`, the database generates a key. | ID of the inserted row |
+| `insert { set(…) }` | Single, composite | Stores only the columns you set. The database applies its defaults to the other columns. | Changed row count |
+| `update(entity)` | Single | Writes all mapped columns except the key in the row with the same ID, including `null` values. | Changed row count |
+| `updateById(id, property, value)` | Single | Writes one column. | Changed row count |
+| `deleteById(id)` | Single | Deletes the row with the same ID. | Changed row count |
+| `deleteByKey { set(…) }` | Single, composite | Deletes the row with the same key. Set each key property exactly once. | Changed row count |
+| `upsertReturning(update) { set(…) }` | Single, composite | Inserts a row. If the key exists, writes the columns listed in `update`. Works only on PostgreSQL. [Composite key upsert](../guide/data/postgresql/vaxcer#upsert) | Stored row |
 
-On tables with a single or composite primary key, use `insert { ... }` to insert a row with the columns you specify. It returns the affected row count. The database applies its defaults to omitted columns. Set a nullable property to `null` to write SQL `NULL`. A duplicate key raises a database error and preserves the existing row.
+The changed row count is the value that the driver reports. If the key of an `insert` already exists, the database reports an error and keeps the existing row. If you need an object with the ID set, call `book.copy(id = id)` with the ID that `insert` returned.
 
-This example uses `project_id` and `name` as a composite primary key. Pass both key properties to `table`. [SQL to create the example table](../guide/data/flyway#migration-script)
+This example uses `project_id` and `name` as a composite primary key. [SQL to create the example table](../guide/data/flyway#migration-script)
 
 ```kotlin
 data class Role(val projectId: Long, val name: String, val description: String?)
@@ -63,19 +75,28 @@ val deleted = roles.deleteByKey {
 }
 ```
 
-Supply each key property exactly once in `deleteByKey`. It returns the affected row count, including zero if the row is absent. The mapping uses all key columns to break pagination ties. On PostgreSQL, use `upsertReturning` to update selected columns on conflict and return the mapped row. [Composite key upsert](../guide/data/postgresql/vaxcer#upsert)
+### Reads and sorting {#filtering}
 
-### Filter and sort rows {#filtering}
+| Function | Primary key | Rows read | Return value |
+| --- | --- | --- | --- |
+| `findById(id)` | Single | Row with the same ID | `T?` |
+| `findAll()` | Single, composite | All rows | `Flow<T>` |
+| `findBy(property, value)` | Single, composite | Rows with the same column value | `Flow<T>` |
+| `find { }` | Single, composite | Rows that match the conditions in the block | `Flow<T>` |
+| [`slice(request) { }`](#pagination) | Single, composite | One page | `Slice<T>` |
+| [`page(request) { }`](#pagination) | Single, composite | One page and the total count | `Page<T>` |
+| `count { }` | Single | Number of rows that match the conditions | `Long` |
+| [`countBy(property) { }`](#aggregates) | Single | Number of rows per column value | `Flow<GroupCount<V>>` |
+| [`innerJoin`, `leftJoin`](#joins) | Single | Row pairs from two tables | `Flow<Pair<L, R>>`, `Flow<Pair<L, R?>>` |
 
-- In `find`, multiple `where` conditions are combined with `AND`. A `null` condition becomes `IS NULL`.
-- `orderBy` clauses apply in call order. Use `SortOrder.DESC` for descending order. With `limit`, vaxcer appends the primary key to the sort order if it is missing. This breaks ties between rows with equal sort values.
-- `findAll` and `find` return a `Flow`. Collect it inside the transaction block if the read must use that transaction.
+- Multiple `where` conditions are combined with `AND`. A `null` value becomes `IS NULL`.
+- `orderBy` clauses apply in call order. Use `SortOrder.DESC` for descending order.
+- With `limit`, vaxcer appends the missing primary key columns to the sort order. Rows with equal sort values then have a fixed order.
+- To read a `Flow` in a transaction, collect it inside the transaction block.
 
-Create tables and constraints through your application's migrations. For native images, register reflection metadata for the primary constructor and properties of models accessed only through reflection. [Native images](../guide/native-image)
+### Pagination {#pagination}
 
-### Read a page of rows {#pagination}
-
-Use `slice` when you only need to know if another page exists. Pass the [controller parameter](../guide/controllers#pagination) directly or create a request such as `PageRequest(page = 1, size = 10)`. Page numbers start at zero.
+Use `slice` when you only need to know whether another page exists. Pass the [request from the controller](../guide/controllers#pagination) or create one, as in `PageRequest(page = 1, size = 10)`. Page numbers start at zero.
 
 ```kotlin
 import org.vaxcer.core.pagination.PageRequest
@@ -89,15 +110,15 @@ suspend fun withoutSubtitle(books: MappedTable<Book>, request: PageRequest): Sli
     }
 ```
 
-The `Slice` contains up to `size` items in `content`. The query reads one extra row to set `hasNext`. If exactly `size` rows remain, `hasNext` is `false`. No count query runs.
+The `content` of a `Slice` has up to `size` rows. The query reads one extra row to set `hasNext` and does not count all rows.
 
-For totals, use `books.page(request)` with the same block. The returned `Page` includes `totalElements` and `totalPages` from a separate count query with the same filters. Concurrent changes can affect the count. If both queries must see the same snapshot, use a transaction with an appropriate isolation level.
+For totals, call `books.page(request)` with the same block. A `Page` also has `totalElements` and `totalPages`. A separate query with the same conditions counts the rows, so the count can differ from `content` if data changes between the two queries. To read the same snapshot, use a transaction with an appropriate isolation level.
 
-Both methods use primary keys to break sorting ties. Omit `limit` in the block. A locking `slice` query can also lock the extra row.
+Calling `limit` in the block of either function throws an exception. A `slice` that locks rows can also lock the extra row.
 
-### Lock selected rows {#row-locks}
+### Row locks {#row-locks}
 
-Collect a locking query inside `db.transactional`. Use `forShare()` when several readers may hold the lock, or `forUpdate()` before writing. The database releases the locks at the end of the transaction.
+Collect a locking query inside `db.transactional`. Call `forUpdate()` for rows that you will change. Call `forShare()` for rows that several transactions may lock at the same time. The database releases the locks when the transaction ends.
 
 ```kotlin
 db.transactional {
@@ -109,11 +130,11 @@ db.transactional {
 }
 ```
 
-A locking flow collected outside an active transaction throws an exception. PostgreSQL uses `FOR SHARE` for shared locks. MySQL and MariaDB use `LOCK IN SHARE MODE`. SQL Server uses table hints for both kinds of lock. Other databases use `FOR UPDATE` for write locks. H2 and Oracle do not support `forShare`, and Oracle does not support `forUpdate` with `limit`.
+Collecting the query outside a transaction throws `IllegalStateException`. For the lock that each database uses, see [Database support](#database-support).
 
-### Combine conditions and aggregate rows {#aggregates}
+### Combined conditions and aggregates {#aggregates}
 
-This example selects books with a subtitle and either a name starting with `Kotlin` or at least one order line with a quantity of 10 or more. Both `count` and `find` use the same condition.
+This example finds books that have a subtitle and either a name starting with `Kotlin` or an order line with a quantity of 10 or more. `count` and `find` use the same conditions.
 
 ```kotlin
 data class OrderLine(val id: Long, val bookId: Long, val quantity: Int)
@@ -139,9 +160,9 @@ val page = books.find {
 }.toList()
 ```
 
-Nest conditions with `allOf`, `anyOf`, and `not`. Pass a list to `whereIn(Book::id, ids)`. An empty list matches no rows. If the list contains `null`, rows with SQL `NULL` also match. Subqueries run against the same database.
+Nest conditions with `allOf`, `anyOf`, and `not`. A block without conditions throws an exception. Pass a list of values as `whereIn(Book::id, ids)`. An empty list matches no rows. If the list contains `null`, rows with SQL `NULL` also match. A subquery requires a table with a single key on the same pool.
 
-Use `countBy` to count rows by column value. This example groups order lines with a quantity of at least 10 by book and returns books with at least three matching lines.
+Use `countBy` to count rows by column value. This example counts order lines with a quantity of 10 or more for each book and returns the books with at least three such lines.
 
 ```kotlin
 import org.vaxcer.data.countBy
@@ -151,11 +172,11 @@ val frequent = lines.countBy(OrderLine::bookId, minimumCount = 3) {
 }.toList()
 ```
 
-Each result contains the grouping column's `value` and the row `count` as a `Long`. If the column is nullable, SQL `NULL` forms its own group. `minimumCount` defaults to 1. Result order depends on the database.
+`value` is the column value, and `count` is the number of rows with that value as a `Long`. If the column is nullable, SQL `NULL` forms its own group. `minimumCount` defaults to 1. The database determines the result order.
 
-### Join two tables {#joins}
+### Joins of two tables {#joins}
 
-Pass the other table and a property from each side to `innerJoin` or `leftJoin`. The join compares two columns of the same type on the same pool. Pass the same table on both sides for a self-join.
+Pass the other table and a property from each side to `innerJoin` or `leftJoin`. Both tables must use the same pool, and the two compared columns must have the same type. For a self-join, pass the same table on both sides.
 
 ```kotlin
 import org.vaxcer.data.innerJoin
@@ -172,11 +193,11 @@ val page: List<Pair<Book, OrderLine?>> = books.leftJoin(lines, Book::id, OrderLi
 }.toList()
 ```
 
-Filters apply to each table before the join. In the `leftJoin` above, a book whose title starts with `Kotlin` but has no order with a quantity of at least 10 produces `book to null`. Two matching orders produce two rows for the same book.
+The filters apply to each table before the join. In the `leftJoin` above, a book whose name starts with `Kotlin` but has no order line with a quantity of 10 or more produces `book to null`. If the book has two such lines, it appears twice.
 
-Each model uses its own column aliases and JSON codecs. `limit` and `offset` apply to joined rows. The primary keys of both tables break ties in the sort order.
+`limit` and `offset` apply to the joined rows. With `limit`, vaxcer appends the primary keys of both tables to the sort order.
 
-Reuse a table's column conversions in handwritten SQL for joins across three or more tables or for common table expressions. Return columns under their data class property names or default snake_case names. Use SQL aliases for columns with custom mappings.
+To join three or more tables or use a common table expression (CTE), write the SQL yourself and map the results with `rowMapper`. Result columns must have the property names or their snake_case names. Use a SQL alias for each column that you renamed with `columns`.
 
 ```kotlin
 val orderedBooks = db.sql("""
@@ -188,7 +209,7 @@ val orderedBooks = db.sql("""
 
 ### JSON columns {#json}
 
-`SqlJson` from `vaxcer-data` represents a serialized JSON document. Use it as a property, SQL parameter, or result type. Kotlin `null` maps to SQL `NULL`. `SqlJson("null")` represents a JSON literal. The database JSON column validates the document.
+`SqlJson` represents one serialized JSON document. Use it as a property, SQL parameter, or result type. Kotlin `null` is SQL `NULL`, and `SqlJson("null")` is JSON `null`. The JSON column in the database validates the JSON syntax.
 
 ```kotlin
 data class Event(val id: Long?, val payload: SqlJson?)
@@ -200,17 +221,15 @@ val document = db.sql("select payload from events where id = :id")
     .bind("id", id).mapTo<SqlJson>().one()
 ```
 
-`whereJsonText` compares JSON strings at an object key path. The keys and the search value are bound separately. `listOf("a.b")` refers to one key containing a dot. Numbers, JSON `null`, and missing keys do not match a string. This method supports PostgreSQL, MySQL, and MariaDB. For other databases, array indexes, or database-specific JSON operators, write SQL directly.
+`whereJsonText` compares a JSON string at an object key path. `listOf("a.b")` is one key that contains a dot. Numbers, JSON `null`, and missing keys do not match. The function works only on PostgreSQL, MySQL, and MariaDB. For other databases or for comparisons by array index, write the SQL yourself.
 
-Use the Jackson extensions in `vaxcer-data` to map a Kotlin data class or a generic type such as `List<Tag>`. The `vaxcer` dependency includes Jackson. If you use `vaxcer-data` on its own, add the Jackson Kotlin module to use these extensions.
-
-```kotlin
-implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
-```
+To map a JSON column to a data class or a generic type such as `List<Tag>`, use the `json` extension function. Apply the [serialization plugin](../guide/json) in the module that declares `Tag`. `Article` does not need `@Serializable`.
 
 ```kotlin
+import kotlinx.serialization.Serializable
 import org.vaxcer.data.json.json
 
+@Serializable
 data class Tag(val name: String)
 data class Article(val id: Long?, val tags: List<Tag>?)
 
@@ -219,11 +238,27 @@ val id = articles.insert(Article(null, listOf(Tag("release"))))
 val tags: List<Tag>? = articles.findById(id)?.tags
 ```
 
-Pass the application's `JsonMapper` to `json(Article::tags, mapper)`. For another serializer, supply conversion functions to `json(property, encode, decode)` in the core data module. The table uses this codec for inserts, full and partial updates, queries, and `rowMapper`.
+To change the `Json` settings, pass a `Json` instance, as in `json(Article::tags, format)`. To use another library, pass conversion functions to `json(property, encode, decode)`. The conversions apply to the table's writes and reads and to `rowMapper`.
 
-For a nullable object property, both SQL `NULL` and a JSON document that Jackson reads as `null` become Kotlin `null`. Declare the field as `SqlJson?` if you need to distinguish them.
+If an object property is nullable, both SQL `NULL` and JSON `null` become Kotlin `null`. To distinguish them, declare the property as `SqlJson?`.
 
-## Query with SQL {#sql}
+### Database support {#database-support}
+
+The following functions behave differently depending on the database. Calling an unsupported function throws `IllegalArgumentException`.
+
+| Function | PostgreSQL | MySQL, MariaDB | H2 | SQL Server | Oracle |
+| --- | --- | --- | --- | --- | --- |
+| `forUpdate` | `FOR UPDATE` | `FOR UPDATE` | `FOR UPDATE` | `WITH (UPDLOCK, ROWLOCK)` | `FOR UPDATE`. Not with `limit`, `slice`, or `page` |
+| `forShare` | `FOR SHARE` | `LOCK IN SHARE MODE` | Not supported | `WITH (REPEATABLEREAD, ROWLOCK)` | Not supported |
+| `whereJsonText` | Supported | Supported | Not supported | Not supported | Not supported |
+| `upsertReturning` | Supported | Not supported | Not supported | Not supported | Not supported |
+| `transactional(readOnly = true)` | Prevents writes | Prevents writes | Does not prevent writes | Does not prevent writes | Prevents writes |
+
+For other differences, see the guides for [H2](../guide/data/h2#differences), [SQL Server](../guide/data/sqlserver#differences), and [Oracle](../guide/data/oracle#differences).
+
+## Queries with SQL {#sql}
+
+Pass SQL to `db.sql()`, bind the parameters, and map the results.
 
 ```kotlin
 data class User(val id: Long, val userName: String, val email: String?)
@@ -245,22 +280,27 @@ class UserRepository(private val db: DatabaseClient) {
 }
 ```
 
-To declare queries on a Kotlin interface, see [SQL repositories](../guide/data/sql-repositories){#sql-repository}.
+To declare queries on an interface and generate the implementation, use [SQL repositories](../guide/data/sql-repositories){#sql-repository}.
 
-### Bind parameters {#bindings}
+### Parameter binding {#bindings}
 
-For SQL that uses `:id`, bind the value with `.bind("id", id)`. For a driver marker such as `$1` or `?`, [bind by index](#indexed-bindings).
+Write `:id` in the SQL and pass the value with `.bind("id", id)`. For a driver marker such as `$1` or `?`, [bind by index](#indexed-bindings).
 
-- Named parameters such as `:name` become `$1` on PostgreSQL, `@p0` on SQL Server, and `?` on other databases. Backslashes in string literals follow the database's default rules.
-  - On PostgreSQL, the parser recognizes dollar-quoted strings (`$$...$$` and `$tag$...$tag$`), nested comments, and `::` casts.
-  - On MySQL and MariaDB, the parser skips `#` line comments. The MySQL driver treats consecutive `--` characters as a comment. Leave a space when subtracting a negative number, as in `3 - -:value`.
+- Bind `null` with `bindNull("email", String::class)` or `bindNullable("email", value)`.
+- Binding a `Collection` or `Array` by name expands `(:ids)` to one parameter per element. An empty collection or a `null` element throws an exception.
+- Enums bind by constant name, also as elements of a collection.
+- vaxcer replaces `:name` with `$1` on PostgreSQL, `@p0` on SQL Server, and `?` on other databases. It does not replace `:name` inside string literals and comments. Backslashes in string literals follow the default rules of each database.
+  - On PostgreSQL, the parser recognizes dollar-quoted strings (`$$...$$`, `$tag$...$tag$`), nested comments, and `::` casts.
+  - On MySQL and MariaDB, the parser skips `#` line comments. The MySQL driver reads two consecutive `-` characters as a comment. To subtract a negative number, write `3 - -:value`.
   - On H2, the parser recognizes `$$...$$` strings, `//` comments, and nested comments. On SQL Server, it recognizes `[...]` identifiers and nested comments. On Oracle, it recognizes `q'[...]'` strings.
-- Binding a collection by name expands `(:ids)` to one parameter per element. Enum elements bind by name, just like scalar enums. An empty collection throws an exception.
-- To bind `null`, use `bindNull("email", String::class)` or `bindNullable("email", value)`.
 
-#### Indexed binding {#indexed-bindings}
+### Indexed binding {#indexed-bindings}
 
-Bind driver-native SQL markers by index, starting at `0`. PostgreSQL's `$1` is index `0`. MySQL, MariaDB, H2, and Oracle use `?` in statement order. SQL Server uses names such as `@p0` in statement order. A repeated PostgreSQL marker uses the same binding.
+If the SQL uses the driver's own parameter markers, bind values by index, starting at 0.
+
+- On PostgreSQL, `$1` is index `0`. Bind each number once, even if it occurs several times.
+- On MySQL, MariaDB, H2, and Oracle, the `?` markers follow their order in the SQL.
+- On SQL Server, names such as `@p0` follow their order in the SQL.
 
 ```kotlin
 db.sql("UPDATE users SET email = $1 WHERE id = $2")
@@ -269,20 +309,29 @@ db.sql("UPDATE users SET email = $1 WHERE id = $2")
     .execute()
 ```
 
-Use either indexed bindings or named bindings for a statement. Indexed bindings pass the SQL to the driver as written. For an SQL array, bind a driver-supported array as one value. To supply SQL `NULL` without a typed variable, use `bindNull(0, String::class)`.
+Combining indexed and named bindings in one query throws an exception. An array bound by index stays one value, so use an indexed binding for a SQL array. You can also bind `null` with `bindNull(0, String::class)`.
 
-An indexed `SqlJson` value binds as text. Use an explicit cast such as `$1::jsonb` when the target PostgreSQL column requires JSONB.
+An indexed `SqlJson` binds as text. To write to a JSONB column on PostgreSQL, add a cast such as `$1::jsonb` to the SQL.
 
-### Map results {#results}
+### Result mapping {#results}
 
-- Given a data class, `mapTo<T>()` first looks for a result column with the same name as each primary constructor parameter. It can also map `user_name` to `userName` if there is one match after ignoring case and `_`. Use SQL aliases to resolve ambiguous matches.
-- For scalar types such as `Long` and `String`, the mapper reads the first column. Conversion to an integer throws an exception if the value has a fractional part or is out of range.
-- For an explicit mapping, read the columns yourself, as in `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`.
-- `one()` throws `NoSuchElementException` for an empty result. `oneOrNull()` returns `null` instead. Both methods throw if the result has more than one row.
+- Given a data class, `mapTo<T>()` looks for a result column with the same name as each primary constructor parameter. If there is none, it ignores case and `_`, so `user_name` maps to `userName`. If several columns then match, it throws an exception. Use SQL aliases to distinguish them.
+- If no column matches, the parameter keeps its default value. A nullable parameter without a default becomes `null`. Otherwise, the mapping throws an exception.
+- For a simple type such as `Long` or `String`, it reads the first column. Conversion to an integer throws an exception if the value has a fractional part or is out of range.
+- For an explicit mapping, read each column, as in `map { row -> User(row.get("id"), row.get("user_name"), row.getOrNull("email")) }`.
 
-## Modify rows {#modify-rows}
+Choose the function that reads the result by the number of rows you expect.
 
-Use `execute()` for the number of affected rows and `executeReturningKey` for the key generated by an insert.
+| Function | Empty result | Several rows |
+| --- | --- | --- |
+| `one()` | `NoSuchElementException` | `IllegalStateException` |
+| `oneOrNull()` | `null` | `IllegalStateException` |
+| `list()` | Empty list | All rows |
+| `flow()` | Completes without emitting a value | Emits one row at a time. Each collection runs the query |
+
+## Writes with SQL {#modify-rows}
+
+`execute()` returns the number of changed rows. `executeReturningKey` returns the key that the database generated for an `INSERT`.
 
 ```kotlin
 val updated: Long = db.sql("update users set email = :email where id = :id")
@@ -296,7 +345,7 @@ val id: Long = db.sql("insert into users(user_name) values (:name)")
 
 ## Transactions {#transactions}
 
-Put operations that must commit together in a `db.transactional` block. vaxcer does not provide an `@Transactional` annotation.
+Put operations that must commit together in a `db.transactional` block. vaxcer has no `@Transactional` annotation.
 
 ```kotlin
 suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
@@ -311,43 +360,123 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 }
 ```
 
-In this example, `accounts.id` is the primary key. If either account is missing, its `UPDATE` affects zero rows. The `check` throws an exception and the transaction rolls back.
+In the example, `accounts.id` is the primary key. If an account does not exist, its `UPDATE` changes zero rows. The `check` then throws an exception, and the balance that already changed rolls back.
 
-- Clients that use the same `Database` pool share one connection inside the block. Functions called from the block participate in the transaction.
-- If an exception escapes the block, vaxcer rolls back the transaction and propagates the exception to the caller.
-- Transactions opened on other pools commit or roll back independently.
-- Set the isolation level and read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. On H2 and SQL Server, the read-only flag does not prevent writes.
-- Run queries sequentially on the transaction's connection. Avoid running them concurrently from multiple coroutines.
+- If an exception leaves the block, vaxcer rolls back the transaction and passes the exception to the caller.
+- Clients that use the same pool share one connection inside the block. Functions called from the block join the same transaction.
+- Run the queries of a transaction in sequence. Do not run them concurrently from several coroutines.
+- Transactions opened on other pools commit or roll back separately.
+- Set the isolation level and the read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. `IsolationLevel` is in the `io.r2dbc.spi` package. [Databases that support read-only transactions](#database-support)
+
+### Cancellation and rollback {#cancellation}
+
+When the calling coroutine is cancelled, the behavior depends on the function that opened the transaction.
+
+| Case | `db.transactional` | `exposed.transaction` | `komapper.transaction` |
+| --- | --- | --- | --- |
+| Cancelled while waiting for a connection | Ends immediately | Ends after it gets a connection or `pool.max-acquire-time` passes | Ends immediately |
+| Cancelled while the block runs | Ends after the rollback | Ends after the rollback | Ends after the rollback |
+| Wait for the rollback | Up to 5 seconds | No limit | No limit |
+| Cancelled during the commit | Waits for the commit to finish | The outcome of the commit is unknown | Waits for the commit to finish |
+| [`commit-timeout`](#commit-timeout) | Applies | Does not apply | Does not apply |
+| `AFTER_COMMIT` listeners after a cancellation during the commit | Run if the commit succeeds | Do not run | Run if the commit succeeds |
+
+- After a cancellation during the commit, the call can end with `CancellationException` even if the commit succeeded. Do not treat a cancellation exception as proof of a rollback.
+- If the rollback of `db.transactional` does not finish within 5 seconds, vaxcer discards the connection and passes on the original exception. The database ends the transaction when the connection closes.
+- If a query that `db.sql` runs outside a transaction stops before it finishes, for example because of `withTimeout` or an exception while a `Flow` is collected, the pool does not reuse its connection until the database answers. If no answer arrives within 5 seconds, vaxcer discards the connection.
+
+### Commit wait limit {#commit-timeout}
+
+A commit can stall when the database or network stops responding. To limit the wait, set `commit-timeout`. There is no limit by default.
+
+```toml
+[vaxcer.data.datasource]
+commit-timeout = "10s"
+```
+
+The limit applies only to the commit. It does not include the time to get a connection or run the block. If the database does not respond in time, `db.transactional` throws `UnknownCommitOutcomeException`. The changes may or may not be saved. vaxcer does not roll back, and it discards the connection that it borrowed from the pool. If the driver reports a commit error before the limit, that error reaches the caller unchanged.
+
+The setting applies to commits that `DatabaseClient` makes. It does not apply to Exposed, Komapper, and MongoDB transactions or to a transaction passed to `withTransactionConnection`.
+
+Running the block again can apply the changes twice. Save a unique business key in the transaction, and look it up before you retry. In this example, `orders.request_id` has a `UNIQUE` constraint.
+
+```kotlin
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
+
+suspend fun place(requestId: String, item: String) {
+    try {
+        db.transactional {
+            db.sql("insert into orders (request_id, item) values (:requestId, :item)")
+                .bind("requestId", requestId).bind("item", item).execute()
+        }
+    } catch (e: UnknownCommitOutcomeException) {
+        val saved = withTimeoutOrNull(5.seconds) {
+            db.sql("select count(*) from orders where request_id = :requestId")
+                .bind("requestId", requestId).mapTo<Long>().one()
+        }
+        if (saved != 1L) throw e
+    }
+}
+```
+
+If the row exists, the commit succeeded. If it does not exist, the commit may still finish later, so retry with the same key. The `UNIQUE` constraint then prevents a duplicate.
+
+`commit-timeout` does not apply to this lookup, so the example sets a separate limit with `withTimeoutOrNull`. If the lookup also times out, the outcome of the commit is still unknown.
 
 ### After-commit event listeners {#after-commit-listeners}
 
-[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in a `db.transactional` block start right after the commit. `transactional` returns the connection to the pool, waits for the listeners to finish, and then returns its result. When the listeners start, the connection has not been returned yet.
+[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in a `db.transactional` block start right after the commit, before the connection returns to the pool. `transactional` returns the connection, waits for the listeners to finish, and then returns its result.
 
-- After a rollback or a failed commit, the listeners do not run.
-- Events published in a `transactional` call that joins an outer transaction run when the outer transaction commits. This also applies when the call joins the outer transaction again from inside a transaction on another pool.
-- If you open a transaction on another pool inside the block, events published in it run when that inner transaction commits.
-- Listeners join no transaction. Even while an outer adapter transaction is open, `db.transactional` and `adapter.transaction` in a listener open a new transaction.
-- Once the commit succeeds, the listeners run even if releasing the connection fails or the calling coroutine is cancelled. In that case, `transactional` throws without waiting for them.
-- `db.transactional(connection)` waits for the listeners while the caller still holds the connection. If every pooled connection is in use, a listener that borrows a connection can wait up to the pool's acquire timeout.
-- `db.withTransactionConnection` records no events. Publishing only inside it skips `AFTER_COMMIT` listeners.
+- After a rollback, a failed commit, or a [commit timeout](#commit-timeout), the listeners do not run.
+- If the connection release fails or the calling coroutine is cancelled after the commit, `transactional` ends with an exception and does not wait for the listeners. The listeners keep running.
+- If a `transactional` call joins an outer transaction, the listeners for its events run when the outer transaction commits. This also applies when the call joins again from inside a transaction on another pool.
+- If you open a transaction on another pool inside the block, the listeners for its events run when that inner transaction commits.
+- Listeners do not join the caller's transaction. In a listener, `db.transactional` and `adapter.transaction` open a new transaction.
+- `db.transactional(connection)` waits for the listeners while the caller still holds the connection. If all pooled connections are in use, a listener that borrows a connection can wait up to `pool.max-acquire-time`.
+- `db.withTransactionConnection` records no events. If you publish an event only inside this block, its `AFTER_COMMIT` listeners do not run.
 
-### Use an R2DBC connection directly {#connections}
+### Direct use of an R2DBC connection {#connections}
 
-Borrow an R2DBC connection with `db.withConnection { connection -> … }` for driver statements or session locks. Inside a transaction, you receive that transaction's connection. Let the outer `transactional` block handle commits and rollbacks.
+If you need the driver's statement API or a session lock, borrow an R2DBC connection with `db.withConnection { connection -> … }`. The following functions differ in where the connection comes from and who ends the transaction.
 
-Outside a transaction, use the callback's `connection` for all operations that require one session. Separate calls to `db.sql` and `db.transactional` can borrow other connections. Release session locks inside the callback. vaxcer returns the connection to the pool when the callback ends. If only the release fails, `withConnection` throws the release exception. If both the callback and the release fail, it throws the callback exception with the release error in its `suppressed` list.
+| Function | Connection | Commit and rollback | Connection release |
+| --- | --- | --- | --- |
+| `db.transactional { }` | Borrowed from the pool | vaxcer | vaxcer |
+| `db.withConnection { }` | Borrowed from the pool. Inside a transaction, the connection of that transaction | Callback. Inside a transaction, the outer `transactional` | vaxcer |
+| `db.sql(connection, sql)` | The connection you pass | Caller | Caller |
+| `db.transactional(connection) { }` | The connection you pass, in auto-commit mode | vaxcer | Caller |
+| `db.withTransactionConnection(connection) { }` | A connection with a transaction already started | Caller | Caller |
 
-Use `db.sql(connection, sql)` for named or indexed bindings and result mapping on the borrowed session. It leaves commit, rollback, and close to the owner. Execute queries sequentially and consume each result before the callback returns.
+Follow these rules when you use `withConnection`.
 
-To commit a snapshot one page at a time while holding a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Start with an auto-commit connection. Each call commits on success or rolls back on failure. If cancellation arrives during a commit, the call waits for the driver to finish. The connection stays open for the next page. A nested call on the same bound connection joins the current transaction.
+- Run all operations that need the same session on the `connection` that the callback receives. Outside a transaction, `db.sql(sql)` and `db.transactional { }` can borrow another connection.
+- Run queries in sequence, and collect the results before the callback ends. Release session locks in the callback too.
+- If the callback starts a transaction itself, commit it in the callback. vaxcer rolls back a transaction that is still open when the callback ends.
+- If you cancel a query that you ran with `connection.createStatement(sql)`, let the exception leave the callback. vaxcer cannot track this query. If the callback handles the exception, the pool can reuse the connection while the query still runs. vaxcer tracks a query run with `db.sql(connection, sql)` even if the callback handles the timeout.
 
-If an external data library accepts an existing R2DBC connection, pass it the connection obtained from `withConnection` inside `db.transactional`. It must finish its work on that connection and leave the commit and connection release to vaxcer. If the library opens its own connection from the pool, its work runs in a separate transaction.
+If only the connection release fails, `withConnection` throws that exception. If both the callback and the release fail, it throws the callback's exception with the release error in its `suppressed` list.
 
-When writing an adapter, pass a connection with an active external transaction to `db.withTransactionConnection(connection) { … }`. vaxcer queries in the block use that connection. The external library handles commits, rollbacks, and connection release.
+### Successive transactions on one connection {#session-transactions}
 
-### Share a transaction between an ORM and vaxcer {#orm-transactions}
+To commit one page at a time while you hold a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Each call commits on success and rolls back on failure. It then restores auto-commit mode on the connection. A nested call on the same connection joins the running transaction.
 
-Start the outer transaction with `adapter.transaction`. Inside it, `db.sql`, `db.table`, and `db.transactional` on the same pool use the ORM's active connection. If an exception escapes the block, the ORM rolls back both sets of changes. Run queries sequentially on each connection.
+If the call is cancelled while the transaction starts or commits, it still waits for the database to answer. The wait for the start has no limit, and [`commit-timeout`](#commit-timeout) applies to the wait for the commit.
+
+In the following cases, stop using the connection because it may still be busy. vaxcer discards a connection borrowed with `withConnection` when the callback ends. If you opened the connection yourself, discard it yourself.
+
+- `UnknownCommitOutcomeException` occurs.
+- The rollback or the auto-commit reset does not finish within 5 seconds. `R2dbcTimeoutException` is in the `suppressed` list of the original exception. If the transaction already committed, `db.transactional(connection)` throws `R2dbcTimeoutException`.
+
+### Connection sharing with external libraries {#external-connections}
+
+If an external library accepts an R2DBC connection, pass it the connection from `withConnection` inside `db.transactional`. The library must finish its work on that connection and must not commit or close it. If the library opens another connection from the pool, its work runs in a separate transaction.
+
+If the external library starts the transaction, pass its connection to `db.withTransactionConnection(connection) { … }`. vaxcer queries in the block use the same connection. The external library handles the commit, rollback, and connection release.
+
+### Transaction sharing between an ORM and vaxcer {#orm-transactions}
+
+To commit together with [Exposed](../guide/data/postgresql/exposed) or [Komapper](../guide/data/postgresql/komapper), start the outer transaction with the adapter's `transaction`. Inside it, `db.sql`, `db.table`, and `db.transactional` on the same pool use the ORM's connection. If an exception leaves the block, the ORM rolls back the changes of both. Run the queries in sequence.
 
 ```kotlin
 exposed.transaction {
@@ -356,16 +485,18 @@ exposed.transaction {
 }
 ```
 
-Starting an adapter transaction with a different owner inside `db.transactional` throws an exception. Each adapter also exposes the original ORM API through `database`. If you open a separate transaction through that API, vaxcer queries do not automatically join it.
+If you start `db.transactional` first and call the adapter's `transaction` inside it, the call throws `IllegalStateException`. If you open a separate transaction through the adapter's `database`, vaxcer queries do not join it.
 
-#### After-commit listeners in adapter transactions {#orm-after-commit}
+For the cancellation behavior of both adapters, see [Cancellation and rollback](#cancellation).
 
-[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in an adapter transaction block run after the outermost adapter transaction commits. `adapter.transaction` returns its result after the listeners finish. The ORM performs the commit, so if the calling coroutine is cancelled during the commit, the outcome is unknown and the listeners do not run.
+### After-commit listeners in adapter transactions {#orm-after-commit}
 
-With Exposed, events follow the scope that actually rolls back.
+[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in an adapter transaction run after the outermost adapter transaction commits. `transaction` waits for the listeners to finish and then returns its result.
 
-- When you call `rollback()` or the block ends in a rollback, the events published with the writes that the rollback undoes are discarded. With `useNestedTransactions = true`, only the inner block's events are discarded. With the default `false`, the inner block shares the outer transaction, so the outer block's events published so far are discarded too.
-- Events published before an explicit `commit()` run once, even if the block then fails or Exposed runs the block again.
-- After you call `commit()` or `rollback()` on the outermost transaction, Exposed commits each later write as soon as it runs. These writes stay even if the block then fails, so the events published after the call also run. To roll back later work together, run it in a new `exposed.transaction`.
+With Exposed, the scope of a rollback determines which events are discarded.
 
-With Komapper, events from a `komapper.transaction` call that joins the outer transaction also run when the outer transaction commits. A transaction marked rollback-only returns the block's result but rolls back, so all of its events are discarded.
+- When you call `rollback()` or the block ends in a rollback, the events published with the writes that roll back are discarded. With `useNestedTransactions = true`, only the events of the inner block are discarded. With the default `false`, the inner block shares the outer transaction, so the events that the outer block published so far are also discarded.
+- The listeners for events published before an explicit `commit()` run once, even if the block fails later or Exposed runs the block again.
+- After you call `commit()` or `rollback()` on the outermost transaction, Exposed commits each later write as soon as it runs. These writes stay even if the block fails later, and the listeners for events published after the call also run. To roll back later work together, run it in a new `exposed.transaction`.
+
+With Komapper, a transaction marked rollback-only returns the result of the block but rolls back. All events of this transaction are discarded.

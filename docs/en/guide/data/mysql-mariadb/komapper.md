@@ -4,19 +4,21 @@ description: Query MySQL/MariaDB with Komapper and share the R2DBC transaction w
 
 # Komapper with MySQL/MariaDB
 
-Add `vaxcer-data-komapper` and [configure the MySQL / MariaDB connection](./). The module includes `vaxcer-data`. You can inject `KomapperAdapter` to run Komapper queries on the same pool as `DatabaseClient`.
+Inject `KomapperAdapter` to run Komapper queries on the same connection pool as `DatabaseClient`.
 
 ## Add dependencies
+
+Add the `vaxcer-data-komapper` module and [configure the MySQL / MariaDB connection](./). The module includes `vaxcer-data`.
 
 Apply the KSP plugin in the application's `build.gradle.kts`. The Komapper processor generates a query metamodel from your entities.
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 ```
 
-Use the dependency block for your database.
+Then add the dependencies for your database.
 
 ### MySQL
 

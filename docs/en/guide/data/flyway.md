@@ -4,11 +4,11 @@ description: Apply SQL migration scripts before the application opens its HTTP p
 
 # Flyway migrations
 
-With `vaxcer-data-flyway` enabled, `runVaxcer` applies pending migrations before opening the HTTP port or starting workers such as Kafka consumers. If a migration fails, startup stops.
+Use `vaxcer-data-flyway` to apply SQL migrations when the application starts. `runVaxcer` runs the pending migrations, then opens the HTTP port and starts workers such as Kafka consumers. If a migration fails, the application does not start.
 
 ## Add the dependencies
 
-The example application uses a [PostgreSQL datasource](./postgresql/) for R2DBC queries. Add these dependencies to `build.gradle.kts` so Flyway can run migrations through JDBC.
+Flyway runs migrations over JDBC, so it needs a JDBC driver in addition to the R2DBC driver. For [PostgreSQL](./postgresql/), add these dependencies to `build.gradle.kts`.
 
 ```kotlin
 dependencies {
@@ -18,11 +18,18 @@ dependencies {
 }
 ```
 
-For [MySQL or MariaDB](./mysql-mariadb/), use `org.flywaydb:flyway-mysql:13.14.0` and the JDBC driver for your database. Use `com.mysql:mysql-connector-j:26.10.0` for MySQL or `org.mariadb.jdbc:mariadb-java-client:4.0.0` for MariaDB. For [H2](./h2#flyway), [SQL Server](./sqlserver#flyway), or [Oracle](./oracle#flyway), use the dependencies in its guide.
+For another database, replace the two `runtimeOnly` dependencies as follows.
+
+| Database | Flyway module | JDBC driver |
+| --- | --- | --- |
+| [MySQL](./mysql-mariadb/) | `org.flywaydb:flyway-mysql:13.14.0` | `com.mysql:mysql-connector-j:26.10.0` |
+| [MariaDB](./mysql-mariadb/) | `org.flywaydb:flyway-mysql:13.14.0` | `org.mariadb.jdbc:mariadb-java-client:4.0.0` |
+
+For [H2](./h2#flyway), [SQL Server](./sqlserver#flyway), and [Oracle](./oracle#flyway), see the dependencies in each guide.
 
 ## Write a migration script {#migration-script}
 
-Save the first migration as `src/main/resources/db/migration/V1__create_project_roles.sql`. The script creates the table used in the [composite key example](../../reference/data-access#writes).
+Save the first migration as `src/main/resources/db/migration/V1__create_project_roles.sql`. The example SQL creates the table used in the [composite key example](../../reference/data-access#writes).
 
 Use this SQL for PostgreSQL, MySQL, MariaDB, H2, and SQL Server.
 
@@ -37,6 +44,8 @@ CREATE TABLE project_roles (
 
 ### Oracle {#oracle}
 
+Use this SQL for Oracle.
+
 ```sql
 CREATE TABLE project_roles (
     project_id NUMBER(19,0) NOT NULL,
@@ -46,15 +55,17 @@ CREATE TABLE project_roles (
 );
 ```
 
-## Enable migrations
+## Turn on migrations {#enable-migrations}
 
-Add this setting to `application.toml`.
+Add this setting to `profile.toml`.
 
 ```toml
 [vaxcer.data.flyway]
 enabled = true
 ```
 
-By default, Flyway connects with the datasource credentials. For [H2](./h2#flyway), vaxcer copies `options` into the JDBC URL. For other driver options, TLS, or failover, set `vaxcer.data.flyway.jdbc-url` using the JDBC driver's syntax.
+If a datasource is configured, Flyway connects with its URL and credentials by default. The [`options` of H2](./h2#flyway) also apply to the JDBC URL.
 
-In a migration-only application, set `jdbc-url` directly under `[vaxcer.data.flyway]`. If the database requires credentials, add `username` and `password` to the same section. To select the schema for migrations, set `default-schema`. [Flyway configuration reference](../../reference/configuration#data-flyway)
+If the datasource URL of another database contains driver options, TLS, or failover hosts, set `vaxcer.data.flyway.jdbc-url` to a URL in JDBC format. Without it, the application does not start.
+
+In a migration-only application without a datasource, set `jdbc-url` under `[vaxcer.data.flyway]`. If the database requires credentials, add `username` and `password` to the same section. To select the schema for migrations, set `default-schema`. [Flyway configuration reference](../../reference/configuration#data-flyway)

@@ -1,21 +1,25 @@
 ---
-description: Install vaxcer with Gradle and send your first HTTP request
+description: Start a project from a GitHub template or the CLI, or add vaxcer to an existing Gradle app
 ---
 
 # Getting started
 
-Build a controller with JDK 25, then send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
+Install JDK 25 and prepare a project. If you start from an empty directory, use one of these options to create a project that includes the Gradle or Maven Wrapper.
+
+- [GitHub template](./project-templates): create a Gradle or Maven repository with a `/hello` example.
+- [CLI](./project-cli): create a Gradle project and choose its package name and features.
+
+If you have a Kotlin/JVM project with the Gradle Wrapper, follow the steps below to add vaxcer and send a request to `/greet/kim`.
 
 ## Dependencies
 
-For a new project, [use the CLI to generate an application with a Gradle Wrapper](./project-cli). For an existing Kotlin application with a Gradle Wrapper, use JDK 25 and add the following configuration to its `build.gradle.kts`.
-
-For release versions, see the [list on Maven Central](https://central.sonatype.com/artifact/org.vaxcer/vaxcer/versions). To run the example from `main`, [include your local checkout](#build-from-source).
+Add the following configuration to `build.gradle.kts`. See [Compatibility](#compatibility) for supported tool versions.
 
 ```kotlin
 // build.gradle.kts
 plugins {
     kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     application
 }
 
@@ -29,9 +33,127 @@ dependencies {
 }
 ```
 
+Check [Maven Central](https://central.sonatype.com/artifact/org.vaxcer/vaxcer/versions) for published versions. To use unreleased code from `main`, [include your local checkout](#build-from-source).
+
+## Your first application
+
+Save this code in `src/main/kotlin/com/example/App.kt`.
+
+```kotlin
+package com.example
+
+import kotlinx.serialization.Serializable
+import org.vaxcer.core.Service
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+
+@Serializable
+data class Greeting(val message: String)
+
+@Service
+class GreetingService {
+    fun greet(name: String) = Greeting("hello, $name")
+}
+
+@Controller
+class GreetingController(private val service: GreetingService) {
+    @GetMapping("/greet/{name}")
+    suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
+}
+
+class App
+
+fun main() {
+    runVaxcer<App>().awaitTermination()
+}
+```
+
+`runVaxcer<App>()` looks for controllers and services in the package of `App` and its subpackages. `GreetingController` receives `GreetingService` through its constructor. The serialization plugin generates the [JSON serializer](./json) for the `@Serializable` class `Greeting`.
+
+Start the server from the project root.
+
+```bash
+./gradlew run
+```
+
+When the startup log shows `Netty listening on 0.0.0.0:8080`, send a request to `/greet/kim` from another terminal. A `WARN` message about renamed packages appears at every launch. You can turn it off in the [startup log settings](./startup#entries).
+
+```bash
+curl localhost:8080/greet/kim
+```
+
+```json
+{"message":"hello, kim"}
+```
+
+To use a [database](./data/rdb/), [Redis](./redis), or [KSP code generation](./ksp), add the module for each one to your dependencies.
+
+## Configuration file
+
+Set the port in `src/main/resources/profile.toml`.
+
+```toml
+[vaxcer.server]
+port = 8081
+```
+
+The default port is `8080`. For other keys and defaults, see the [server configuration reference](/en/reference/configuration#server).
+
+If you set a port in both the file and your code, the code takes precedence. This example starts the server on port `9090`.
+
+```kotlin
+fun main() {
+    runVaxcer<App> {
+        port = 9090
+    }.awaitTermination()
+}
+```
+
+## Lambda routes
+
+Register routes as functions inside a `routes` block. You can use lambda routes and controllers in the same app.
+
+```kotlin
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.http.HttpResponse
+
+fun main() {
+    runVaxcer<App> {
+        routes {
+            get("/ping") { HttpResponse.ok("pong") }
+            prefix("/api") {
+                get("/items/{id}") { request -> HttpResponse.ok(request.pathVariable("id")) }
+            }
+        }
+    }.awaitTermination()
+}
+```
+
+To register only lambda routes without a dependency injection (DI) container, create the server with `vaxcer { }`.
+
+```kotlin
+import org.vaxcer.vaxcer
+import org.vaxcer.web.http.HttpResponse
+
+fun main() {
+    vaxcer {
+        port = 8080
+        routes { get("/hello") { HttpResponse.ok("hello") } }
+    }.start().awaitTermination()
+}
+```
+
+## Shutdown
+
+On `SIGTERM`, the server stops accepting connections. By default, it waits up to 10 seconds for active requests and then closes the container. Set `vaxcer.server.shutdown-grace-period` to change the wait.
+
+To stop the app from code, call `stop()` on the `VaxcerApplication` that `runVaxcer` returns.
+
 ## Manage module versions with the BOM {#bom}
 
-If you use several vaxcer libraries, import `vaxcer-bom` once and omit their versions. The BOM supplies version constraints. Add each library you need. You can still declare versions directly without the BOM.
+If you use several vaxcer libraries, import `vaxcer-bom` once and omit their versions. The BOM sets only versions, so add each library that you use.
 
 ```kotlin
 // build.gradle.kts
@@ -43,7 +165,7 @@ dependencies {
 }
 ```
 
-If you use [KSP](./ksp), also add the platform to the separate `ksp` configuration. Set the version of the KSP Gradle plugin in `plugins`. The BOM manages the processor version.
+If you use [KSP](./ksp), also add the BOM to the `ksp` configuration. The BOM manages only the processor version. Set the version of the KSP Gradle plugin in `plugins`.
 
 ```kotlin
 dependencies {
@@ -74,64 +196,9 @@ In Maven, import the BOM in `dependencyManagement`.
 </dependencies>
 ```
 
-## Your first application
+## Development snapshot {#development-snapshot}
 
-Save this code in `src/main/kotlin/com/example/App.kt`.
-
-```kotlin
-package com.example
-
-import org.vaxcer.core.Service
-import org.vaxcer.runVaxcer
-import org.vaxcer.web.annotation.Controller
-import org.vaxcer.web.annotation.GetMapping
-import org.vaxcer.web.annotation.PathVariable
-
-data class Greeting(val message: String)
-
-@Service
-class GreetingService {
-    fun greet(name: String) = Greeting("hello, $name")
-}
-
-@Controller
-class GreetingController(private val service: GreetingService) {
-    @GetMapping("/greet/{name}")
-    suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
-}
-
-class App
-
-fun main() {
-    runVaxcer<App>().awaitTermination()
-}
-```
-
-`runVaxcer<App>()` scans the package containing `App` and its subpackages. The container injects `GreetingService` into `GreetingController`. A request to `/greet/{name}` returns the `Greeting` as JSON.
-
-Start the server from the project root.
-
-```bash
-./gradlew run
-```
-
-In another terminal, send a request to `/greet/kim`.
-
-```bash
-curl localhost:8080/greet/kim
-```
-
-```json
-{"message":"hello, kim"}
-```
-
-[Database access](./data/rdb/), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
-
-## Development snapshot
-
-If the snapshot repository has a build with the change you need, replace `<version>-SNAPSHOT` below with its full version. To find the version in development, check `releaseVersion` in [`gradle.properties`](https://github.com/vaxcer/vaxcer/blob/main/gradle.properties) on `main`. Use the same snapshot version for `vaxcer-ksp` and any vaxcer data modules you add.
-
-Add the snapshot repository alongside Maven Central in your application's `build.gradle.kts`. The filter limits it to snapshots in the `org.vaxcer` group.
+To try a change before its release, add the snapshot repository next to Maven Central in the app's `build.gradle.kts`. This configuration uses the snapshot repository only for snapshots in the `org.vaxcer` group.
 
 ```kotlin
 repositories {
@@ -149,21 +216,23 @@ dependencies {
 }
 ```
 
-## Build from source
+Replace `<version>-SNAPSHOT` with the value of `releaseVersion` in [`gradle.properties`](https://github.com/vaxcer/vaxcer/blob/main/gradle.properties) on `main`. Use the same version for the other vaxcer modules. Not every change to `main` is published as a snapshot. If the change you need is missing, [build from source](#build-from-source).
 
-If there is no snapshot with the change you need, or you want to modify vaxcer, check out its `main` branch beside your application directory. Add this line to the application's `settings.gradle.kts`.
+## Build from source {#build-from-source}
+
+To use unpublished changes or modify vaxcer, clone the [vaxcer repository](https://github.com/vaxcer/vaxcer) next to your app directory. Then add this line to the app's `settings.gradle.kts`.
 
 ```kotlin
 includeBuild("../vaxcer")
 ```
 
-Gradle builds the vaxcer modules from the local source, whatever version the dependency names. It resolves third-party dependencies from Maven Central.
+Gradle builds the vaxcer modules from the local source, whatever version the dependency names.
 
-## Replace the logging provider
+## Replace the logging provider {#replace-the-logging-provider}
 
-The `vaxcer` dependency includes Logback at runtime. Set log levels and output formats in the application's `src/main/resources/logback.xml`.
+By default, `vaxcer` uses Logback to print logs at `INFO` and higher to the console. To change the log level or output format, add `src/main/resources/logback.xml` to the app.
 
-To use another SLF4J 2.x provider, exclude the default Logback dependency in the application's `build.gradle.kts`. This example uses `slf4j-simple` for both the application and its tests. If the app already includes the desired provider, add only the exclusion.
+To use another SLF4J 2.x provider, exclude Logback in the app's `build.gradle.kts` and add your provider. This configuration uses `slf4j-simple` for the app and its tests.
 
 ```kotlin
 configurations.configureEach {
@@ -175,78 +244,27 @@ dependencies {
 }
 ```
 
-Run `./gradlew dependencies --configuration runtimeClasspath` to check which provider the app will use. Keep one SLF4J provider on the runtime classpath. [SLF4J guide to multiple providers](https://www.slf4j.org/codes.html#multiple_bindings)
-
-## Configuration file
-
-Set the port in `src/main/resources/application.toml`.
-
-```toml
-[vaxcer.server]
-port = 8080
-```
-
-[Server configuration keys and defaults](/en/reference/configuration#server)
-
-If you set a port in both the file and your code, the code takes precedence. This example starts the server on port `9090`.
-
-```kotlin
-runVaxcer<App> {
-    port = 9090
-}
-```
-
-## Lambda routes
-
-Register routes as functions inside a `routes` block. You can use lambda routes and controllers in the same app.
-
-```kotlin
-runVaxcer<App> {
-    routes {
-        get("/ping") { HttpResponse.ok("pong") }
-        prefix("/api") {
-            get("/items/{id}") { request -> HttpResponse.ok(request.pathVariable("id")) }
-        }
-    }
-}
-```
-
-To serve only lambda routes without a dependency injection container, build the server with `vaxcer { }`.
-
-```kotlin
-fun main() {
-    vaxcer {
-        port = 8080
-        routes { get("/hello") { HttpResponse.ok("hello") } }
-    }.start().awaitTermination()
-}
-```
-
-## Shutdown
-
-On `SIGTERM`, the server stops accepting connections and waits for active requests before closing the container. The default grace period is 10 seconds. Set `vaxcer.server.shutdown-grace-period` to change it.
-
-To stop the app from code, call `application.stop()`.
+Keep only one SLF4J provider on the runtime classpath. To check, run `./gradlew dependencies --configuration runtimeClasspath`. For the behavior with several providers, see the [SLF4J documentation](https://www.slf4j.org/codes.html#multiple_bindings).
 
 ## Compatibility
 
-Build vaxcer with JDK 25. Applications run on Java 25 or later.
+You need JDK 25 to build vaxcer from source. Apps run on Java 25 or later.
 
 | Component | Supported range | Verified versions |
 |---|---|---|
 | Java runtime | 25 or later | 25 (CI), 27 (sample app) |
-| Kotlin compiler in the consuming project | 2.4 or later | 2.4.21, 2.5.0. Earlier compilers (2.3 and below) cannot read the Kotlin metadata. |
-| KSP (when using `vaxcer-ksp`) | 2.3.x | 2.3.15 |
-| GraalVM (native image) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
+| Kotlin compiler in the consuming project | 2.4 or later | 2.4.21, 2.5.0. Version 2.3 and earlier fail to compile because they cannot read the Kotlin metadata in vaxcer |
+| KSP (when using `vaxcer-ksp`) | 2.3.x | 2.3.16 |
+| GraalVM (native image) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4, GraalVM Community 25 (CI) |
 | Operating system | Any OS that can run the JDK | Linux, macOS |
 
-The table lists the dependency versions on `main`. If your app sets these versions directly, check for compatibility.
+This table lists the dependency versions that vaxcer uses. If your app sets a different version, check its compatibility.
 
 | Library | Version |
 |---|---|
 | kotlinx-coroutines | 1.11.0 |
 | Netty | 4.2.22.Final |
-| Jackson | 3.3.0 (`tools.jackson`, a different package from Jackson 2) |
+| kotlinx-serialization-json | 1.13.0 |
 | SLF4J | 2.x API. The default runtime provider for `vaxcer` is Logback. [Replace the provider](#replace-the-logging-provider) |
 
 The native epoll (Linux) and kqueue (macOS) libraries ship for x86_64 and aarch64. Other environments use NIO.

@@ -266,7 +266,7 @@ public final class org/vaxcer/core/container/VaxelContainer : java/lang/AutoClos
 	public static synthetic fun getOrNull$default (Lorg/vaxcer/core/container/VaxelContainer;Lkotlin/reflect/KClass;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getVaxelDefinitions ()Ljava/util/List;
 	public final fun getVaxelNames ()Ljava/util/Set;
-	public final fun hasModuleProperty (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun hasModuleProperty (Ljava/lang/String;Ljava/lang/String;[Lkotlin/reflect/KClass;)Z
 	public final fun missingModuleProperty (Ljava/lang/String;)Ljava/lang/String;
 	public final fun refresh ()V
 	public final fun register (Lorg/vaxcer/core/container/VaxelDefinition;)V
@@ -409,6 +409,10 @@ public final class org/vaxcer/core/health/HealthStatus : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lorg/vaxcer/core/health/HealthStatus;
 	public static fun values ()[Lorg/vaxcer/core/health/HealthStatus;
+}
+
+public final class org/vaxcer/core/json/DefaultJsonKt {
+	public static final fun defaultJson ()Lkotlinx/serialization/json/Json;
 }
 
 public final class org/vaxcer/core/pagination/PageRequest {

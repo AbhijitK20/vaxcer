@@ -4,13 +4,13 @@ description: Update a SQL read model from Kafka events and resume from each part
 
 # Update a SQL read model from Kafka {#kafka-sql-projection}
 
-`SqlKafkaProjection` consumes Kafka events and updates a SQL read model. It stores the table changes and the next offset in one database transaction. If the application stops just after adding a sale, it can restart without adding the amount from that record again.
+Use `SqlKafkaProjection` to update a SQL read model table from Kafka events. It stores the table changes and the next offset in one database transaction. If the app stops just after adding a sale, it does not add the amount of the same record again after a restart.
 
 ## Dependencies and tables
 
 Add `vaxcer-data-kafka`, `vaxcer-data`, and the R2DBC driver for your database. Set `vaxcer.data.kafka.bootstrap-servers` to your broker addresses and `vaxcer.data.datasource.url` to the database URL for the read model. [Kafka messaging](./messaging) · [Databases](./data/rdb/)
 
-Create the following checkpoint table with a database migration before starting the application.
+Before you start the app, create the following checkpoint table with a [database migration](./data/flyway). This DDL is for PostgreSQL.
 
 ```sql
 CREATE TABLE vaxcer_projection_checkpoint (
@@ -25,11 +25,11 @@ CREATE TABLE vaxcer_projection_checkpoint (
 );
 ```
 
-Use this DDL as written on PostgreSQL. On MySQL or MariaDB, add `ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin` after the closing parenthesis. `SqlKafkaProjection` does not support H2, SQL Server, or Oracle. Kafka topic names are case-sensitive. The read model table must also support transactions.
+On MySQL or MariaDB, add `ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin` after the closing parenthesis. Kafka topic names are case-sensitive, so the table needs a case-sensitive collation. The read model table must also support transactions, as InnoDB does. `SqlKafkaProjection` does not support H2, SQL Server, or Oracle.
 
 ## Aggregate sales by store
 
-In this example, the key of each message on `sales` is the store ID. The value contains the bytes of a decimal string representing a whole-number amount. Create the following read model table on PostgreSQL.
+This example builds a sales total for each store from the events on the `sales` topic. The message key is the store ID, and the value contains the bytes of a whole-number amount written as a decimal string. First, create the read model table on PostgreSQL.
 
 ```sql
 CREATE TABLE store_sales_v1 (
@@ -37,6 +37,8 @@ CREATE TABLE store_sales_v1 (
     amount BIGINT NOT NULL
 );
 ```
+
+Register a `SqlKafkaProjection` as a Vaxel. For each record, the function adds the amount to the store total.
 
 ```kotlin
 import org.vaxcer.core.Configuration
@@ -59,38 +61,54 @@ class SalesConfiguration {
 }
 ```
 
-### Resume after partition assignment
+The `DatabaseClient` passed to the function takes part in the current transaction. Finish all writes with this client in the same coroutine. An exception rolls back the read model changes and the offset together, and the consumer [retries the same record without a limit](./messaging#failures-and-retries). To keep a malformed record from blocking the partition, filter it out in the function.
 
-Instances updating the same read model share the projection name and version. The example's default Kafka group is `vaxcer.projection.store-sales.v1`. Without a checkpoint, the projection reads from the earliest retained Kafka offset. With a checkpoint, it starts at the next offset stored in the database.
+## Resume after partition assignment
 
-To set a group name, pass the same value to every instance, for example `group = "sales-reporting"`. The database identifies a checkpoint by projection name, version, topic, and partition. Stop the old group before changing groups. Otherwise, both groups can update the same checkpoint.
+All instances that update the same read model must use the same projection name and version. Without a checkpoint, the projection reads from the first record that remains in Kafka. With a checkpoint, it starts at the next offset stored in the database. If the previous consumer tries to write after a new consumer takes over the partition, the ownership check in the database rejects the write.
 
-By default, offsets are stored only in the database. To record progress in the Kafka group as well, set `commitOffsetsToKafka = true` in the constructor. The projection commits the validated starting position to Kafka on partition assignment, then commits the next offset after each successful database transaction.
+If Kafka has already deleted the record at the stored offset, the subscription stops. In this case, [rebuild a new version](#rebuild-a-projection).
 
-A failed broker commit leaves the completed database transaction intact. When the partition is assigned again, processing resumes from the database checkpoint. Use `rebalanceListener` for partition assignment and revocation callbacks. [Subscription callbacks](./messaging#partition-lifecycle)
+By default, the Kafka group name is `vaxcer.projection.<name>.v<version>`. In this example, it is `vaxcer.projection.store-sales.v1`. To set your own name, pass the same value to the constructor on every instance, for example `group = "sales-reporting"`. Before you change the group, stop the instances of the old group. Checkpoints do not contain the group name, so two running groups take partition ownership from each other and keep reconnecting.
 
-The `DatabaseClient` passed to the handler participates in the current transaction. Finish all writes with this client in the same coroutine. An exception rolls back both the read model changes and the offset. The database rejects late writes from a consumer that has relinquished the partition.
+By default, offsets are stored only in the database. To use Kafka group lag monitoring, set `commitOffsetsToKafka = true` in the constructor. The projection then also commits the next offset to Kafka after each successful database transaction. If the Kafka commit fails, the database transaction remains, and the consumer reconnects and resumes from the position in the database.
 
-### Detect a recreated topic
+Use `rebalanceListener` to set callbacks for partition assignment and revocation. [Partition callbacks](./messaging#partition-lifecycle)
 
-Set `verifyTopicId = true` in the `SqlKafkaProjection` constructor to check the Kafka topic ID on assignment. Give the consumer principal `DESCRIBE` access to the topic. The framework uses the consumer's broker and security settings to look up the ID once per assignment. The broker must return a topic ID. [Kafka ACLs](https://kafka.apache.org/44/security/authorization-and-acls/)
+## Detect a recreated topic
 
-The projection records the ID on a new checkpoint. If an existing row has a different or missing ID, the projection rolls back the assignment and stops before seeking or committing offsets to Kafka. A `SubscriptionStoppedObserver` receives a `ProjectionTopicIdMismatchException` with the partition, stored ID, and broker ID. [Observe a stopped subscription](./messaging#subscription-stopped)
+If you delete a topic and recreate it under the same name, the offsets in the old checkpoints point to different records. To avoid resuming in this state, set `verifyTopicId = true` in the `SqlKafkaProjection` constructor. The default is `false`.
 
-To read broker offsets outside the assignment callback, call `KafkaTopicInspector.inspect(topic)`. If the checkpoint has a `topic_id`, check it against the returned `topicId.toString()`. If the IDs match, compare `next_offset` with `endOffsetExclusive` for the same partition. The inspector defaults to the projection's `READ_COMMITTED` isolation level. [Read topic identity and offsets](./messaging#topic-state)
+With the check on, the projection compares the broker's topic ID with the `topic_id` of the checkpoint when a partition is assigned. If the ID is different, or the `topic_id` of an existing row is empty, the subscription stops without changing the checkpoint. The [`SubscriptionStoppedObserver`](./messaging#subscription-stopped) receives a `ProjectionTopicIdMismatchException` with the partition, the stored ID, and the broker ID.
 
-Topic ID verification is off by default. With verification off, the projection does not read or write `topic_id`, so it can use an existing checkpoint table without that column. To enable verification on an existing projection, migrate its checkpoints first.
+Grant the consumer account `DESCRIBE` access to the topic. The broker must return a topic ID. [Kafka ACLs](https://kafka.apache.org/44/security/authorization-and-acls/)
 
-1. Stop all instances writing that projection. If the checkpoint table predates `topic_id`, run `ALTER TABLE vaxcer_projection_checkpoint ADD COLUMN topic_id VARCHAR(22)`.
-2. For existing rows, establish which Kafka topic ID produced the stored offsets. Write that ID in Kafka's 22-character, case-sensitive format to the matching projection version and partitions. The current topic name and offset range alone cannot establish its identity.
-3. If you cannot establish the original ID or the topic was recreated, rebuild a new projection version or restore a matching backup. Start all instances with `verifyTopicId = true` after migration.
+### Turn on the check for an existing projection
+
+Checkpoints that were created with the check off have no topic ID. Migrate them in this order.
+
+1. Stop all instances that use this projection. If the checkpoint table has no `topic_id` column, run `ALTER TABLE vaxcer_projection_checkpoint ADD COLUMN topic_id VARCHAR(22)`.
+2. Find out which topic ID the stored offsets came from. The topic name and the offset range are not enough to tell. If you cannot find the ID, or the topic was recreated, [rebuild a new version](#rebuild-a-projection) or restore a backup with a matching topic ID.
+3. Write the ID to the rows of that projection version and its partitions. Use Kafka's 22-character, case-sensitive format.
+4. Start all instances with `verifyTopicId = true`.
+
+### Compare checkpoints with broker offsets
+
+To check how far the projection is behind, call [`KafkaTopicInspector.inspect(topic)`](./messaging#topic-state). First check that the `topic_id` of the checkpoint is equal to `topicId.toString()` in the result. Then compare `next_offset` with `endOffsetExclusive` for the same partition. The default isolation level is `READ_COMMITTED`, the same as the projection.
 
 ## Rebuild a projection
 
+If you change how records are processed, or a checkpoint is no longer usable, build a new version of the read model from the start.
+
 1. Create an empty read model table, such as `store_sales_v2`.
-2. Configure the projection with `version = 2` to write to the new table. Incrementing the version while keeping the existing totals table would count the same sales again.
+2. Configure a projection with `version = 2` to write to the new table. If you only raise the version and keep the existing totals table, the same sales are added again.
 3. When the new version catches up with the old model, switch reads to the new table.
 
-- A rebuild requires enough retained events to reconstruct the model. If retention, compaction, or topic recreation has removed the history you need, restore from a snapshot or backup. Create new checkpoints after recreating a topic.
-- The transaction guarantee covers one Kafka record's effects in the same database. If a business event is published at two different Kafka offsets, deduplicate by business event ID. For external HTTP calls, emails, or writes to another database, use separate deduplication or an outbox.
-- Ordering across instances is guaranteed within each partition. If order matters for a key, supply that key when publishing. Leave checkpoint rows under application control while the application is running.
+A rebuild reads only the events that remain in Kafka. If retention, compaction, or topic recreation has removed the history, you need a snapshot or a backup.
+
+The guarantee that a record is applied once covers only the changes that the function writes to the same database.
+
+- If the same business event is published to Kafka twice, it has two offsets and is applied twice. Identify duplicates by business event ID.
+- External HTTP requests, emails, and writes to another database can run twice. Use separate deduplication or an outbox.
+- Order is guaranteed only within a partition. If the order for a key matters, set that key when you publish.
+- Do not edit checkpoint rows while the app is running.
