@@ -40,25 +40,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Build and Test
         run: ./gradlew build
-      # Another Central Portal account owns io.github.vaxcer. Upload this bundle there after org.vaxcer is published.
-      - name: Sign Relocation POMs
-        if: github.event_name == 'push' && github.ref == 'refs/tags/v1.5.0'
-        run: |
-          ./gradlew :vaxcer{,-core,-runtime,-web,-data,-data:vaxcer-data-{exposed,flyway,komapper,kafka,redis},-metrics,-tracing,-security,-test,-ksp}:publishRelocationPublicationToRelocationRepository \
-            -PrelocateLegacy -PreleaseVersion=1.5.0 --no-configuration-cache
-        env:
-          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
-      - name: Save Relocation Bundle for the Central Portal
-        if: github.event_name == 'push' && github.ref == 'refs/tags/v1.5.0'
-        uses: actions/upload-artifact@v7
-        with:
-          name: io.github.vaxcer-1.5.0
-          path: |
-            build/relocation/
-            !build/relocation/**/maven-metadata.xml*
-            !build/relocation/**/*.asc.*
-          if-no-files-found: error
       - name: Publish Snapshot to Central Portal
         if: github.event_name == 'workflow_dispatch'
         shell: bash
